@@ -53,11 +53,12 @@ data class AudioIoSettings(
     val outputDeviceId: Int = -1,
     val audioSource: AudioSourceMode = AudioSourceMode.UNPROCESSED,
     val sampleRate: Int = 44100,
-    val bufferSize: Int = 512,
+    val bufferSize: Int = 256,
     val lowLatencyMode: Boolean = true,
     val inputGainDb: Float = 0f,
     val softwareMonitoring: Boolean = true,
-    val latencyOffsetMs: Float = 42f,
+    val directMonitorBypassFx: Boolean = false,
+    val latencyOffsetMs: Float = 32f,
     val countInBars: CountInBars = CountInBars.ONE,
     val metronomeInRecord: Boolean = true,
     val metronomeVolume: Float = 0.28f,
@@ -72,11 +73,12 @@ data class AudioIoSettings(
 }
 
 enum class FxCategory(val label: String) {
-    ALL("All (28)"),
+    ALL("All (41)"),
+    ONE_KNOB("One-Knob"),
     VOCAL("Vocal & Tune"),
     EQ_DYN("EQ & Dynamics"),
     MOD_SPACE("Space & Mod"),
-    AMP_CREATIVE("Amp & Creative")
+    AMP_CREATIVE("Vintage & Pro")
 }
 
 enum class FxType(
@@ -115,11 +117,26 @@ enum class FxType(
     PHASER("Phaser", "Phaser", FxCategory.MOD_SPACE, 0xFF93C5FD),
     TREMOLO("Tremolo", "Tremolo", FxCategory.MOD_SPACE, 0xFFFCD34D),
 
-    // Amp & Creative (4)
+    // Amp & Creative (4) + Vintage + 5 Pictured Pro FX + 7 BandLab One-Knob FX
     GUITAR_AMP("Guitar Amp / Drive", "Amp Sim", FxCategory.AMP_CREATIVE, 0xFFEF4444),
     SATURATOR("Tape Saturator", "Saturator", FxCategory.AMP_CREATIVE, 0xFFF97316),
     TELEPHONE("Telephone FX", "Telephone", FxCategory.AMP_CREATIVE, 0xFFEAB308),
-    UNDERWATER("Underwater FX", "Underwater", FxCategory.AMP_CREATIVE, 0xFF38BDF8);
+    UNDERWATER("Underwater FX", "Underwater", FxCategory.AMP_CREATIVE, 0xFF38BDF8),
+    VINTAGE_LOFI("Vintage Tape / Vinyl", "Vintage", FxCategory.AMP_CREATIVE, 0xFFD97706),
+    H_DELAY("H-Delay Analog", "H-Delay", FxCategory.MOD_SPACE, 0xFFF5A65B),
+    LOVE_PHILTER("Multi Philter", "Philter", FxCategory.AMP_CREATIVE, 0xFFEA8A3A),
+    REEVERB_2("Studio ReeVerb 2", "ReeVerb 2", FxCategory.MOD_SPACE, 0xFFF0B46E),
+    STEREO_WIDTH("Stereo Width", "StereoWidth", FxCategory.MOD_SPACE, 0xFF60A5FA),
+    STEALTH_DELAY("Stealth Delay", "Stealth Dly", FxCategory.MOD_SPACE, 0xFF39E55A),
+
+    // One-Knob Suite (excluding Punchy which is above in EQ & Dynamics)
+    ONE_KNOB_DRIVER("One-Knob Driver", "Driver", FxCategory.ONE_KNOB, 0xFFF97316),
+    ONE_KNOB_FILTER("One-Knob Filter", "Filter", FxCategory.ONE_KNOB, 0xFFF5A65B),
+    ONE_KNOB_LOUDER("One-Knob Louder", "Louder", FxCategory.ONE_KNOB, 0xFFEF4444),
+    ONE_KNOB_BRIGHTER("One-Knob Brighter", "Brighter", FxCategory.ONE_KNOB, 0xFFFBBF24),
+    ONE_KNOB_WIDER("One-Knob Wider", "Wider", FxCategory.ONE_KNOB, 0xFF38BDF8),
+    ONE_KNOB_SMOOTHER("One-Knob Smoother", "Smoother", FxCategory.ONE_KNOB, 0xFF34D399),
+    ONE_KNOB_PUMPER("One-Knob Pumper", "Pumper", FxCategory.ONE_KNOB, 0xFFE879F9);
 
     val accentColor: Color get() = Color(accentHex)
 }
@@ -406,6 +423,88 @@ data class UnderwaterParams(
     val mix: Float = 1.0f
 )
 
+// --- New FX Param Classes: Vintage + 5 Pictured FX + 7 One-Knob FX ---
+data class VintageParams(
+    val enabled: Boolean = false,
+    val warmth: Float = 0.55f,
+    val wowFlutter: Float = 0.30f,
+    val drive: Float = 0.35f,
+    val hiss: Float = 0.12f,
+    val mix: Float = 0.65f
+)
+
+data class HDelayParams(
+    val enabled: Boolean = false,
+    val timeMs: Float = 320f,
+    val feedback: Float = 0.42f,
+    val analog: Float = 0.45f,
+    val lowCutHz: Float = 120f,
+    val highCutHz: Float = 6500f,
+    val modRate: Float = 0.6f,
+    val modDepth: Float = 0.25f,
+    val pingPong: Boolean = true,
+    val mix: Float = 0.35f
+)
+
+data class LovePhilterParams(
+    val enabled: Boolean = false,
+    val mode: Int = 0, // 0=LP, 1=BP, 2=HP
+    val cutoff: Float = 0.58f, // 0..1 mapped to 120..12000Hz
+    val resonance: Float = 0.42f,
+    val envAmt: Float = 0.35f,
+    val lfoRateHz: Float = 1.8f,
+    val drive: Float = 0.20f,
+    val mix: Float = 0.85f
+)
+
+data class Reeverb2Params(
+    val enabled: Boolean = false,
+    val preDelayMs: Float = 24f,
+    val highCutHz: Float = 9500f,
+    val lowCutHz: Float = 180f,
+    val size: Float = 0.62f,
+    val decay: Float = 0.58f,
+    val damping: Float = 0.42f,
+    val diffusion: Float = 0.72f,
+    val separation: Float = 0.80f,
+    val dry: Float = 0.95f,
+    val er: Float = 0.35f,
+    val wet: Float = 0.38f
+)
+
+data class StereoWidthParams(
+    val enabled: Boolean = false,
+    val modeSwap: Boolean = false,
+    val delayMs: Float = 12f,
+    val lowWidth: Float = 0.40f,
+    val midWidth: Float = 0.90f,
+    val highWidth: Float = 1.25f,
+    val outputGain: Float = 1.0f
+)
+
+data class StealthDelayParams(
+    val enabled: Boolean = false,
+    val mode: Int = 2, // 0=Normal, 1=Mid-Side, 2=Ping-Pong
+    val timeMs: Float = 360f,
+    val feedback: Float = 0.45f,
+    val lowCutHz: Float = 160f,
+    val highCutHz: Float = 7200f,
+    val width: Float = 0.82f,
+    val diffusion: Float = 0.35f,
+    val overdrive: Float = 0.22f,
+    val ducking: Float = 0.30f,
+    val modCutoff: Float = 0.70f,
+    val modDepth: Float = 0.30f,
+    val modRateHz: Float = 0.85f,
+    val mix: Float = 0.36f,
+    val outputGain: Float = 1.0f
+)
+
+data class OneKnobParams(
+    val enabled: Boolean = false,
+    val amount: Float = 0.5f
+)
+
 data class TrackFxChain(
     val grandTune: GrandTuneParams = GrandTuneParams(),
     val harmonizer: HarmonizerParams = HarmonizerParams(),
@@ -434,7 +533,20 @@ data class TrackFxChain(
     val guitarAmp: GuitarAmpParams = GuitarAmpParams(),
     val saturator: SaturatorParams = SaturatorParams(),
     val telephone: TelephoneParams = TelephoneParams(),
-    val underwater: UnderwaterParams = UnderwaterParams()
+    val underwater: UnderwaterParams = UnderwaterParams(),
+    val vintage: VintageParams = VintageParams(),
+    val hDelay: HDelayParams = HDelayParams(),
+    val lovePhilter: LovePhilterParams = LovePhilterParams(),
+    val reeverb2: Reeverb2Params = Reeverb2Params(),
+    val stereoWidth: StereoWidthParams = StereoWidthParams(),
+    val stealthDelay: StealthDelayParams = StealthDelayParams(),
+    val okDriver: OneKnobParams = OneKnobParams(amount = 0.45f),
+    val okFilter: OneKnobParams = OneKnobParams(amount = 0.50f),
+    val okLouder: OneKnobParams = OneKnobParams(amount = 0.45f),
+    val okBrighter: OneKnobParams = OneKnobParams(amount = 0.50f),
+    val okWider: OneKnobParams = OneKnobParams(amount = 0.50f),
+    val okSmoother: OneKnobParams = OneKnobParams(amount = 0.45f),
+    val okPumper: OneKnobParams = OneKnobParams(amount = 0.40f)
 ) {
     fun isEnabled(type: FxType): Boolean = when (type) {
         FxType.GRAND_TUNE -> grandTune.enabled
@@ -465,6 +577,19 @@ data class TrackFxChain(
         FxType.SATURATOR -> saturator.enabled
         FxType.TELEPHONE -> telephone.enabled
         FxType.UNDERWATER -> underwater.enabled
+        FxType.VINTAGE_LOFI -> vintage.enabled
+        FxType.H_DELAY -> hDelay.enabled
+        FxType.LOVE_PHILTER -> lovePhilter.enabled
+        FxType.REEVERB_2 -> reeverb2.enabled
+        FxType.STEREO_WIDTH -> stereoWidth.enabled
+        FxType.STEALTH_DELAY -> stealthDelay.enabled
+        FxType.ONE_KNOB_DRIVER -> okDriver.enabled
+        FxType.ONE_KNOB_FILTER -> okFilter.enabled
+        FxType.ONE_KNOB_LOUDER -> okLouder.enabled
+        FxType.ONE_KNOB_BRIGHTER -> okBrighter.enabled
+        FxType.ONE_KNOB_WIDER -> okWider.enabled
+        FxType.ONE_KNOB_SMOOTHER -> okSmoother.enabled
+        FxType.ONE_KNOB_PUMPER -> okPumper.enabled
     }
 
     fun activeCount(): Int = FxType.entries.count { isEnabled(it) }

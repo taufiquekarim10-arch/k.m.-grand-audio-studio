@@ -334,16 +334,21 @@ class AudioEngine {
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(blockSize * 4)
 
-        val bufMultiplier = if (startSettings.lowLatencyMode) 2 else 3
+        val bufBytes = if (startSettings.lowLatencyMode) {
+            minBuf.coerceAtLeast(blockSize * 4)
+        } else {
+            (minBuf * 2).coerceAtLeast(blockSize * 6)
+        }
         val track = createLowLatencyTrack(
             sr = sr,
             channelMask = AudioFormat.CHANNEL_OUT_STEREO,
-            bufferBytes = (minBuf * bufMultiplier).coerceAtLeast(blockSize * 6),
+            bufferBytes = bufBytes,
             settings = startSettings
         )
 
         var recorder: AudioRecord? = null
         val recBuf = ShortArray(blockSize)
+        val drainBuf = ShortArray(blockSize)
         val micFloat = FloatArray(blockSize)
 
         if (allowMic) {
@@ -351,7 +356,8 @@ class AudioEngine {
                 val minRec = AudioRecord.getMinBufferSize(
                     sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
                 ).coerceAtLeast(blockSize * 2)
-                recorder = createBestAudioRecord(sr, minRec * 2, startSettings)
+                val recBufBytes = if (startSettings.lowLatencyMode) minRec else minRec * 2
+                recorder = createBestAudioRecord(sr, recBufBytes, startSettings)
                 recorder?.startRecording()
             } catch (_: Throwable) {
                 recorder = null
@@ -370,6 +376,7 @@ class AudioEngine {
         val tmpPair = FloatArray(2)
 
         var wasIdle = false
+        var prevNeedMic = false
         track.play()
         try {
             while (running.get()) {
@@ -385,26 +392,42 @@ class AudioEngine {
                 }
 
                 val anyTrackMonitor = state.tracks.any { it.monitor }
-                val needMicInput = state.isRecording || state.isMonitoring || anyTrackMonitor || state.settingsOpen
+                val needMicInput = state.isRecording || state.isMonitoring || anyTrackMonitor || (state.settingsOpen && state.settingsTab == 0)
                 val activeAudio = state.isPlaying || state.isRecording || state.isMonitoring ||
                     anyTrackMonitor || state.countInBeatsRemaining > 0 || pulseSamplesLeft > 0 ||
                     (state.settingsOpen && state.settingsTab == 0)
 
                 if (!activeAudio && io.idlePowerSaver) {
+                    prevNeedMic = false
                     if (!wasIdle) {
                         metersRef.set(MeterSnapshot())
                         wasIdle = true
                     }
-                    try { Thread.sleep(24) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(16) } catch (_: InterruptedException) { break }
                     continue
                 }
                 wasIdle = false
+
+                // Flush stale buffered AudioRecord samples the instant Monitor/Rec turns ON -> zero backlog delay!
+                if (recorder != null && needMicInput && !prevNeedMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    var flushed = 0
+                    while (flushed < 8) {
+                        val n = recorder.read(drainBuf, 0, blockSize, AudioRecord.READ_NON_BLOCKING)
+                        if (n <= 0) break
+                        flushed++
+                    }
+                }
+                prevNeedMic = needMicInput
 
                 // Read live microphone with real Input Gain, DC offset removal & soft-clip protection
                 var inputPeak = 0f
                 val inGainLin = DspMath.dbToLin(io.inputGainDb.coerceIn(-12f, 18f))
                 if (recorder != null && needMicInput) {
-                    val read = recorder.read(recBuf, 0, blockSize)
+                    val read = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && (anyTrackMonitor || state.isMonitoring) && !state.isRecording) {
+                        recorder.read(recBuf, 0, blockSize, AudioRecord.READ_NON_BLOCKING)
+                    } else {
+                        recorder.read(recBuf, 0, blockSize)
+                    }
                     if (read > 0) {
                         for (i in 0 until read) {
                             var f = (recBuf[i] / 32768f) * inGainLin
@@ -471,15 +494,16 @@ class AudioEngine {
 
                     // Per-track live monitoring OR armed recording monitoring
                     val shouldMonitor = io.softwareMonitoring && (tr.monitor || (state.isMonitoring && tr.armed) || (state.isRecording && tr.armed))
-                    if (shouldMonitor && audible) {
+                    val proc = trackProcessors.getOrPut(tr.id) { TrackDspProcessor(sr) }
+                    val bypassFxForDirectMon = io.directMonitorBypassFx && shouldMonitor && !playing
+                    if (shouldMonitor && audible && !bypassFxForDirectMon) {
                         for (i in 0 until blockSize) {
                             tL[i] += micFloat[i]
                             tR[i] += micFloat[i]
                         }
                     }
 
-                    val proc = trackProcessors.getOrPut(tr.id) { TrackDspProcessor(sr) }
-                    val hasSignal = playing || shouldMonitor
+                    val hasSignal = playing || (shouldMonitor && !bypassFxForDirectMon)
                     if (hasSignal && audible) {
                         proc.processBlock(tL, tR, blockSize, tr.fx)
                         if (tr.id == state.selectedTrackId || proc.lastPitchNote >= 0) {
@@ -490,6 +514,14 @@ class AudioEngine {
                         }
                         reusableTrackGr[tr.id] = proc.lastGrDb
                         reusableTrackMbGr[tr.id] = proc.lastMbGr
+                    }
+
+                    // If Direct Zero-Latency Monitor Bypass is active, mix dry mic cleanly AFTER FX
+                    if (shouldMonitor && audible && bypassFxForDirectMon) {
+                        for (i in 0 until blockSize) {
+                            tL[i] += micFloat[i]
+                            tR[i] += micFloat[i]
+                        }
                     }
 
                     val angle = ((tr.pan.coerceIn(-1f, 1f) + 1f) * 0.25f) * PI.toFloat()

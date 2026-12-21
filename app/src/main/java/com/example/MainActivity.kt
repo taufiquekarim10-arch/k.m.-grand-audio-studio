@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +44,8 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showNewProjectDialog by remember { mutableStateOf(false) }
+    var pendingDeleteTrackId by remember { mutableStateOf<String?>(null) }
 
     val micPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -130,6 +133,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                     onRedo = viewModel::redo,
                     onImport = { importLauncher.launch(arrayOf("audio/*")) },
                     onAddTrack = viewModel::addTrack,
+                    onNewProject = { showNewProjectDialog = true },
                     onToggleMetronome = viewModel::toggleMetronome,
                     onToggleLoop = viewModel::toggleAutoLoop,
                     onOpenSettings = { viewModel.openSettings(0) },
@@ -159,7 +163,13 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onAddTrack = viewModel::addTrack,
                             onOpenMixer = { viewModel.selectTab(StudioTab.MIXER) },
                             onOpenTunePro = { viewModel.openTunePro(false) },
-                            onToggleMonitor = viewModel::toggleTrackMonitor
+                            onToggleMonitor = viewModel::toggleTrackMonitor,
+                            onDenoiseClip = viewModel::denoiseSelectedClip,
+                            onNormalizeClip = viewModel::normalizeSelectedClip,
+                            onSplitClip = viewModel::splitSelectedClip,
+                            onDuplicateClip = viewModel::duplicateSelectedClip,
+                            onDeleteClip = viewModel::deleteSelectedClip,
+                            onDeleteTrack = { id -> pendingDeleteTrackId = id }
                         )
                         StudioTab.MIXER -> MixerView(
                             state = state,
@@ -231,5 +241,46 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                 )
             }
         }
+    }
+
+    if (showNewProjectDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewProjectDialog = false },
+            containerColor = Color(0xFF242424),
+            titleContentColor = AccentAmber,
+            textContentColor = TextPrimary,
+            title = { Text("New Project?") },
+            text = { Text("Start a clean empty project with 1 vocal track? Unexported clips will be cleared.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showNewProjectDialog = false
+                    viewModel.newProject()
+                }) { Text("Start New", color = AccentAmber) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewProjectDialog = false }) { Text("Cancel", color = TextSecondary) }
+            }
+        )
+    }
+
+    pendingDeleteTrackId?.let { delId ->
+        val trName = state.tracks.find { it.id == delId }?.name ?: "channel"
+        AlertDialog(
+            onDismissRequest = { pendingDeleteTrackId = null },
+            containerColor = Color(0xFF242424),
+            titleContentColor = AccentRed,
+            textContentColor = TextPrimary,
+            title = { Text("Delete Channel?") },
+            text = { Text("Remove \"$trName\" and all clips on it?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteTrackId = null
+                    viewModel.deleteTrack(delId)
+                }) { Text("Delete", color = AccentRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteTrackId = null }) { Text("Cancel", color = TextSecondary) }
+            }
+        )
     }
 }

@@ -201,6 +201,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
 
     private var ctrlCounter = 0
     private val tmpPair = FloatArray(2)
+    private val extendedFx = ExtendedFxProcessor(sampleRate)
 
     var lastGrDb: Float = 0f; private set
     var lastMbGr: Triple<Float, Float, Float> = Triple(0f, 0f, 0f); private set
@@ -585,6 +586,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
             inR[i] = if (r.isFinite()) tanh(r) else 0f
         }
 
+        extendedFx.processBlock(inL, inR, count, fx)
         lastGrDb = maxGr
         lastMbGr = Triple(maxMbL, maxMbM, maxMbH)
     }
@@ -683,7 +685,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
 
     fun reset() {
         pitchBuf.fill(0f); modBufL.fill(0f); modBufR.fill(0f)
-        insertReverb.reset(); insertDelay.reset()
+        insertReverb.reset(); insertDelay.reset(); extendedFx.reset()
         peqFilters.forEach { it.reset() }; eq3Filters.forEach { it.reset() }; eq4Filters.forEach { it.reset() }
         limEnv = 1f; compEnv = 0f; gateEnv = 0f
     }

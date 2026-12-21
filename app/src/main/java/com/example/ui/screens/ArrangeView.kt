@@ -60,6 +60,12 @@ fun ArrangeView(
     onOpenMixer: () -> Unit,
     onOpenTunePro: () -> Unit,
     onToggleMonitor: (String) -> Unit,
+    onDenoiseClip: () -> Unit,
+    onNormalizeClip: () -> Unit,
+    onSplitClip: () -> Unit,
+    onDuplicateClip: () -> Unit,
+    onDeleteClip: () -> Unit,
+    onDeleteTrack: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val hScroll = rememberScrollState()
@@ -78,10 +84,10 @@ fun ArrangeView(
 
     Box(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
         Row(modifier = Modifier.fillMaxSize()) {
-            // Left Fixed Tall Audio Evolution Channel Strip Inspector
+            // Left Fixed Tall Scrollable Channel Strip Inspector (exact workflow from user's video, Audio Evolution palette!)
             Column(
                 modifier = Modifier
-                    .width(126.dp)
+                    .width(128.dp)
                     .fillMaxHeight()
                     .background(Color(0xFF2B2B2B))
                     .border(width = 1.dp, color = BevelDark),
@@ -89,92 +95,170 @@ fun ArrangeView(
             ) {
                 if (selectedTrack != null) {
                     val accent = Color(selectedTrack.colorHex)
-                    // Subtle top track color indicator bar
                     Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(accent))
-                    // Top Pan + Routing strip
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF232323))
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        HorizontalGrooveSlider(
-                            value = selectedTrack.pan,
-                            valueRange = -1f..1f,
-                            onValueChange = { p -> onUpdateTrack(selectedTrack.id) { it.copy(pan = p) } }
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onCycleRouting(selectedTrack.id) }
-                                .padding(horizontal = 3.dp, vertical = 1.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(selectedTrack.routing.label, style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = AccentAmber)
-                            Text(
-                                "TUNE",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 8.5.sp,
-                                color = AccentGreen,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable(onClick = onOpenTunePro)
-                            )
-                        }
-                    }
 
-                    // Full-height vertical buttons + tall 3D silver fader + tall LED meter
-                    Row(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(horizontal = 3.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        // Top Pan + Routing strip
                         Column(
-                            modifier = Modifier.width(34.dp).fillMaxHeight(),
-                            verticalArrangement = Arrangement.SpaceEvenly,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF232323))
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            ArrangeSideBtn("M", selectedTrack.muted, AccentRed) {
-                                onUpdateTrack(selectedTrack.id) { it.copy(muted = !it.muted) }
-                            }
-                            ArrangeSideBtn("S", selectedTrack.solo, AccentAmber) {
-                                onUpdateTrack(selectedTrack.id) { it.copy(solo = !it.solo) }
-                            }
-                            ArrangeSideBtn("MON", selectedTrack.monitor, AccentGreen) {
-                                onToggleMonitor(selectedTrack.id)
-                            }
-                            ArrangeSideBtn("FX", selectedTrack.fx.activeCount() > 0, AccentAmber) {
-                                onOpenTrackFx(selectedTrack.id)
-                            }
-                            Box(
+                            HorizontalGrooveSlider(
+                                value = selectedTrack.pan,
+                                valueRange = -1f..1f,
+                                onValueChange = { p -> onUpdateTrack(selectedTrack.id) { it.copy(pan = p) } }
+                            )
+                            Row(
                                 modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selectedTrack.armed) AccentRed.copy(alpha = 0.28f) else Color(0xFF383838))
-                                    .border(1.5.dp, if (selectedTrack.armed) AccentRed else Color(0xFF555555), CircleShape)
-                                    .clickable { onUpdateTrack(selectedTrack.id) { it.copy(armed = !it.armed) } }
-                                    .testTag("arrange_arm_btn"),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .clickable { onCycleRouting(selectedTrack.id) }
+                                    .padding(horizontal = 3.dp, vertical = 1.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(Modifier.size(11.dp).clip(CircleShape).background(AccentRed))
+                                Text(selectedTrack.routing.label, style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = AccentAmber)
+                                Text(
+                                    "TUNE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 8.5.sp,
+                                    color = AccentGreen,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable(onClick = onOpenTunePro)
+                                )
                             }
                         }
 
-                        VerticalHardwareFader(
-                            value = selectedTrack.volume,
-                            onValueChange = { v -> onUpdateTrack(selectedTrack.id) { it.copy(volume = v) } },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
+                        // Tall scrollable vertical fader + buttons + meter (228dp throw like the video!)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(228.dp)
+                                .padding(horizontal = 3.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.width(34.dp).fillMaxHeight(),
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                ArrangeSideBtn("M", selectedTrack.muted, AccentRed) {
+                                    onUpdateTrack(selectedTrack.id) { it.copy(muted = !it.muted) }
+                                }
+                                ArrangeSideBtn("S", selectedTrack.solo, AccentAmber) {
+                                    onUpdateTrack(selectedTrack.id) { it.copy(solo = !it.solo) }
+                                }
+                                ArrangeSideBtn("MON", selectedTrack.monitor, AccentGreen) {
+                                    onToggleMonitor(selectedTrack.id)
+                                }
+                                ArrangeSideBtn("FX", selectedTrack.fx.activeCount() > 0, AccentAmber) {
+                                    onOpenTrackFx(selectedTrack.id)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selectedTrack.armed) AccentRed.copy(alpha = 0.28f) else Color(0xFF383838))
+                                        .border(1.5.dp, if (selectedTrack.armed) AccentRed else Color(0xFF555555), CircleShape)
+                                        .clickable { onUpdateTrack(selectedTrack.id) { it.copy(armed = !it.armed) } }
+                                        .testTag("arrange_arm_btn"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(Modifier.size(11.dp).clip(CircleShape).background(AccentRed))
+                                }
+                            }
 
-                        VerticalLedMeter(
-                            level = state.meters.trackPeaks[selectedTrack.id] ?: 0f,
-                            segments = 24,
-                            modifier = Modifier.width(10.dp).fillMaxHeight().padding(vertical = 8.dp)
-                        )
+                            VerticalHardwareFader(
+                                value = selectedTrack.volume,
+                                onValueChange = { v -> onUpdateTrack(selectedTrack.id) { it.copy(volume = v) } },
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+
+                            VerticalLedMeter(
+                                level = state.meters.trackPeaks[selectedTrack.id] ?: 0f,
+                                segments = 28,
+                                modifier = Modifier.width(11.dp).fillMaxHeight().padding(vertical = 6.dp)
+                            )
+                        }
+
+                        // Scrollable Inspector Drawers below the tall fader (Routing / Inserts / Sends / EQ!)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF222222))
+                                .padding(horizontal = 5.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            InspectorDrawerRow("Routing", selectedTrack.routing.label) { onCycleRouting(selectedTrack.id) }
+                            InspectorDrawerRow("Insert FX", "${selectedTrack.fx.activeCount()} Active") { onOpenTrackFx(selectedTrack.id) }
+
+                            Text("SEND A • REVERB", fontSize = 8.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            HorizontalGrooveSlider(
+                                value = selectedTrack.sendReverb,
+                                onValueChange = { s -> onUpdateTrack(selectedTrack.id) { it.copy(sendReverb = s) } }
+                            )
+                            Text("SEND B • DELAY", fontSize = 8.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            HorizontalGrooveSlider(
+                                value = selectedTrack.sendDelay,
+                                onValueChange = { s -> onUpdateTrack(selectedTrack.id) { it.copy(sendDelay = s) } }
+                            )
+
+                            Text("CHANNEL EQ", fontSize = 8.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            Text("Hi", fontSize = 7.5.sp, color = TextMuted)
+                            HorizontalGrooveSlider(
+                                value = selectedTrack.fx.eq3Band.highGainDb,
+                                valueRange = -15f..15f,
+                                onValueChange = { g -> onUpdateTrack(selectedTrack.id) { it.copy(fx = it.fx.copy(eq3Band = it.fx.eq3Band.copy(enabled = true, highGainDb = g))) } }
+                            )
+                            Text("Low", fontSize = 7.5.sp, color = TextMuted)
+                            HorizontalGrooveSlider(
+                                value = selectedTrack.fx.eq3Band.lowGainDb,
+                                valueRange = -15f..15f,
+                                onValueChange = { g -> onUpdateTrack(selectedTrack.id) { it.copy(fx = it.fx.copy(eq3Band = it.fx.eq3Band.copy(enabled = true, lowGainDb = g))) } }
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 32.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(if (state.tracks.size > 1) AccentRed.copy(alpha = 0.16f) else Color(0xFF282828))
+                                    .border(1.dp, if (state.tracks.size > 1) AccentRed.copy(alpha = 0.7f) else Color(0xFF3E3E3E), RoundedCornerShape(3.dp))
+                                    .clickable(enabled = state.tracks.size > 1) { onDeleteTrack(selectedTrack.id) }
+                                    .padding(horizontal = 6.dp, vertical = 5.dp)
+                                    .testTag("delete_channel_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.DeleteOutline,
+                                        contentDescription = "Delete channel",
+                                        tint = if (state.tracks.size > 1) AccentRed else TextMuted,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "DEL CHANNEL",
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (state.tracks.size > 1) AccentRed else TextMuted,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // Bottom matte charcoal Track Footer (tap to jump to full Mixer)
@@ -332,6 +416,40 @@ fun ArrangeView(
             }
         }
 
+        // BandLab-style Tap-a-Clip Floating Quick Action Bar (Denoise, Normalize, Split, Dup, Del)
+        val selectedClip = remember(state.selectedClipId, state.tracks) {
+            state.tracks.flatMap { it.clips }.find { it.id == state.selectedClipId }
+        }
+        if (selectedClip != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 10.dp, start = 136.dp, end = 128.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xEE1F1F1F))
+                    .border(1.dp, AccentAmber.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .testTag("clip_quick_menu"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                ClipQuickBtn("Denoise", Icons.Filled.AutoFixHigh, AccentGreen, "clip_btn_denoise", onDenoiseClip)
+                ClipQuickBtn("Normalize", Icons.Filled.GraphicEq, AccentAmber, "clip_btn_normalize", onNormalizeClip)
+                ClipQuickBtn("Split", Icons.Filled.ContentCut, TextPrimary, "clip_btn_split", onSplitClip)
+                ClipQuickBtn("Dup", Icons.Filled.ContentCopy, TextPrimary, "clip_btn_dup", onDuplicateClip)
+                ClipQuickBtn("Del", Icons.Filled.DeleteOutline, AccentRed, "clip_btn_del", onDeleteClip)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .clickable { onSelectClip(null) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close Clip Menu", tint = TextMuted, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
         // Bottom-right Zoom & `+` Add Track Floating Controls (matching Image 2 `+` square!)
         Row(
             modifier = Modifier
@@ -353,6 +471,50 @@ fun ArrangeView(
                 Icon(Icons.Filled.Add, contentDescription = "Add Track", tint = Color.White)
             }
         }
+    }
+}
+
+@Composable
+private fun InspectorDrawerRow(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(Color(0xFF313131))
+            .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, fontSize = 8.5.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
+        Text(value, fontSize = 8.sp, color = AccentAmber, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ClipQuickBtn(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .height(30.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF2E2E2E))
+            .border(1.dp, Color(0xFF444444), RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(14.dp))
+        Text(label, fontSize = 9.5.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
     }
 }
 

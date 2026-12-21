@@ -283,6 +283,9 @@ private fun AudioIoTab(
         ToggleRow("Software Input Monitoring", "Hear live vocal FX while armed or MON is ON", io.softwareMonitoring) {
             onUpdate(false) { it.copy(softwareMonitoring = !it.softwareMonitoring) }
         }
+        ToggleRow("Zero-Latency Direct Monitor", "Bypass heavy FX during live monitoring for instant voice", io.directMonitorBypassFx) {
+            onUpdate(false) { it.copy(directMonitorBypassFx = !it.directMonitorBypassFx) }
+        }
     }
 }
 

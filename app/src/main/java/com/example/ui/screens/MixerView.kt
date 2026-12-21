@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -156,44 +157,65 @@ private fun AeConsoleChannelStrip(
         ) {
             when (track.mixerPage % 3) {
                 0 -> {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.width(34.dp).fillMaxHeight(),
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(228.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AeStripBtn("M", track.muted, AccentRed) { onUpdate { it.copy(muted = !it.muted) } }
-                            AeStripBtn("S", track.solo, AccentAmber) { onUpdate { it.copy(solo = !it.solo) } }
-                            AeStripBtn("MON", track.monitor, AccentGreen, onClick = onToggleMonitor)
-                            AeStripBtn("FX", track.fx.activeCount() > 0, AccentAmber, onClick = onOpenFx)
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (track.armed) AccentRed.copy(alpha = 0.25f) else Color(0xFF383838))
-                                    .border(1.dp, if (track.armed) AccentRed else Color(0xFF141414), RoundedCornerShape(3.dp))
-                                    .clickable { onUpdate { it.copy(armed = !it.armed) } },
-                                contentAlignment = Alignment.Center
+                            Column(
+                                modifier = Modifier.width(34.dp).fillMaxHeight(),
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Box(Modifier.size(10.dp).clip(CircleShape).border(1.8.dp, AccentRed, CircleShape).background(if (track.armed) AccentRed else Color.Transparent))
+                                AeStripBtn("M", track.muted, AccentRed) { onUpdate { it.copy(muted = !it.muted) } }
+                                AeStripBtn("S", track.solo, AccentAmber) { onUpdate { it.copy(solo = !it.solo) } }
+                                AeStripBtn("MON", track.monitor, AccentGreen, onClick = onToggleMonitor)
+                                AeStripBtn("FX", track.fx.activeCount() > 0, AccentAmber, onClick = onOpenFx)
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(if (track.armed) AccentRed.copy(alpha = 0.25f) else Color(0xFF383838))
+                                        .border(1.dp, if (track.armed) AccentRed else Color(0xFF141414), RoundedCornerShape(3.dp))
+                                        .clickable { onUpdate { it.copy(armed = !it.armed) } },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(Modifier.size(10.dp).clip(CircleShape).border(1.8.dp, AccentRed, CircleShape).background(if (track.armed) AccentRed else Color.Transparent))
+                                }
                             }
+
+                            VerticalHardwareFader(
+                                value = track.volume,
+                                onValueChange = { v -> onUpdate { it.copy(volume = v) } },
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+
+                            VerticalLedMeter(
+                                level = peakLevel,
+                                segments = 28,
+                                modifier = Modifier.width(12.dp).fillMaxHeight().padding(vertical = 8.dp)
+                            )
                         }
 
-                        VerticalHardwareFader(
-                            value = track.volume,
-                            onValueChange = { v -> onUpdate { it.copy(volume = v) } },
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        )
-
-                        VerticalLedMeter(
-                            level = peakLevel,
-                            segments = 28,
-                            modifier = Modifier.width(12.dp).fillMaxHeight().padding(vertical = 8.dp)
-                        )
+                        // Scrollable Sends + Routing right below the tall fader!
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF222222))
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text("REV SEND", fontSize = 7.5.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            HorizontalGrooveSlider(track.sendReverb, 0f..1f, { s -> onUpdate { it.copy(sendReverb = s) } })
+                            Text("DLY SEND", fontSize = 7.5.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            HorizontalGrooveSlider(track.sendDelay, 0f..1f, { s -> onUpdate { it.copy(sendDelay = s) } })
+                        }
                     }
                 }
 

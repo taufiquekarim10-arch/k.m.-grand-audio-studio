@@ -50,6 +50,7 @@ fun StudioTopToolbar(
     onRedo: () -> Unit,
     onImport: () -> Unit,
     onAddTrack: () -> Unit,
+    onNewProject: () -> Unit,
     onToggleMetronome: () -> Unit,
     onToggleLoop: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -91,6 +92,7 @@ fun StudioTopToolbar(
             ToolbarSquareButton("Split", Icons.Filled.ContentCut, false, "btn_split", enabled = state.selectedClipId != null, onClick = onSplit)
             ToolbarSquareButton("Remove", Icons.Filled.DeleteOutline, false, "btn_remove", enabled = state.selectedClipId != null, onClick = onDelete)
             ToolbarSquareButton("Undo", Icons.AutoMirrored.Filled.Undo, false, "btn_undo", enabled = state.canUndo, onClick = onUndo)
+            ToolbarSquareButton("New", Icons.Filled.NoteAdd, false, "btn_new_project", onClick = onNewProject)
             ToolbarSquareButton("Import", Icons.Filled.FolderOpen, false, "btn_import", onClick = onImport)
             ToolbarSquareButton("+Track", Icons.Filled.Add, false, "btn_add_track", onClick = onAddTrack)
         }

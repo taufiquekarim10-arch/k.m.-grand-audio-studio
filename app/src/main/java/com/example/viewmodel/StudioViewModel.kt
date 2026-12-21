@@ -330,6 +330,48 @@ class StudioViewModel : ViewModel() {
         st.copy(tracks = st.tracks + newTrack, selectedTrackId = newTrack.id)
     }
 
+    fun newProject() {
+        countInJob?.cancel()
+        undoStack.clear()
+        redoStack.clear()
+        engine.seekTo(0.0)
+        val fresh = StudioTrack(
+            name = "Vocal 1",
+            colorHex = TRACK_PALETTE[0],
+            volume = 0.80f,
+            armed = true,
+            routing = RoutingBus.MST
+        )
+        pushState(recordUndo = false) { st ->
+            st.copy(
+                tracks = listOf(fresh),
+                selectedTrackId = fresh.id,
+                selectedClipId = null,
+                playheadSec = 0.0,
+                isPlaying = false,
+                isRecording = false,
+                countInBeatsRemaining = 0,
+                statusMessage = "New project created"
+            )
+        }
+    }
+
+    fun deleteTrack(trackId: String) = pushState(recordUndo = true) { st ->
+        if (st.tracks.size <= 1) {
+            return@pushState st.copy(statusMessage = "At least 1 channel is required")
+        }
+        val target = st.tracks.find { it.id == trackId } ?: return@pushState st
+        val remaining = st.tracks.filterNot { it.id == trackId }
+        val nextSel = if (st.selectedTrackId == trackId) remaining.first().id else st.selectedTrackId
+        val nextClip = if (target.clips.any { it.id == st.selectedClipId }) null else st.selectedClipId
+        st.copy(
+            tracks = remaining,
+            selectedTrackId = nextSel,
+            selectedClipId = nextClip,
+            statusMessage = "Deleted channel: ${target.name}"
+        )
+    }
+
     fun updateTrack(trackId: String, transform: (StudioTrack) -> StudioTrack) = pushState { st ->
         st.copy(tracks = st.tracks.map { if (it.id == trackId) transform(it) else it })
     }
@@ -389,6 +431,19 @@ class StudioViewModel : ViewModel() {
         FxType.SATURATOR -> fx.copy(saturator = fx.saturator.copy(enabled = !fx.saturator.enabled))
         FxType.TELEPHONE -> fx.copy(telephone = fx.telephone.copy(enabled = !fx.telephone.enabled))
         FxType.UNDERWATER -> fx.copy(underwater = fx.underwater.copy(enabled = !fx.underwater.enabled))
+        FxType.VINTAGE_LOFI -> fx.copy(vintage = fx.vintage.copy(enabled = !fx.vintage.enabled))
+        FxType.H_DELAY -> fx.copy(hDelay = fx.hDelay.copy(enabled = !fx.hDelay.enabled))
+        FxType.LOVE_PHILTER -> fx.copy(lovePhilter = fx.lovePhilter.copy(enabled = !fx.lovePhilter.enabled))
+        FxType.REEVERB_2 -> fx.copy(reeverb2 = fx.reeverb2.copy(enabled = !fx.reeverb2.enabled))
+        FxType.STEREO_WIDTH -> fx.copy(stereoWidth = fx.stereoWidth.copy(enabled = !fx.stereoWidth.enabled))
+        FxType.STEALTH_DELAY -> fx.copy(stealthDelay = fx.stealthDelay.copy(enabled = !fx.stealthDelay.enabled))
+        FxType.ONE_KNOB_DRIVER -> fx.copy(okDriver = fx.okDriver.copy(enabled = !fx.okDriver.enabled))
+        FxType.ONE_KNOB_FILTER -> fx.copy(okFilter = fx.okFilter.copy(enabled = !fx.okFilter.enabled))
+        FxType.ONE_KNOB_LOUDER -> fx.copy(okLouder = fx.okLouder.copy(enabled = !fx.okLouder.enabled))
+        FxType.ONE_KNOB_BRIGHTER -> fx.copy(okBrighter = fx.okBrighter.copy(enabled = !fx.okBrighter.enabled))
+        FxType.ONE_KNOB_WIDER -> fx.copy(okWider = fx.okWider.copy(enabled = !fx.okWider.enabled))
+        FxType.ONE_KNOB_SMOOTHER -> fx.copy(okSmoother = fx.okSmoother.copy(enabled = !fx.okSmoother.enabled))
+        FxType.ONE_KNOB_PUMPER -> fx.copy(okPumper = fx.okPumper.copy(enabled = !fx.okPumper.enabled))
     }
 
     fun updateSendReverb(transform: (StereoReverbParams) -> StereoReverbParams) = pushState { it.copy(sendReverb = transform(it.sendReverb)) }
@@ -481,6 +536,46 @@ class StudioViewModel : ViewModel() {
             selectedClipId = null,
             statusMessage = "Clip removed"
         )
+    }
+
+    fun denoiseSelectedClip() {
+        val clipId = _uiState.value.selectedClipId ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "Denoising clip...") }
+            val updated = withContext(Dispatchers.Default) {
+                _uiState.value.tracks.map { tr ->
+                    tr.copy(clips = tr.clips.map { clip ->
+                        if (clip.id == clipId) {
+                            val clean = ClipAudioTools.denoiseClip(clip.samples)
+                            clip.copy(samples = clean, peaks = WavCodec.computePeaks(clean, 128))
+                        } else clip
+                    })
+                }
+            }
+            pushState(recordUndo = true) { st ->
+                st.copy(tracks = updated, statusMessage = "Denoise applied to clip")
+            }
+        }
+    }
+
+    fun normalizeSelectedClip() {
+        val clipId = _uiState.value.selectedClipId ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "Normalizing clip...") }
+            val updated = withContext(Dispatchers.Default) {
+                _uiState.value.tracks.map { tr ->
+                    tr.copy(clips = tr.clips.map { clip ->
+                        if (clip.id == clipId) {
+                            val norm = ClipAudioTools.normalizeClip(clip.samples)
+                            clip.copy(samples = norm, peaks = WavCodec.computePeaks(norm, 128))
+                        } else clip
+                    })
+                }
+            }
+            pushState(recordUndo = true) { st ->
+                st.copy(tracks = updated, statusMessage = "Clip normalized (-0.5 dBFS)")
+            }
+        }
     }
 
     // --- Import / Export ---

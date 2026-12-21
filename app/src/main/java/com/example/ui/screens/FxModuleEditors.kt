@@ -158,6 +158,79 @@ fun FxModuleEditorContent(
             p = chain.underwater,
             onChange = { next -> onUpdateFx { it.copy(underwater = next) } }
         )
+        FxType.VINTAGE_LOFI -> VintageEditor(
+            p = chain.vintage,
+            onChange = { next -> onUpdateFx { it.copy(vintage = next) } }
+        )
+        FxType.H_DELAY -> HDelayEditor(
+            p = chain.hDelay,
+            onChange = { next -> onUpdateFx { it.copy(hDelay = next) } }
+        )
+        FxType.LOVE_PHILTER -> LovePhilterEditor(
+            p = chain.lovePhilter,
+            onChange = { next -> onUpdateFx { it.copy(lovePhilter = next) } }
+        )
+        FxType.REEVERB_2 -> Reeverb2Editor(
+            p = chain.reeverb2,
+            onChange = { next -> onUpdateFx { it.copy(reeverb2 = next) } }
+        )
+        FxType.STEREO_WIDTH -> StereoWidthEditor(
+            p = chain.stereoWidth,
+            onChange = { next -> onUpdateFx { it.copy(stereoWidth = next) } }
+        )
+        FxType.STEALTH_DELAY -> StealthDelayEditor(
+            p = chain.stealthDelay,
+            onChange = { next -> onUpdateFx { it.copy(stealthDelay = next) } }
+        )
+        FxType.ONE_KNOB_DRIVER -> OneKnobBigEditor(
+            title = "ONE-KNOB DRIVER",
+            subtitle = "Warm analog saturation & harmonic grit in one dial",
+            amount = chain.okDriver.amount,
+            accent = fxType.accentColor,
+            onChange = { v -> onUpdateFx { it.copy(okDriver = it.okDriver.copy(amount = v)) } }
+        )
+        FxType.ONE_KNOB_FILTER -> OneKnobBigEditor(
+            title = "ONE-KNOB FILTER",
+            subtitle = "Left: warm low-pass sweep  •  Center: bypass  •  Right: crisp high-pass",
+            amount = chain.okFilter.amount,
+            accent = fxType.accentColor,
+            onChange = { v -> onUpdateFx { it.copy(okFilter = it.okFilter.copy(amount = v)) } }
+        )
+        FxType.ONE_KNOB_LOUDER -> OneKnobBigEditor(
+            title = "ONE-KNOB LOUDER",
+            subtitle = "Instant loudness boost with soft peak limiting",
+            amount = chain.okLouder.amount,
+            accent = fxType.accentColor,
+            onChange = { v -> onUpdateFx { it.copy(okLouder = it.okLouder.copy(amount = v)) } }
+        )
+        FxType.ONE_KNOB_BRIGHTER -> OneKnobBigEditor(
+            title = "ONE-KNOB BRIGHTER",
+            subtitle = "Adds silky presence & airy vocal shine",
+            amount = chain.okBrighter.amount,
+            accent = fxType.accentColor,
+            onChange = { v -> onUpdateFx { it.copy(okBrighter = it.okBrighter.copy(amount = v)) } }
+        )
+        FxType.ONE_KNOB_WIDER -> OneKnobBigEditor(
+            title = "ONE-KNOB WIDER",
+            subtitle = "Expands stereo image while keeping center solid",
+            amount = chain.okWider.amount,
+            accent = fxType.accentColor,
+            onChange = { v -> onUpdateFx { it.copy(okWider = it.okWider.copy(amount = v)) } }
+        )
+        FxType.ONE_KNOB_SMOOTHER -> OneKnobBigEditor(
+            title = "ONE-KNOB SMOOTHER",
+            subtitle = "Tames harsh highs & softens edgy transients",
+            amount = chain.okSmoother.amount,
+            accent = fxType.accentColor,
+            onChange = { v -> onUpdateFx { it.copy(okSmoother = it.okSmoother.copy(amount = v)) } }
+        )
+        FxType.ONE_KNOB_PUMPER -> OneKnobBigEditor(
+            title = "ONE-KNOB PUMPER",
+            subtitle = "Rhythmic sidechain pumping groove in one knob",
+            amount = chain.okPumper.amount,
+            accent = fxType.accentColor,
+            onChange = { v -> onUpdateFx { it.copy(okPumper = it.okPumper.copy(amount = v)) } }
+        )
     }
 }
 
