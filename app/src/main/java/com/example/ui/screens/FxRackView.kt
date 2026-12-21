@@ -37,8 +37,8 @@ import com.example.audio.*
 import com.example.ui.theme.*
 
 /**
- * Full-screen spacious Cubasis-style plugin overlay (matching user's Screenshot 4!)
- * ONE sleek 40dp top header bar leaves ~320dp+ pure vertical room for HUGE knobs & graphs.
+ * Full-screen spacious Audio Evolution Mobile plugin overlay.
+ * ONE sleek 40dp top header bar leaves ~320dp+ pure vertical room for large knobs & graphs.
  */
 @Composable
 fun FxRackView(
@@ -82,25 +82,25 @@ fun FxRackView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1A1C20))
+            .background(Color(0xFF1A1A1A))
     ) {
-        // Single Sleek Cubasis-style Header Bar (40dp) — maximizes plugin vertical height!
+        // Single Sleek Audio Evolution Header Bar (40dp) — maximizes plugin vertical height
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
-                .background(Color(0xFF25282E))
+                .background(Color(0xFF242424))
                 .border(1.dp, BevelDark)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Back / Grid toggle button (Cubasis LIST/BROWS style)
+            // Back / Grid toggle button
             Row(
                 modifier = Modifier
                     .height(30.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (showGrid) AccentAmber else Color(0xFF343840))
+                    .background(if (showGrid) AccentAmber else Color(0xFF333333))
                     .border(1.dp, if (showGrid) AccentAmber else Color(0xFF141414), RoundedCornerShape(4.dp))
                     .clickable { showGrid = !showGrid }
                     .padding(horizontal = 8.dp)
@@ -195,7 +195,7 @@ fun FxRackView(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (state.isPlaying) AccentGreen else Color(0xFF343840))
+                    .background(if (state.isPlaying) AccentGreen else Color(0xFF333333))
                     .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
                     .clickable(onClick = onTogglePlay)
                     .testTag("fx_play_toggle"),
@@ -209,13 +209,13 @@ fun FxRackView(
                 )
             }
 
-            // Power Toggle (Cubasis cyan/amber power switch style!)
+            // Power Toggle
             if (!showGrid) {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (selectedEnabled) headerAccent else Color(0xFF343840))
+                        .background(if (selectedEnabled) headerAccent else Color(0xFF333333))
                         .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
                         .clickable {
                             when (state.fxPanelMode) {
@@ -236,12 +236,12 @@ fun FxRackView(
                 }
             }
 
-            // Close Plugin Overlay -> back to tall Mixer!
+            // Close Plugin Overlay -> back to tall Mixer
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF343840))
+                    .background(Color(0xFF333333))
                     .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
                     .clickable(onClick = onClose)
                     .testTag("fx_close_btn"),
@@ -273,7 +273,7 @@ fun FxRackView(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(Color(0xFF1E2126))
+                    .background(Color(0xFF1F1F1F))
                     .padding(6.dp)
             ) {
                 when (state.fxPanelMode) {
@@ -305,7 +305,7 @@ private fun FxTopPill(label: String, active: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .height(30.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(if (active) AccentAmber else Color(0xFF343840))
+            .background(if (active) AccentAmber else Color(0xFF333333))
             .border(1.dp, if (active) Color(0xFFFFCA8A) else Color(0xFF141414), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
@@ -339,7 +339,7 @@ private fun FxGridRackBody(
 
     Column(
         modifier = modifier
-            .background(Color(0xFF181A1F))
+            .background(Color(0xFF171717))
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -349,8 +349,8 @@ private fun FxGridRackBody(
                 .fillMaxWidth()
                 .height(36.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(Color(0xFF111317))
-                .border(1.dp, Color(0xFF383C44), RoundedCornerShape(4.dp))
+                .background(Color(0xFF121212))
+                .border(1.dp, Color(0xFF383838), RoundedCornerShape(4.dp))
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -383,8 +383,8 @@ private fun FxGridRackBody(
                     modifier = Modifier
                         .height(30.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (sel) AccentAmber else Color(0xFF2B2E35))
-                        .border(1.dp, if (sel) Color(0xFFFFCA8A) else Color(0xFF424650), RoundedCornerShape(4.dp))
+                        .background(if (sel) AccentAmber else Color(0xFF2B2B2B))
+                        .border(1.dp, if (sel) Color(0xFFFFCA8A) else Color(0xFF424242), RoundedCornerShape(4.dp))
                         .clickable { onSelectCategory(cat) }
                         .padding(horizontal = 12.dp)
                         .testTag("fx_cat_${cat.name.lowercase()}"),
@@ -415,13 +415,13 @@ private fun FxGridRackBody(
                     modifier = Modifier
                         .height(54.dp)
                         .clip(RoundedCornerShape(5.dp))
-                        .background(if (enabled) Color(0xFF332D22) else Color(0xFF262A31))
+                        .background(if (enabled) Color(0xFF332D22) else Color(0xFF272727))
                         .border(
                             width = if (isSel) 1.5.dp else 1.dp,
                             color = when {
                                 enabled -> fx.accentColor
                                 isSel -> AccentAmber.copy(alpha = 0.7f)
-                                else -> Color(0xFF3D424C)
+                                else -> Color(0xFF3D3D3D)
                             },
                             shape = RoundedCornerShape(5.dp)
                         )
@@ -435,8 +435,8 @@ private fun FxGridRackBody(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (enabled) fx.accentColor else Color(0xFF1A1C20))
-                            .border(1.dp, if (enabled) fx.accentColor else Color(0xFF4A4F5A), RoundedCornerShape(4.dp))
+                            .background(if (enabled) fx.accentColor else Color(0xFF1A1A1A))
+                            .border(1.dp, if (enabled) fx.accentColor else Color(0xFF484848), RoundedCornerShape(4.dp))
                             .clickable { onToggleFx(fx) },
                         contentAlignment = Alignment.Center
                     ) {

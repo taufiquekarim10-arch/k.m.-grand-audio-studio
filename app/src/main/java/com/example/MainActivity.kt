@@ -68,7 +68,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         val granted = ContextCompat.checkSelfPermission(
             context, Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-        viewModel.startEngine(granted)
+        viewModel.startEngine(context, granted)
     }
 
     LaunchedEffect(state.statusMessage) {
@@ -86,14 +86,39 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
-        val isFullscreenPlugin = state.activeTab == StudioTab.FX || state.activeTab == StudioTab.TUNE_PRO
+        val isFullscreenOverlay = state.settingsOpen || state.activeTab == StudioTab.FX || state.activeTab == StudioTab.TUNE_PRO
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Top compact toolbar (hidden inside FX / Tune Pro for full-height plugin view like Cubasis!)
-            if (!isFullscreenPlugin) {
+            if (state.settingsOpen) {
+                StudioSettingsView(
+                    state = state,
+                    onSelectTab = viewModel::setSettingsTab,
+                    onUpdateSettings = viewModel::updateAudioSettings,
+                    onRefreshDevices = { viewModel.refreshAudioDevices(context) },
+                    onRunCalibration = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            if (!state.hasMicPermission) viewModel.restartEngineWithMicPermission()
+                            viewModel.runCalibration()
+                        }
+                    },
+                    onPlayTestPulse = viewModel::playTestPulse,
+                    onRunAutoMix = viewModel::runAutoMix,
+                    onRunAutoMaster = viewModel::runAutoMaster,
+                    onClose = viewModel::closeSettings
+                )
+                return@Column
+            }
+
+            // Top compact toolbar (hidden inside FX / Tune Pro / Setup for full-height workspace)
+            if (!isFullscreenOverlay) {
                 StudioTopToolbar(
                     state = state,
                     onSelectTab = viewModel::selectTab,
@@ -106,6 +131,8 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                     onImport = { importLauncher.launch(arrayOf("audio/*")) },
                     onAddTrack = viewModel::addTrack,
                     onToggleMetronome = viewModel::toggleMetronome,
+                    onToggleLoop = viewModel::toggleAutoLoop,
+                    onOpenSettings = { viewModel.openSettings(0) },
                     onBpmDelta = viewModel::adjustBpm
                 )
             }
@@ -131,7 +158,8 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onZoomOut = viewModel::zoomOut,
                             onAddTrack = viewModel::addTrack,
                             onOpenMixer = { viewModel.selectTab(StudioTab.MIXER) },
-                            onOpenTunePro = { viewModel.openTunePro(false) }
+                            onOpenTunePro = { viewModel.openTunePro(false) },
+                            onToggleMonitor = viewModel::toggleTrackMonitor
                         )
                         StudioTab.MIXER -> MixerView(
                             state = state,
@@ -141,6 +169,8 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onUpdateTrack = viewModel::updateTrack,
                             onCycleMixerPage = viewModel::cycleMixerPage,
                             onCycleRouting = viewModel::cycleRouting,
+                            onToggleMonitor = viewModel::toggleTrackMonitor,
+                            onRunAutoMix = viewModel::runAutoMix,
                             onUpdateMaster = viewModel::updateMaster
                         )
                         StudioTab.TUNE_PRO -> VocalTuneProView(
@@ -172,14 +202,15 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                         StudioTab.MASTER -> MasterView(
                             state = state,
                             onUpdateMaster = viewModel::updateMaster,
+                            onAutoMaster = viewModel::runAutoMaster,
                             onExportWav = { exportLauncher.launch("best_classic_music_pro_master.wav") }
                         )
                     }
                 }
             }
 
-            // Compact bottom transport bar (hidden inside FX / Tune Pro for full-screen plugin space!)
-            if (!isFullscreenPlugin) {
+            // Compact bottom transport bar (hidden inside FX / Tune Pro / Setup for full-screen workspace)
+            if (!isFullscreenOverlay) {
                 BottomTransportDock(
                     state = state,
                     onRtz = viewModel::rtz,

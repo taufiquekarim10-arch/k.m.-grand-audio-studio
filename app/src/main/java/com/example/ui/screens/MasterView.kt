@@ -37,6 +37,7 @@ import kotlin.math.log10
 fun MasterView(
     state: StudioUiState,
     onUpdateMaster: ((MasterParams) -> MasterParams) -> Unit,
+    onAutoMaster: (MasterProfile) -> Unit,
     onExportWav: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -148,6 +149,47 @@ fun MasterView(
                             Icon(Icons.Filled.FileDownload, contentDescription = "Export WAV", tint = ChassisDeep, modifier = Modifier.size(18.dp))
                             Text("EXPORT WAV", style = MaterialTheme.typography.titleSmall, fontSize = 11.sp, color = ChassisDeep, fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+
+            // BandLab-style One-Tap Auto Master Profile Bar (Audio Evolution matte dark + amber!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF232323))
+                    .border(1.dp, Color(0xFF3E3E3E))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "AUTO MASTER:",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 9.sp,
+                    color = AccentAmber,
+                    fontWeight = FontWeight.Bold
+                )
+                MasterProfile.entries.forEach { prof ->
+                    val sel = state.activeMasterProfile == prof
+                    Box(
+                        modifier = Modifier
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (sel) AccentAmber else Color(0xFF333333))
+                            .border(1.dp, if (sel) Color(0xFFFFCA8A) else Color(0xFF141414), RoundedCornerShape(3.dp))
+                            .clickable { onAutoMaster(prof) }
+                            .padding(horizontal = 10.dp)
+                            .testTag("auto_master_${prof.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = prof.label,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (sel) ChassisDeep else TextPrimary
+                        )
                     }
                 }
             }

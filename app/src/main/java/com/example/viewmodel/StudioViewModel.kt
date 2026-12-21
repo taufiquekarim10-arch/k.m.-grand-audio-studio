@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,12 +15,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.round
 
 class StudioViewModel : ViewModel() {
     private val engine = AudioEngine()
     private val undoStack = ArrayDeque<List<StudioTrack>>()
     private val redoStack = ArrayDeque<List<StudioTrack>>()
     private val grHistory = ArrayDeque<Float>()
+    private var countInJob: Job? = null
 
     private val _uiState = MutableStateFlow(
         run {
@@ -39,7 +42,8 @@ class StudioViewModel : ViewModel() {
             var lastWasActive = true
             while (true) {
                 val s = _uiState.value
-                val active = s.isPlaying || s.isRecording || s.isMonitoring
+                val anyMonitor = s.tracks.any { it.monitor }
+                val active = s.isPlaying || s.isRecording || s.isMonitoring || anyMonitor || (s.settingsOpen && s.settingsTab == 0)
                 delay(if (active) 66L else 250L)
                 if (!active && !lastWasActive) {
                     continue
@@ -50,7 +54,7 @@ class StudioViewModel : ViewModel() {
                 grHistory.addLast(selGr)
                 while (grHistory.size > 48) grHistory.removeFirst()
                 val meters = if (active) raw.copy(grHistory = grHistory.toFloatArray()) else MeterSnapshot()
-                val playhead = if (active) engine.getPlayheadSec() else s.playheadSec
+                val playhead = if (s.isPlaying) engine.getPlayheadSec() else s.playheadSec
                 _uiState.update { it.copy(meters = meters, playheadSec = playhead) }
             }
         }
@@ -84,18 +88,33 @@ class StudioViewModel : ViewModel() {
         pushState { it.copy(tracks = next, statusMessage = "Redo") }
     }
 
-    fun startEngine(hasMicPermission: Boolean) {
-        _uiState.update { it.copy(hasMicPermission = hasMicPermission) }
-        engine.start(hasMicPermission)
+    fun startEngine(context: Context, hasMicPermission: Boolean) {
+        engine.attachContext(context)
+        val (inputs, outputs) = SmartStudioDsp.queryAudioDevices(context)
+        _uiState.update {
+            it.copy(
+                hasMicPermission = hasMicPermission,
+                availableInputs = inputs,
+                availableOutputs = outputs
+            )
+        }
+        engine.start(hasMicPermission, _uiState.value.audioSettings)
+    }
+
+    fun refreshAudioDevices(context: Context) {
+        engine.attachContext(context)
+        val (inputs, outputs) = SmartStudioDsp.queryAudioDevices(context)
+        _uiState.update { it.copy(availableInputs = inputs, availableOutputs = outputs) }
     }
 
     fun restartEngineWithMicPermission() {
         engine.stop()
         _uiState.update { it.copy(hasMicPermission = true) }
-        engine.start(true)
+        engine.start(true, _uiState.value.audioSettings)
     }
 
     override fun onCleared() {
+        countInJob?.cancel()
         engine.stop()
         super.onCleared()
     }
@@ -131,13 +150,23 @@ class StudioViewModel : ViewModel() {
     fun clearStatus() = _uiState.update { it.copy(statusMessage = null) }
 
     // --- Transport ---
-    fun togglePlay() = pushState { it.copy(isPlaying = !it.isPlaying, isRecording = if (it.isPlaying) false else it.isRecording) }
+    fun togglePlay() {
+        countInJob?.cancel()
+        pushState {
+            it.copy(
+                isPlaying = !it.isPlaying,
+                isRecording = if (it.isPlaying) false else it.isRecording,
+                countInBeatsRemaining = 0
+            )
+        }
+    }
     fun stopTransport() {
+        countInJob?.cancel()
         val wasRecording = _uiState.value.isRecording
         if (wasRecording) {
             toggleRecord()
         } else {
-            pushState { it.copy(isPlaying = false, isRecording = false) }
+            pushState { it.copy(isPlaying = false, isRecording = false, countInBeatsRemaining = 0) }
         }
     }
     fun rtz() {
@@ -152,6 +181,16 @@ class StudioViewModel : ViewModel() {
     fun adjustBpm(delta: Int) = pushState { it.copy(bpm = (it.bpm + delta).coerceIn(50, 220)) }
     fun toggleMetronome() = pushState { it.copy(metronomeEnabled = !it.metronomeEnabled) }
     fun toggleMonitor() = pushState { it.copy(isMonitoring = !it.isMonitoring) }
+    fun toggleAutoLoop() = pushState { st ->
+        val next = !st.audioSettings.autoLoop
+        st.copy(
+            audioSettings = st.audioSettings.copy(autoLoop = next),
+            statusMessage = if (next) "Loop ON" else "Loop OFF"
+        )
+    }
+    fun toggleTrackMonitor(trackId: String) = updateTrack(trackId) { tr ->
+        tr.copy(monitor = !tr.monitor)
+    }
 
     fun toggleRecord() {
         val current = _uiState.value
@@ -159,8 +198,13 @@ class StudioViewModel : ViewModel() {
             _uiState.update { it.copy(statusMessage = "Grant microphone access to record vocals.") }
             return
         }
+        if (current.countInBeatsRemaining > 0) {
+            countInJob?.cancel()
+            pushState { it.copy(countInBeatsRemaining = 0, statusMessage = "Count-in cancelled") }
+            return
+        }
         if (current.isRecording) {
-            val clip = engine.consumeRecordedClip()
+            val clip = engine.consumeRecordedClip(current.audioSettings.latencyOffsetMs)
             val targetId = current.tracks.firstOrNull { it.armed }?.id ?: current.selectedTrackId
             pushState(recordUndo = true) { st ->
                 val updatedTracks = if (clip != null) {
@@ -171,12 +215,107 @@ class StudioViewModel : ViewModel() {
                     isPlaying = false,
                     tracks = updatedTracks,
                     selectedClipId = clip?.id ?: st.selectedClipId,
-                    statusMessage = if (clip != null) "Recorded ${String.format("%.1f", clip.durationSec)}s take" else "Take too short"
+                    statusMessage = if (clip != null) {
+                        "Recorded ${String.format("%.1f", clip.durationSec)}s (comp -${current.audioSettings.latencyOffsetMs.toInt()}ms)"
+                    } else "Take too short"
                 )
             }
         } else {
-            pushState { it.copy(isRecording = true, isPlaying = true) }
+            val bars = current.audioSettings.countInBars.bars
+            if (bars <= 0) {
+                pushState { it.copy(isRecording = true, isPlaying = true) }
+            } else {
+                val totalBeats = bars * 4
+                val beatMs = (60_000L / current.bpm.coerceIn(50, 220))
+                countInJob?.cancel()
+                countInJob = viewModelScope.launch {
+                    for (rem in totalBeats downTo 1) {
+                        pushState { it.copy(countInBeatsRemaining = rem) }
+                        engine.triggerTestPulse()
+                        delay(beatMs)
+                    }
+                    pushState { it.copy(countInBeatsRemaining = 0, isRecording = true, isPlaying = true) }
+                }
+            }
         }
+    }
+
+    // --- Studio Settings, Calibration & Smart Tools ---
+    fun openSettings(tab: Int = 0) = pushState { it.copy(settingsOpen = true, settingsTab = tab.coerceIn(0, 3)) }
+    fun closeSettings() = pushState { it.copy(settingsOpen = false) }
+    fun setSettingsTab(tab: Int) = pushState { it.copy(settingsTab = tab.coerceIn(0, 3)) }
+
+    fun updateAudioSettings(
+        restartEngine: Boolean = false,
+        transform: (AudioIoSettings) -> AudioIoSettings
+    ) {
+        val nextSettings = transform(_uiState.value.audioSettings)
+        pushState { it.copy(audioSettings = nextSettings) }
+        if (restartEngine) {
+            engine.stop()
+            engine.start(_uiState.value.hasMicPermission, nextSettings)
+        }
+    }
+
+    fun playTestPulse() {
+        engine.triggerTestPulse()
+    }
+
+    fun runCalibration() {
+        val s = _uiState.value
+        if (!s.hasMicPermission) {
+            _uiState.update {
+                it.copy(
+                    lastCalibrationResult = "Microphone permission required for calibration",
+                    statusMessage = "Grant microphone access first"
+                )
+            }
+            return
+        }
+        if (s.isCalibrating) return
+        viewModelScope.launch {
+            pushState { it.copy(isCalibrating = true, isPlaying = false, isRecording = false, lastCalibrationResult = "Listening for chirp echo...") }
+            engine.stop()
+            val measuredMs = withContext(Dispatchers.IO) {
+                engine.calibrateRoundTripLatency(s.audioSettings)
+            }
+            engine.start(s.hasMicPermission, _uiState.value.audioSettings)
+            if (measuredMs != null) {
+                pushState { st ->
+                    st.copy(
+                        isCalibrating = false,
+                        audioSettings = st.audioSettings.copy(latencyOffsetMs = measuredMs.coerceIn(0f, 250f)),
+                        lastCalibrationResult = "Calibrated: ${String.format("%.1f", measuredMs)} ms round-trip latency",
+                        statusMessage = "Latency calibrated to ${String.format("%.1f", measuredMs)} ms"
+                    )
+                }
+            } else {
+                pushState { st ->
+                    st.copy(
+                        isCalibrating = false,
+                        lastCalibrationResult = "No clear echo detected — raise volume or adjust slider manually",
+                        statusMessage = "Calibration: adjust offset manually"
+                    )
+                }
+            }
+        }
+    }
+
+    fun runAutoMix() = pushState(recordUndo = true) { st ->
+        val balanced = SmartStudioDsp.autoMixTracks(st.tracks)
+        st.copy(
+            tracks = balanced,
+            statusMessage = "Auto Mix complete (levels, pan & vocal clarity balanced)"
+        )
+    }
+
+    fun runAutoMaster(profile: MasterProfile = _uiState.value.activeMasterProfile) = pushState { st ->
+        val mastered = SmartStudioDsp.analyzeAndAutoMaster(st.tracks, profile)
+        st.copy(
+            activeMasterProfile = profile,
+            master = mastered,
+            statusMessage = "Auto Master applied: ${profile.label}"
+        )
     }
 
     // --- Tracks & Mixer ---
@@ -261,9 +400,15 @@ class StudioViewModel : ViewModel() {
     fun zoomOut() = pushState { it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec / 1.25f).coerceAtLeast(24f)) }
 
     fun moveClip(clipId: String, deltaSec: Double) = pushState { st ->
+        val snap = st.audioSettings.snapToGrid
+        val gridSec = (60.0 / st.bpm.coerceIn(50, 220)) * 0.25 // 16th-note gentle snap
         st.copy(tracks = st.tracks.map { tr ->
             tr.copy(clips = tr.clips.map { clip ->
-                if (clip.id == clipId) clip.copy(startSec = (clip.startSec + deltaSec).coerceAtLeast(0.0)) else clip
+                if (clip.id == clipId) {
+                    val raw = (clip.startSec + deltaSec).coerceAtLeast(0.0)
+                    val target = if (snap && kotlin.math.abs(deltaSec) > 0.04) round(raw / gridSec) * gridSec else raw
+                    clip.copy(startSec = target.coerceAtLeast(0.0))
+                } else clip
             })
         })
     }

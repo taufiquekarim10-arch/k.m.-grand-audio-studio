@@ -59,6 +59,7 @@ fun ArrangeView(
     onAddTrack: () -> Unit,
     onOpenMixer: () -> Unit,
     onOpenTunePro: () -> Unit,
+    onToggleMonitor: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val hScroll = rememberScrollState()
@@ -68,7 +69,6 @@ fun ArrangeView(
     val dpPerSec = with(density) { pxPerSec.toDp() }
     val selectedTrack = state.tracks.find { it.id == state.selectedTrackId } ?: state.tracks.firstOrNull()
 
-    val sidebarWidth = 148.dp
     val rulerHeight = 40.dp
     val rowHeight = 62.dp
 
@@ -78,22 +78,24 @@ fun ArrangeView(
 
     Box(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
         Row(modifier = Modifier.fillMaxSize()) {
-            // Left Fixed Tall Cubasis-style Channel Strip Inspector (matching Screenshot 2!)
+            // Left Fixed Tall Audio Evolution Channel Strip Inspector
             Column(
                 modifier = Modifier
                     .width(126.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF282B31))
+                    .background(Color(0xFF2B2B2B))
                     .border(width = 1.dp, color = BevelDark),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (selectedTrack != null) {
                     val accent = Color(selectedTrack.colorHex)
+                    // Subtle top track color indicator bar
+                    Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(accent))
                     // Top Pan + Routing strip
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF1F2227))
+                            .background(Color(0xFF232323))
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -122,7 +124,7 @@ fun ArrangeView(
                         }
                     }
 
-                    // Full-height vertical buttons + tall 3D silver fader + tall LED meter!
+                    // Full-height vertical buttons + tall 3D silver fader + tall LED meter
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -142,20 +144,23 @@ fun ArrangeView(
                             ArrangeSideBtn("S", selectedTrack.solo, AccentAmber) {
                                 onUpdateTrack(selectedTrack.id) { it.copy(solo = !it.solo) }
                             }
-                            ArrangeSideBtn("e", selectedTrack.fx.activeCount() > 0, Color(0xFF38BDF8)) {
+                            ArrangeSideBtn("MON", selectedTrack.monitor, AccentGreen) {
+                                onToggleMonitor(selectedTrack.id)
+                            }
+                            ArrangeSideBtn("FX", selectedTrack.fx.activeCount() > 0, AccentAmber) {
                                 onOpenTrackFx(selectedTrack.id)
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(if (selectedTrack.armed) AccentRed.copy(alpha = 0.28f) else Color(0xFF353942))
-                                    .border(1.5.dp, if (selectedTrack.armed) AccentRed else Color(0xFF545A66), CircleShape)
+                                    .background(if (selectedTrack.armed) AccentRed.copy(alpha = 0.28f) else Color(0xFF383838))
+                                    .border(1.5.dp, if (selectedTrack.armed) AccentRed else Color(0xFF555555), CircleShape)
                                     .clickable { onUpdateTrack(selectedTrack.id) { it.copy(armed = !it.armed) } }
                                     .testTag("arrange_arm_btn"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Box(Modifier.size(12.dp).clip(CircleShape).background(AccentRed))
+                                Box(Modifier.size(11.dp).clip(CircleShape).background(AccentRed))
                             }
                         }
 
@@ -172,13 +177,14 @@ fun ArrangeView(
                         )
                     }
 
-                    // Bottom Track Badge (tap to jump to full Mixer!)
+                    // Bottom matte charcoal Track Footer (tap to jump to full Mixer)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(accent.copy(alpha = 0.9f))
+                            .background(Color(0xFF202020))
+                            .border(width = 0.5.dp, color = BevelDark)
                             .clickable(onClick = onOpenMixer)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -187,12 +193,12 @@ fun ArrangeView(
                             style = MaterialTheme.typography.labelMedium,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        Text("▸", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("▸", color = AccentAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -429,17 +435,18 @@ private fun ArrangeSideBtn(
 ) {
     Box(
         modifier = Modifier
-            .size(width = 32.dp, height = 30.dp)
+            .size(width = 32.dp, height = 26.dp)
             .clip(RoundedCornerShape(3.dp))
-            .background(if (active) activeColor else Color(0xFF393E47))
-            .border(1.dp, if (active) activeColor else Color(0xFF181B20), RoundedCornerShape(3.dp))
-            .clickable(onClick = onClick),
+            .background(if (active) activeColor else Color(0xFF383838))
+            .border(1.dp, if (active) activeColor else Color(0xFF141414), RoundedCornerShape(3.dp))
+            .clickable(onClick = onClick)
+            .testTag("arrange_btn_${label.lowercase()}"),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            fontSize = 11.sp,
+            fontSize = if (label.length > 2) 8.5.sp else 10.5.sp,
             fontWeight = FontWeight.Bold,
             color = if (active) ChassisDeep else TextPrimary
         )

@@ -23,6 +23,54 @@ enum class RoutingBus(val label: String) {
     BEAT("Beat Bus")
 }
 
+enum class AudioSourceMode(val label: String, val subtitle: String) {
+    UNPROCESSED("Raw Studio", "Zero AGC/NS (Android 13 best)"),
+    VOICE_REC("Clean Voice", "Bypass echo/noise coloring"),
+    MIC("Standard Mic", "Universal device compatibility")
+}
+
+enum class MasterProfile(val label: String, val subtitle: String) {
+    UNIVERSAL("Universal", "Balanced punch & clarity"),
+    FIRE("Fire", "Deep bass & loud modern shine"),
+    CLARITY("Clarity", "Crisp vocal air & separation"),
+    TAPE("Tape", "Warm analog glue & smooth highs")
+}
+
+enum class CountInBars(val bars: Int, val label: String) {
+    OFF(0, "Off"),
+    ONE(1, "1 Bar"),
+    TWO(2, "2 Bars")
+}
+
+data class AudioDeviceOption(
+    val id: Int,
+    val label: String,
+    val typeLabel: String
+)
+
+data class AudioIoSettings(
+    val inputDeviceId: Int = -1,
+    val outputDeviceId: Int = -1,
+    val audioSource: AudioSourceMode = AudioSourceMode.UNPROCESSED,
+    val sampleRate: Int = 44100,
+    val bufferSize: Int = 512,
+    val lowLatencyMode: Boolean = true,
+    val inputGainDb: Float = 0f,
+    val softwareMonitoring: Boolean = true,
+    val latencyOffsetMs: Float = 42f,
+    val countInBars: CountInBars = CountInBars.ONE,
+    val metronomeInRecord: Boolean = true,
+    val metronomeVolume: Float = 0.28f,
+    val autoLoop: Boolean = true,
+    val snapToGrid: Boolean = true,
+    val dcOffsetRemoval: Boolean = true,
+    val softClipProtection: Boolean = true,
+    val idlePowerSaver: Boolean = true
+) {
+    val estimatedBufferMs: Float
+        get() = (bufferSize * 1000f) / sampleRate.coerceAtLeast(8000)
+}
+
 enum class FxCategory(val label: String) {
     ALL("All (28)"),
     VOCAL("Vocal & Tune"),
@@ -460,6 +508,7 @@ data class StudioTrack(
     val muted: Boolean = false,
     val solo: Boolean = false,
     val armed: Boolean = false,
+    val monitor: Boolean = false,
     val routing: RoutingBus = RoutingBus.MST,
     val clips: List<AudioClip> = emptyList(),
     val fx: TrackFxChain = TrackFxChain(),
@@ -510,6 +559,15 @@ data class StudioUiState(
     val sendReverb: StereoReverbParams = StereoReverbParams(enabled = true, roomSize = 0.65f, mix = 1.0f),
     val sendDelay: PingPongDelayParams = PingPongDelayParams(enabled = true, timeMs = 375f, feedback = 0.44f, mix = 1.0f),
     val master: MasterParams = MasterParams(),
+    val activeMasterProfile: MasterProfile = MasterProfile.UNIVERSAL,
+    val audioSettings: AudioIoSettings = AudioIoSettings(),
+    val settingsOpen: Boolean = false,
+    val settingsTab: Int = 0, // 0=Audio I/O, 1=Calibration, 2=Recording, 3=Smart Studio
+    val availableInputs: List<AudioDeviceOption> = emptyList(),
+    val availableOutputs: List<AudioDeviceOption> = emptyList(),
+    val isCalibrating: Boolean = false,
+    val lastCalibrationResult: String? = null,
+    val countInBeatsRemaining: Int = 0,
     val bpm: Int = 116,
     val metronomeEnabled: Boolean = false,
     val isPlaying: Boolean = false,

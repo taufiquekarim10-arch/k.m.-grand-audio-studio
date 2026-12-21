@@ -64,7 +64,7 @@ fun VocalTuneProView(
         return
     }
 
-    Row(modifier = modifier.fillMaxSize().background(Color(0xFF1F2229))) {
+    Row(modifier = modifier.fillMaxSize().background(Color(0xFF1E1E1E))) {
         // Left Sidebar matching Image 3 & 4 verbatim
         FxTrackSidebar(
             track = track,
@@ -143,7 +143,7 @@ fun VocalTuneProView(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(if (state.isPlaying) AccentGreen else Color(0xFF343840))
+                                    .background(if (state.isPlaying) AccentGreen else Color(0xFF333333))
                                     .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
                                     .clickable(onClick = onTogglePlay),
                                 contentAlignment = Alignment.Center
@@ -159,7 +159,7 @@ fun VocalTuneProView(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFF343840))
+                                    .background(Color(0xFF333333))
                                     .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
                                     .clickable(onClick = onClose),
                                 contentAlignment = Alignment.Center
@@ -215,8 +215,8 @@ fun VocalTuneProView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF23272F))
-                    .border(1.dp, Color(0xFF393E47))
+                    .background(Color(0xFF262626))
+                    .border(1.dp, Color(0xFF3D3D3D))
                     .padding(vertical = 4.dp, horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -559,7 +559,7 @@ private fun InlineCycleDropdown(label: String, value: String, modifier: Modifier
         modifier = modifier
             .height(28.dp)
             .clip(RoundedCornerShape(3.dp))
-            .background(Color(0xFF1A1C20))
+            .background(Color(0xFF1A1A1A))
             .border(1.dp, Color(0xFF424242), RoundedCornerShape(3.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
