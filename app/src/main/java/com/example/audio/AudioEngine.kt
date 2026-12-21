@@ -18,7 +18,7 @@ import kotlin.math.*
  * Routing buses, Metronome click, and Master 4-Band EQ + Brickwall Limiter.
  */
 class AudioEngine(private val sampleRate: Int = WavCodec.SAMPLE_RATE) {
-    private val blockSize = 512
+    private val blockSize = 1024
     private val running = AtomicBoolean(false)
     private var audioThread: Thread? = null
 
@@ -159,6 +159,7 @@ class AudioEngine(private val sampleRate: Int = WavCodec.SAMPLE_RATE) {
         val outPcm = ShortArray(blockSize * 2)
         val tmpPair = FloatArray(2)
 
+        var wasIdle = false
         track.play()
         try {
             while (running.get()) {
@@ -166,6 +167,18 @@ class AudioEngine(private val sampleRate: Int = WavCodec.SAMPLE_RATE) {
                 pendingPlayheadSec.getAndSet(null)?.let {
                     currentPlayheadSample = (it * sampleRate).toLong()
                 }
+
+                // Skip heavy DSP, reverb, delay, master, and meter allocations when idle
+                val activeAudio = state.isPlaying || state.isRecording || state.isMonitoring
+                if (!activeAudio) {
+                    if (!wasIdle) {
+                        metersRef.set(MeterSnapshot())
+                        wasIdle = true
+                    }
+                    try { Thread.sleep(25) } catch (_: InterruptedException) { break }
+                    continue
+                }
+                wasIdle = false
 
                 // Read microphone input for live monitor / recording
                 var inputPeak = 0f
@@ -341,8 +354,12 @@ class AudioEngine(private val sampleRate: Int = WavCodec.SAMPLE_RATE) {
 
                 if (playing) {
                     currentPlayheadSample += blockSize
-                    val maxEndSec = (state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec } ?: 8.0)
-                        .coerceAtLeast(8.0)
+                    var maxEndSec = 8.0
+                    for (tr in state.tracks) {
+                        for (c in tr.clips) {
+                            if (c.endSec > maxEndSec) maxEndSec = c.endSec
+                        }
+                    }
                     if (!state.isRecording && currentPlayheadSample.toDouble() / sampleRate > maxEndSec + 0.5) {
                         // Seamless loop back to start like a studio loop region
                         currentPlayheadSample = 0L

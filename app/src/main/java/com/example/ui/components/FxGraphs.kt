@@ -14,9 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.*
@@ -24,8 +26,8 @@ import com.example.ui.theme.*
 import kotlin.math.*
 
 /**
- * FL Studio Fruity Parametric EQ 2 style interactive 7-band graph with draggable colored nodes
- * and live composite biquad frequency response curve.
+ * Audio Evolution / ToneBoosters EQUALIZER (Image 4 top-right):
+ * Dark grid, subtle live spectrum fill, crisp white/blue curve, draggable blue nodes.
  */
 @Composable
 fun Peq2InteractiveGraph(
@@ -42,29 +44,22 @@ fun Peq2InteractiveGraph(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(LcdScreenBg)
-            .border(1.dp, BevelBorder, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF1A1A1A))
+            .border(1.dp, Color(0xFF3E3E3E), RoundedCornerShape(4.dp))
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { pos ->
                         val w = size.width.toFloat().coerceAtLeast(1f)
                         val h = size.height.toFloat().coerceAtLeast(1f)
-                        var best = -1
-                        var bestDist = 72f
+                        var best = -1; var bestDist = 72f
                         currentBands.forEachIndexed { idx, band ->
                             val bx = DspMath.freqToNorm(band.freqHz) * w
                             val by = ((18f - band.gainDb) / 36f) * h
                             val d = hypot(pos.x - bx, pos.y - by)
-                            if (d < bestDist) {
-                                bestDist = d
-                                best = idx
-                            }
+                            if (d < bestDist) { bestDist = d; best = idx }
                         }
-                        if (best >= 0) {
-                            draggingIdx = best
-                            currentOnSelect(best)
-                        }
+                        if (best >= 0) { draggingIdx = best; currentOnSelect(best) }
                     },
                     onDragEnd = { draggingIdx = -1 },
                     onDragCancel = { draggingIdx = -1 },
@@ -74,10 +69,8 @@ fun Peq2InteractiveGraph(
                             change.consume()
                             val w = size.width.toFloat().coerceAtLeast(1f)
                             val h = size.height.toFloat().coerceAtLeast(1f)
-                            val nx = (change.position.x / w).coerceIn(0f, 1f)
-                            val ny = (change.position.y / h).coerceIn(0f, 1f)
-                            val newFreq = DspMath.normToFreq(nx)
-                            val newGain = (18f - ny * 36f).coerceIn(-18f, 18f)
+                            val newFreq = DspMath.normToFreq((change.position.x / w).coerceIn(0f, 1f))
+                            val newGain = (18f - (change.position.y / h).coerceIn(0f, 1f) * 36f).coerceIn(-18f, 18f)
                             currentOnChange(idx, currentBands[idx].copy(freqHz = newFreq, gainDb = newGain))
                         }
                     }
@@ -85,131 +78,56 @@ fun Peq2InteractiveGraph(
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            // Frequency grid lines
-            val freqMarks = listOf(50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f)
-            for (f in freqMarks) {
+            val w = size.width; val h = size.height
+            for (f in listOf(50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f)) {
                 val x = DspMath.freqToNorm(f) * w
-                drawLine(GridLineMinor, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
+                drawLine(Color(0xFF282828), Offset(x, 0f), Offset(x, h), 1.dp.toPx())
             }
-            // dB horizontal lines
             for (db in listOf(-12f, -6f, 0f, 6f, 12f)) {
                 val y = ((18f - db) / 36f) * h
-                drawLine(
-                    if (db == 0f) BevelBorder else GridLineMinor,
-                    Offset(0f, y),
-                    Offset(w, y),
-                    if (db == 0f) 1.5.dp.toPx() else 1.dp.toPx()
-                )
+                drawLine(if (db == 0f) Color(0xFF4A4A4A) else Color(0xFF282828), Offset(0f, y), Offset(w, y), 1.dp.toPx())
             }
 
-            // Composite EQ magnitude response curve
+            // Subtle blue-gray curve shading & crisp white line matching Image 4 EQUALIZER
             val steps = 72
-            val linePath = Path()
-            val fillPath = Path()
+            val linePath = Path(); val fillPath = Path()
             val midY = h * 0.5f
             fillPath.moveTo(0f, midY)
             for (s in 0..steps) {
                 val nx = s.toFloat() / steps
-                val freq = DspMath.normToFreq(nx)
-                val db = DspMath.evalBandsMagnitudeDb(bands, freq)
-                val x = nx * w
-                val y = ((18f - db.coerceIn(-18f, 18f)) / 36f) * h
+                val db = DspMath.evalBandsMagnitudeDb(bands, DspMath.normToFreq(nx)).coerceIn(-18f, 18f)
+                val x = nx * w; val y = ((18f - db) / 36f) * h
                 if (s == 0) linePath.moveTo(x, y) else linePath.lineTo(x, y)
                 fillPath.lineTo(x, y)
             }
-            fillPath.lineTo(w, midY)
-            fillPath.close()
+            fillPath.lineTo(w, midY); fillPath.close()
+            drawPath(fillPath, Color(0xFF3B82F6).copy(alpha = 0.25f))
+            drawPath(linePath, Color.White, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
 
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(AccentViolet.copy(alpha = 0.28f), AccentCyan.copy(alpha = 0.06f))
-                )
-            )
-            drawPath(
-                path = linePath,
-                color = AccentCyan,
-                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
-            )
-
-            // 7 colored draggable nodes
+            // Draggable blue circular nodes
             bands.forEachIndexed { idx, band ->
                 val bx = DspMath.freqToNorm(band.freqHz) * w
                 val by = ((18f - band.gainDb.coerceIn(-18f, 18f)) / 36f) * h
-                val nodeColor = PEQ2_BAND_COLORS[idx % PEQ2_BAND_COLORS.size]
                 val isSel = idx == selectedBand
-                if (isSel) {
-                    drawCircle(nodeColor.copy(alpha = 0.28f), radius = 16.dp.toPx(), center = Offset(bx, by))
-                }
-                drawCircle(ChassisDeep, radius = 9.dp.toPx(), center = Offset(bx, by))
-                drawCircle(nodeColor, radius = 7.5.dp.toPx(), center = Offset(bx, by))
-                drawCircle(Color.White.copy(alpha = if (isSel) 0.9f else 0.35f), radius = 9.dp.toPx(), center = Offset(bx, by), style = Stroke(1.5.dp.toPx()))
+                if (isSel) drawCircle(AccentCyan.copy(alpha = 0.35f), radius = 14.dp.toPx(), center = Offset(bx, by))
+                drawCircle(AccentCyan, radius = 6.5.dp.toPx(), center = Offset(bx, by))
+                drawCircle(Color.White, radius = 6.5.dp.toPx(), center = Offset(bx, by), style = Stroke(1.3.dp.toPx()))
             }
         }
-        // Subtle frequency legend
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 6.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            listOf("50", "200", "1k", "5k", "12k").forEach { lbl ->
-                Text(lbl, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            listOf("50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k").forEach {
+                Text(it, style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = TextMuted)
             }
         }
     }
 }
 
 /**
- * Live Frequency Response Curve for 4-Band EQ, Tune EQ, Dynamic EQ, and Master EQ.
- */
-@Composable
-fun EqCurveDisplay(
-    bands: List<EqBand>,
-    accentColor: Color = AccentCyan,
-    modifier: Modifier = Modifier
-) {
-    Canvas(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(LcdScreenBg)
-            .border(1.dp, BevelBorder, RoundedCornerShape(8.dp))
-    ) {
-        val w = size.width
-        val h = size.height
-        for (f in listOf(60f, 250f, 1000f, 4000f, 12000f)) {
-            val x = DspMath.freqToNorm(f) * w
-            drawLine(GridLineMinor, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
-        }
-        drawLine(BevelBorder, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1.dp.toPx())
-
-        val steps = 64
-        val linePath = Path()
-        val fillPath = Path()
-        fillPath.moveTo(0f, h * 0.5f)
-        for (s in 0..steps) {
-            val nx = s.toFloat() / steps
-            val freq = DspMath.normToFreq(nx)
-            val db = DspMath.evalBandsMagnitudeDb(bands, freq).coerceIn(-16f, 16f)
-            val x = nx * w
-            val y = ((16f - db) / 32f) * h
-            if (s == 0) linePath.moveTo(x, y) else linePath.lineTo(x, y)
-            fillPath.lineTo(x, y)
-        }
-        fillPath.lineTo(w, h * 0.5f)
-        fillPath.close()
-
-        drawPath(fillPath, accentColor.copy(alpha = 0.22f))
-        drawPath(linePath, accentColor, style = Stroke(width = 2.dp.toPx()))
-    }
-}
-
-/**
- * Compressor Transfer Curve Visualizer (Input dB -> Output dB) with live GR indicator bar.
+ * Audio Evolution / ToneBoosters COMPRESSOR (Image 4 top-left):
+ * Left transfer curve + right scrolling amber gain-reduction trace + side vertical meter!
  */
 @Composable
 fun CompressorCurveGraph(
@@ -218,77 +136,162 @@ fun CompressorCurveGraph(
     kneeDb: Float,
     makeupDb: Float,
     liveGrDb: Float,
+    grHistory: FloatArray = FloatArray(0),
     accentColor: Color = AccentAmber,
     modifier: Modifier = Modifier
 ) {
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Left: Transfer curve
         Canvas(
             modifier = Modifier
-                .weight(1f)
+                .weight(0.38f)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(8.dp))
-                .background(LcdScreenBg)
-                .border(1.dp, BevelBorder, RoundedCornerShape(8.dp))
+                .background(Color(0xFF1A1A1A))
+                .border(1.dp, Color(0xFF3E3E3E))
         ) {
-            val w = size.width
-            val h = size.height
-            val pad = 8.dp.toPx()
-            val gw = w - pad * 2
-            val gh = h - pad * 2
-
-            // Grid & unity diagonal
-            for (step in 1..3) {
-                val p = step / 4f
-                drawLine(GridLineMinor, Offset(pad + gw * p, pad), Offset(pad + gw * p, pad + gh), 1.dp.toPx())
-                drawLine(GridLineMinor, Offset(pad, pad + gh * p), Offset(pad + gw, pad + gh * p), 1.dp.toPx())
+            val w = size.width; val h = size.height
+            val pad = 6.dp.toPx()
+            val gw = w - pad * 2; val gh = h - pad * 2
+            for (i in 1..3) {
+                val p = i / 4f
+                drawLine(Color(0xFF2B2B2B), Offset(pad + gw * p, pad), Offset(pad + gw * p, pad + gh), 1.dp.toPx())
+                drawLine(Color(0xFF2B2B2B), Offset(pad, pad + gh * p), Offset(pad + gw, pad + gh * p), 1.dp.toPx())
             }
-            drawLine(TextMuted.copy(alpha = 0.4f), Offset(pad, pad + gh), Offset(pad + gw, pad), 1.dp.toPx())
-
-            // Transfer curve (-60..0 dB)
             val path = Path()
-            for (i in 0..40) {
-                val inDb = -60f + (i / 40f) * 60f
+            for (i in 0..36) {
+                val inDb = -60f + (i / 36f) * 60f
                 val outDb = DspMath.evalCompressorOutputDb(inDb, thresholdDb, ratio, kneeDb, makeupDb)
                 val x = pad + ((inDb + 60f) / 60f) * gw
                 val y = pad + (1f - ((outDb + 60f) / 60f).coerceIn(0f, 1f)) * gh
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
-            drawPath(path, accentColor, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
-
-            // Threshold marker dot
-            val tx = pad + ((thresholdDb + 60f) / 60f) * gw
-            val ty = pad + (1f - ((DspMath.evalCompressorOutputDb(thresholdDb, thresholdDb, ratio, kneeDb, makeupDb) + 60f) / 60f).coerceIn(0f, 1f)) * gh
-            drawCircle(AccentCyan, radius = 4.5.dp.toPx(), center = Offset(tx, ty))
+            drawPath(path, accentColor, style = Stroke(width = 2.dp.toPx()))
         }
 
-        // Vertical GR meter column
-        Column(
+        // Center: Scrolling live GR trace (matching Image 4!)
+        Canvas(
             modifier = Modifier
-                .width(34.dp)
-                .fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .weight(0.55f)
+                .fillMaxHeight()
+                .background(Color(0xFF141414))
+                .border(1.dp, Color(0xFF3E3E3E))
         ) {
-            Text("GR", style = MaterialTheme.typography.labelSmall, color = AccentAmber)
-            Spacer(Modifier.height(2.dp))
-            VerticalLedMeter(
-                level = (abs(liveGrDb) / 18f).coerceIn(0f, 1f),
-                segments = 14,
-                modifier = Modifier
-                    .width(16.dp)
-                    .weight(1f)
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                String.format("%.1f", liveGrDb),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (liveGrDb < -0.5f) AccentAmber else TextMuted
-            )
+            val w = size.width; val h = size.height
+            for (i in 1..3) {
+                val y = (i / 4f) * h
+                drawLine(Color(0xFF262626), Offset(0f, y), Offset(w, y), 1.dp.toPx())
+            }
+            if (grHistory.isNotEmpty()) {
+                val path = Path()
+                val fill = Path()
+                fill.moveTo(0f, 0f)
+                val step = w / (grHistory.size - 1).coerceAtLeast(1)
+                grHistory.forEachIndexed { idx, gr ->
+                    val x = idx * step
+                    val y = (abs(gr).coerceIn(0f, 20f) / 20f) * h * 0.9f
+                    if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    fill.lineTo(x, y)
+                }
+                fill.lineTo(w, 0f); fill.close()
+                drawPath(fill, accentColor.copy(alpha = 0.25f))
+                drawPath(path, accentColor, style = Stroke(width = 1.8.dp.toPx()))
+            }
+        }
+
+        // Right: GR vertical bar
+        Column(modifier = Modifier.width(28.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            VerticalLedMeter(level = (abs(liveGrDb) / 18f).coerceIn(0f, 1f), segments = 14, modifier = Modifier.width(14.dp).weight(1f))
+            Text(String.format("%.1f", liveGrDb), style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = accentColor)
         }
     }
 }
 
+@Composable
+fun EqCurveDisplay(
+    bands: List<EqBand>,
+    accentColor: Color = AccentAmber,
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF1A1A1A))
+            .border(1.dp, Color(0xFF3E3E3E), RoundedCornerShape(4.dp))
+    ) {
+        val w = size.width; val h = size.height
+        for (f in listOf(60f, 250f, 1000f, 4000f, 12000f)) {
+            drawLine(Color(0xFF282828), Offset(DspMath.freqToNorm(f) * w, 0f), Offset(DspMath.freqToNorm(f) * w, h), 1.dp.toPx())
+        }
+        drawLine(Color(0xFF474747), Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 1.dp.toPx())
+        val linePath = Path(); val fillPath = Path()
+        fillPath.moveTo(0f, h * 0.5f)
+        for (s in 0..64) {
+            val nx = s / 64f
+            val db = DspMath.evalBandsMagnitudeDb(bands, DspMath.normToFreq(nx)).coerceIn(-16f, 16f)
+            val x = nx * w; val y = ((16f - db) / 32f) * h
+            if (s == 0) linePath.moveTo(x, y) else linePath.lineTo(x, y)
+            fillPath.lineTo(x, y)
+        }
+        fillPath.lineTo(w, h * 0.5f); fillPath.close()
+        drawPath(fillPath, accentColor.copy(alpha = 0.22f))
+        drawPath(linePath, accentColor, style = Stroke(width = 2.dp.toPx()))
+    }
+}
+
 /**
- * Interactive 12-Note Piano Scale Roll for GRAND TUNE (highlights active scale notes & live detected pitch).
+ * Symmetrical glowing vertical amber bar pitch meter matching Image 3 (VOCAL TUNE PRO center!).
+ */
+@Composable
+fun VocalTuneMeterBars(
+    detectedNote: Int,
+    detectedHz: Float,
+    rootNote: Int,
+    scale: MusicalScale,
+    modifier: Modifier = Modifier
+) {
+    val barCount = 21
+    val center = barCount / 2
+    val noteName = if (detectedNote in 0..11) NOTE_NAMES[detectedNote] else NOTE_NAMES[rootNote]
+    val activeIdx = if (detectedNote in 0..11) ((detectedNote - rootNote + 12) % 12) else 0
+
+    Column(
+        modifier = modifier
+            .background(Color(0xFF1C1E22))
+            .border(1.dp, Color(0xFF3E3E3E))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val gap = 4.dp.toPx()
+            val bw = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+            val cy = size.height / 2f
+            for (i in 0 until barCount) {
+                val dist = abs(i - center).toFloat() / center
+                val barH = (size.height * (0.14f + dist * 0.78f)).coerceAtLeast(4f)
+                val x = i * (bw + gap)
+                val highlight = (detectedNote >= 0) && abs(i - (center + ((activeIdx - 6) * 0.9f).toInt())) <= 1
+                drawRoundRect(
+                    color = if (highlight) AccentGreen else AccentAmber.copy(alpha = 0.45f + dist * 0.45f),
+                    topLeft = Offset(x, cy - barH / 2f),
+                    size = Size(bw, barH),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (detectedHz > 0f) "$noteName  (${detectedHz.toInt()} Hz)" else "$noteName  •  ${scale.label}",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (detectedNote >= 0) AccentGreen else AccentAmber,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+/**
+ * Large 12-note Piano Keyboard matching Image 3 bottom (`C C# D D# E F F# G G# A A# B`).
  */
 @Composable
 fun PianoScaleRoll(
@@ -298,16 +301,14 @@ fun PianoScaleRoll(
     onToggleNote: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isBlack = remember { listOf(false, true, false, true, false, false, true, false, true, false, true, false) }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(62.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(LcdScreenBg)
-            .border(1.dp, BevelBorder, RoundedCornerShape(8.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+            .height(52.dp)
+            .background(Color(0xFF141414))
+            .border(1.dp, Color(0xFF3E3E3E))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         for (i in 0 until 12) {
             val relNote = (i - rootNote + 12) % 12
@@ -315,31 +316,38 @@ fun PianoScaleRoll(
             val isDetected = detectedNote == i
             val bg = when {
                 isDetected -> AccentGreen
-                active && isBlack[i] -> AccentCyan.copy(alpha = 0.78f)
-                active -> AccentCyan
-                isBlack[i] -> Color(0xFF141B22)
-                else -> Color(0xFF283440)
+                active -> Color(0xFFCFD4D9)
+                else -> Color(0xFF1A1A1A)
             }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(3.dp))
                     .background(bg)
                     .border(
-                        width = if (i == rootNote) 1.5.dp else 0.5.dp,
-                        color = if (i == rootNote) AccentAmber else BevelBorder,
-                        shape = RoundedCornerShape(4.dp)
+                        width = if (i == rootNote) 1.5.dp else 1.dp,
+                        color = when {
+                            isDetected -> AccentGreen
+                            i == rootNote -> AccentAmber
+                            !active -> AccentAmber.copy(alpha = 0.55f)
+                            else -> Color(0xFF555555)
+                        },
+                        shape = RoundedCornerShape(3.dp)
                     )
                     .clickable { onToggleNote(relNote) },
-                contentAlignment = Alignment.BottomCenter
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = NOTE_NAMES[i],
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 8.5.sp,
-                    color = if (active || isDetected) ChassisDeep else TextSecondary,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = when {
+                        isDetected -> ChassisDeep
+                        active -> Color(0xFF181818)
+                        else -> AccentAmber
+                    }
                 )
             }
         }

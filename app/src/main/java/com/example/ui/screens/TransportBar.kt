@@ -1,239 +1,400 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
-import com.example.audio.StudioTab
-import com.example.audio.StudioUiState
+import com.example.audio.*
 import com.example.ui.theme.*
 import kotlin.math.floor
+import kotlin.math.max
+
+/**
+ * Top Audio Evolution Mobile style hardware toolbar with labeled square amber-icon buttons
+ * (`Project`, `Scroll`, `Edit`, `Split`, `Range`, `Remove`, `Undo`, `Redo`, `Zoom`, `Import`, `Next`).
+ */
+@Composable
+fun StudioTopToolbar(
+    state: StudioUiState,
+    onSelectTab: (StudioTab) -> Unit,
+    onCycleNext: () -> Unit,
+    onSetTool: (TimelineTool) -> Unit,
+    onSplit: () -> Unit,
+    onDelete: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onImport: () -> Unit,
+    onAddTrack: () -> Unit,
+    onToggleMetronome: () -> Unit,
+    onBpmDelta: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .background(Color(0xFF1E1E1E))
+            .border(width = 1.dp, color = BevelDark),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Scrollable action buttons
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            ToolbarSquareButton("Project", Icons.Filled.FolderOpen, state.activeTab == StudioTab.ARRANGE && false, "btn_project") {
+                onSelectTab(StudioTab.ARRANGE)
+            }
+            if (state.activeTab == StudioTab.ARRANGE) {
+                ToolbarSquareButton("Scroll", Icons.Filled.OpenWith, state.timelineTool == TimelineTool.SCROLL, "btn_scroll") {
+                    onSetTool(TimelineTool.SCROLL)
+                }
+                ToolbarSquareButton("Edit", Icons.Filled.Edit, state.timelineTool == TimelineTool.EDIT, "btn_edit") {
+                    onSetTool(TimelineTool.EDIT)
+                }
+                ToolbarSquareButton("Split", Icons.Filled.ContentCut, false, "btn_split", enabled = state.selectedClipId != null, onClick = onSplit)
+                ToolbarSquareButton("Range", Icons.Filled.CropFree, state.timelineTool == TimelineTool.RANGE, "btn_range") {
+                    onSetTool(TimelineTool.RANGE)
+                }
+                ToolbarSquareButton("Remove", Icons.Filled.Close, false, "btn_remove", enabled = state.selectedClipId != null, onClick = onDelete)
+                ToolbarSquareButton("Undo", Icons.AutoMirrored.Filled.Undo, false, "btn_undo", enabled = state.canUndo, onClick = onUndo)
+                ToolbarSquareButton("Redo", Icons.AutoMirrored.Filled.Redo, false, "btn_redo", enabled = state.canRedo, onClick = onRedo)
+                ToolbarSquareButton("Import", Icons.Filled.FileOpen, false, "btn_import", onClick = onImport)
+                ToolbarSquareButton("+Track", Icons.Filled.Add, false, "btn_add_track", onClick = onAddTrack)
+                ToolbarSquareButton("CLK", Icons.Filled.AvTimer, state.metronomeEnabled, "btn_clk", onClick = onToggleMetronome)
+            } else {
+                // Quick screen pills on secondary views so navigation is instant in landscape
+                StudioTab.entries.forEach { tab ->
+                    val icon = when (tab) {
+                        StudioTab.ARRANGE -> Icons.Filled.ViewTimeline
+                        StudioTab.MIXER -> Icons.Filled.Tune
+                        StudioTab.TUNE_PRO -> Icons.Filled.GraphicEq
+                        StudioTab.FX -> Icons.Filled.Hub
+                        StudioTab.MASTER -> Icons.Filled.Equalizer
+                    }
+                    ToolbarSquareButton(tab.label, icon, state.activeTab == tab, "top_tab_${tab.name.lowercase()}") {
+                        onSelectTab(tab)
+                    }
+                }
+                ToolbarSquareButton("CLK", Icons.Filled.AvTimer, state.metronomeEnabled, "btn_clk", onClick = onToggleMetronome)
+            }
+            // Compact BPM adjuster
+            Row(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF2A2A2A))
+                    .border(1.dp, Color(0xFF3E3E3E), RoundedCornerShape(4.dp)),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.minimumInteractiveComponentSize().clickable { onBpmDelta(-1) }.padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("-", color = AccentAmber, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                Text("${state.bpm}", style = MaterialTheme.typography.labelMedium, color = LcdText, fontSize = 11.sp)
+                Box(
+                    Modifier.minimumInteractiveComponentSize().clickable { onBpmDelta(1) }.padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("+", color = AccentAmber, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+
+        // Right-pinned Quick Tab indicator + "Next" button matching Image 2 & Image 5!
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .background(Color(0xFF1A1A1A))
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            ToolbarSquareButton(
+                label = "Next",
+                icon = Icons.Filled.PhoneAndroid,
+                active = false,
+                tag = "btn_next_view",
+                onClick = onCycleNext
+            )
+        }
+    }
+}
 
 @Composable
-fun TransportBar(
+private fun ToolbarSquareButton(
+    label: String,
+    icon: ImageVector,
+    active: Boolean,
+    tag: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .widthIn(min = 52.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(3.dp))
+            .background(
+                if (active) AccentAmber else Color(0xFF2B2B2B)
+            )
+            .border(
+                width = 1.dp,
+                color = if (active) Color(0xFFFFCA8A) else Color(0xFF141414),
+                shape = RoundedCornerShape(3.dp)
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = when {
+                !enabled -> TextMuted.copy(alpha = 0.45f)
+                active -> Color(0xFF1A1A1A)
+                else -> AccentAmber
+            },
+            modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 8.5.sp,
+            color = when {
+                !enabled -> TextMuted.copy(alpha = 0.45f)
+                active -> Color(0xFF1A1A1A)
+                else -> TextPrimary
+            },
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Iconic Audio Evolution Mobile bottom transport bar pinned across ALL screens:
+ * [RTZ |>|] [Play >] [Stop []] [Rec o] | [Green LCD Timecode] | [White song overview minimap]
+ */
+@Composable
+fun BottomTransportDock(
     state: StudioUiState,
     onRtz: () -> Unit,
     onTogglePlay: () -> Unit,
+    onStop: () -> Unit,
     onToggleRecord: () -> Unit,
-    onToggleMonitor: () -> Unit,
-    onToggleMetronome: () -> Unit,
-    onBpmDelta: (Int) -> Unit,
-    onSelectTab: (StudioTab) -> Unit,
+    onSeek: (Double) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val totalSec = state.playheadSec.coerceAtLeast(0.0)
     val mins = floor(totalSec / 60.0).toInt()
     val secs = floor(totalSec % 60.0).toInt()
-    val centi = ((totalSec - floor(totalSec)) * 100.0).toInt()
-    val beatsPerSec = state.bpm / 60.0
-    val totalBeats = totalSec * beatsPerSec
+    val millis = ((totalSec - floor(totalSec)) * 1000.0).toInt()
+    val totalBeats = totalSec * (state.bpm / 60.0)
     val bar = (totalBeats / 4.0).toInt() + 1
     val beat = (totalBeats % 4.0).toInt() + 1
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFF1A222B), ConsoleBase))
-            )
-            .border(width = 1.dp, color = BevelBorder)
+            .height(50.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFF333333), Color(0xFF1F1F1F))))
+            .border(width = 1.dp, color = BevelDark)
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // Upper hardware strip: Brand + LCD Timecode + BPM / CLK + Transport buttons
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // RTZ Button
+        TransportHardwareKey(
+            active = false,
+            glowColor = AccentGreen,
+            tag = "rtz_button",
+            onClick = onRtz
         ) {
-            // LCD Timecode Readout
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(LcdScreenBg)
-                    .border(1.dp, BevelBorder, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .testTag("lcd_timecode"),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = String.format("%02d:%02d.%02d", mins, secs, centi),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontSize = 16.sp,
-                    color = if (state.isRecording) AccentRed else LcdText
-                )
-                Text(
-                    text = "BAR $bar.$beat  •  ${state.bpm} BPM",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 8.5.sp,
-                    color = AccentAmber
-                )
-            }
-
-            // Metronome CLK + BPM stepper
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(ModuleSurface)
-                    .border(1.dp, BevelBorder, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 2.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (state.metronomeEnabled) AccentAmber else ModuleRaised)
-                        .clickable(onClick = onToggleMetronome)
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .testTag("metronome_toggle"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_metronome),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (state.metronomeEnabled) ChassisDeep else TextSecondary,
-                        fontWeight = FontWeight.Bold
-                    )
+            Canvas(Modifier.size(20.dp)) {
+                val p = Path().apply {
+                    moveTo(2.dp.toPx(), 2.dp.toPx())
+                    lineTo(14.dp.toPx(), size.height / 2f)
+                    lineTo(2.dp.toPx(), size.height - 2.dp.toPx())
+                    close()
                 }
-                IconButton(
-                    onClick = { onBpmDelta(-1) },
-                    modifier = Modifier.testTag("bpm_minus_button")
-                ) {
-                    Icon(Icons.Filled.Remove, contentDescription = "Decrease BPM", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                drawPath(p, AccentGreen, style = Stroke(width = 1.8.dp.toPx()))
+                drawLine(AccentGreen, Offset(17.dp.toPx(), 2.dp.toPx()), Offset(17.dp.toPx(), size.height - 2.dp.toPx()), 2.dp.toPx())
+            }
+        }
+
+        // Play / Pause Button (lit green when playing, matching Image 5!)
+        TransportHardwareKey(
+            active = state.isPlaying,
+            glowColor = AccentGreen,
+            tag = "play_pause_button",
+            onClick = onTogglePlay
+        ) {
+            Canvas(Modifier.size(20.dp)) {
+                val p = Path().apply {
+                    moveTo(4.dp.toPx(), 2.dp.toPx())
+                    lineTo(18.dp.toPx(), size.height / 2f)
+                    lineTo(4.dp.toPx(), size.height - 2.dp.toPx())
+                    close()
                 }
-                IconButton(
-                    onClick = { onBpmDelta(1) },
-                    modifier = Modifier.testTag("bpm_plus_button")
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Increase BPM", tint = TextPrimary, modifier = Modifier.size(18.dp))
-                }
+                drawPath(p, if (state.isPlaying) Color(0xFF0A240E) else AccentGreen, style = Stroke(width = 1.8.dp.toPx()))
             }
+        }
 
-            // Transport buttons: RTZ, Play/Pause, Record, Monitor
-            IconButton(
-                onClick = onRtz,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(ModuleRaised)
-                    .testTag("rtz_button")
-            ) {
-                Icon(
-                    Icons.Filled.SkipPrevious,
-                    contentDescription = stringResource(R.string.action_rtz),
-                    tint = TextPrimary
-                )
+        // Stop Button (amber outline square)
+        TransportHardwareKey(
+            active = false,
+            glowColor = AccentAmber,
+            tag = "stop_button",
+            onClick = onStop
+        ) {
+            Canvas(Modifier.size(16.dp)) {
+                drawRect(AccentAmber, style = Stroke(width = 2.dp.toPx()))
             }
+        }
 
-            IconButton(
-                onClick = onTogglePlay,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (state.isPlaying) AccentGreen else ModuleRaised)
-                    .testTag("play_pause_button")
-            ) {
-                Icon(
-                    if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (state.isPlaying) stringResource(R.string.action_pause) else stringResource(R.string.action_play),
-                    tint = if (state.isPlaying) ChassisDeep else AccentGreen
-                )
-            }
-
-            IconButton(
-                onClick = onToggleRecord,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (state.isRecording) AccentRed else ModuleRaised)
-                    .testTag("record_button")
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(if (state.isRecording) ChassisDeep else AccentRed)
-                )
-            }
-
-            IconButton(
-                onClick = onToggleMonitor,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (state.isMonitoring) AccentCyan else ModuleRaised)
-                    .testTag("monitor_button")
-            ) {
-                Icon(
-                    Icons.Filled.Headphones,
-                    contentDescription = stringResource(R.string.action_monitor),
-                    tint = if (state.isMonitoring) ChassisDeep else TextSecondary
+        // Record Button (red circle outline, filled glow when recording)
+        TransportHardwareKey(
+            active = state.isRecording,
+            glowColor = AccentRed,
+            tag = "record_button",
+            onClick = onToggleRecord
+        ) {
+            Canvas(Modifier.size(18.dp)) {
+                drawCircle(
+                    color = if (state.isRecording) Color.White else AccentRed,
+                    radius = 7.dp.toPx(),
+                    style = Stroke(width = 2.dp.toPx())
                 )
             }
         }
 
-        // Bottom strip of transport: Arrange | Mixer | FX | Master Switcher
-        Row(
+        // Classic green-on-black LCD Timecode readout
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .background(ChassisDeep)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .width(102.dp)
+                .fillMaxHeight()
+                .background(LcdScreenBg)
+                .border(1.dp, Color(0xFF3A3A3A))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .testTag("lcd_timecode"),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "GRAND AUDIO",
+                text = String.format("%02d:%02d:%03d", mins, secs, millis),
                 style = MaterialTheme.typography.labelMedium,
-                color = AccentCyan,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 4.dp)
+                fontSize = 12.sp,
+                color = if (state.isRecording) AccentRed else LcdText,
+                fontWeight = FontWeight.Bold
             )
-            Spacer(Modifier.width(2.dp))
-            StudioTab.entries.forEach { tab ->
-                val selected = state.activeTab == tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 38.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (selected) AccentCyan else ModuleSurface)
-                        .border(
-                            1.dp,
-                            if (selected) AccentCyan else BevelBorder,
-                            RoundedCornerShape(6.dp)
-                        )
-                        .clickable { onSelectTab(tab) }
-                        .testTag("tab_${tab.name.lowercase()}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontSize = 11.5.sp,
-                        color = if (selected) ChassisDeep else TextPrimary,
-                        maxLines = 1
-                    )
+            Text(
+                text = String.format("%02d/%02d/%03d", bar, beat, state.bpm),
+                style = MaterialTheme.typography.labelMedium,
+                fontSize = 11.sp,
+                color = LcdText.copy(alpha = 0.9f)
+            )
+        }
+
+        // Iconic white horizontal Song Overview Minimap Bar (tap to seek!)
+        val maxEnd = max(16.0, state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec } ?: 16.0)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(Color(0xFF141414))
+                .border(1.dp, Color(0xFF4F4F4F))
+                .pointerInput(maxEnd) {
+                    detectTapGestures { pos ->
+                        val frac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        onSeek(frac * maxEnd)
+                    }
                 }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(2.dp)) {
+                val trackCount = state.tracks.size.coerceAtLeast(1)
+                val rowH = (size.height / trackCount).coerceAtLeast(2f)
+                state.tracks.forEachIndexed { idx, tr ->
+                    val y = idx * rowH
+                    tr.clips.forEach { clip ->
+                        val x = ((clip.startSec / maxEnd) * size.width).toFloat()
+                        val w = (((clip.durationSec / maxEnd) * size.width).toFloat()).coerceAtLeast(4f)
+                        drawRect(
+                            color = Color.White,
+                            topLeft = Offset(x, y + 1f),
+                            size = Size(w, (rowH - 2f).coerceAtLeast(2f))
+                        )
+                        drawRect(
+                            color = Color.Black.copy(alpha = 0.45f),
+                            topLeft = Offset(x, y + 1f),
+                            size = Size(w, (rowH - 2f).coerceAtLeast(2f)),
+                            style = Stroke(width = 0.8f)
+                        )
+                    }
+                }
+                // Live playhead cursor
+                val px = ((state.playheadSec / maxEnd) * size.width).toFloat().coerceIn(0f, size.width)
+                drawLine(AccentGreen, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
             }
         }
     }
 }
 
-private fun Color(hex: Long) = androidx.compose.ui.graphics.Color(hex)
+@Composable
+private fun TransportHardwareKey(
+    active: Boolean,
+    glowColor: Color,
+    tag: String,
+    onClick: () -> Unit,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .width(56.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(3.dp))
+            .background(
+                if (active) Brush.verticalGradient(listOf(glowColor.copy(alpha = 0.85f), glowColor.copy(alpha = 0.45f)))
+                else Brush.verticalGradient(listOf(Color(0xFF3A3A3A), Color(0xFF262626)))
+            )
+            .border(1.dp, Color(0xFF101010), RoundedCornerShape(3.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+        content = content
+    )
+}

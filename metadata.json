@@ -1,6 +1,6 @@
 {
-  "name": "Grand Audio",
-  "description": "Mobile multitrack DAW studio with Arrange timeline, hardware console mixer, 23 insert FX including Grand Tune and PEQ-2, send reverb/delay, and mastering suite with WAV export.",
+  "name": "Best Classic Music Pro",
+  "description": "Landscape Android multitrack DAW studio inspired by Audio Evolution Mobile: timeline arranger, 3-page console mixer, Vocal Tune Pro with pitch editor, visual FX grid with 28 effects including Compressor, Equalizer, 5-band MBC, Reverb, Delay, Gate, Amp, Tremolo, and Mastering Suite with WAV export.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -17,6 +17,9 @@ import kotlinx.coroutines.withContext
 
 class StudioViewModel : ViewModel() {
     private val engine = AudioEngine()
+    private val undoStack = ArrayDeque<List<StudioTrack>>()
+    private val redoStack = ArrayDeque<List<StudioTrack>>()
+    private val grHistory = ArrayDeque<Float>()
 
     private val _uiState = MutableStateFlow(
         run {
@@ -32,24 +35,53 @@ class StudioViewModel : ViewModel() {
 
     init {
         engine.syncState(_uiState.value)
-        // High-refresh UI telemetry ticker (~30fps for smooth LED meters & playhead)
         viewModelScope.launch {
+            var lastWasActive = true
             while (true) {
-                delay(33)
                 val s = _uiState.value
-                val meters = engine.getMeters()
-                val playhead = if (s.isPlaying || s.isRecording) engine.getPlayheadSec() else s.playheadSec
+                val active = s.isPlaying || s.isRecording || s.isMonitoring
+                delay(if (active) 66L else 250L)
+                if (!active && !lastWasActive) {
+                    continue
+                }
+                lastWasActive = active
+                val raw = engine.getMeters()
+                val selGr = raw.trackGrDb[s.selectedTrackId] ?: raw.masterGrDb
+                grHistory.addLast(selGr)
+                while (grHistory.size > 48) grHistory.removeFirst()
+                val meters = if (active) raw.copy(grHistory = grHistory.toFloatArray()) else MeterSnapshot()
+                val playhead = if (active) engine.getPlayheadSec() else s.playheadSec
                 _uiState.update { it.copy(meters = meters, playheadSec = playhead) }
             }
         }
     }
 
-    private fun pushState(transform: (StudioUiState) -> StudioUiState) {
+    private fun pushState(recordUndo: Boolean = false, transform: (StudioUiState) -> StudioUiState) {
         _uiState.update { prev ->
-            val next = transform(prev)
+            if (recordUndo) {
+                undoStack.addLast(prev.tracks)
+                while (undoStack.size > 20) undoStack.removeFirst()
+                redoStack.clear()
+            }
+            val next = transform(prev).copy(
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty()
+            )
             engine.syncState(next)
             next
         }
+    }
+
+    fun undo() {
+        val prev = undoStack.removeLastOrNull() ?: return
+        redoStack.addLast(_uiState.value.tracks)
+        pushState { it.copy(tracks = prev, statusMessage = "Undo") }
+    }
+
+    fun redo() {
+        val next = redoStack.removeLastOrNull() ?: return
+        undoStack.addLast(_uiState.value.tracks)
+        pushState { it.copy(tracks = next, statusMessage = "Redo") }
     }
 
     fun startEngine(hasMicPermission: Boolean) {
@@ -68,32 +100,55 @@ class StudioViewModel : ViewModel() {
         super.onCleared()
     }
 
-    // --- Navigation & Selection ---
+    // --- Navigation ---
     fun selectTab(tab: StudioTab) = pushState { it.copy(activeTab = tab) }
+    fun cycleNextTab() = pushState { st ->
+        val entries = StudioTab.entries
+        val next = entries[(entries.indexOf(st.activeTab) + 1) % entries.size]
+        st.copy(activeTab = next)
+    }
+    fun setTimelineTool(tool: TimelineTool) = pushState { it.copy(timelineTool = tool) }
     fun selectTrack(trackId: String) = pushState { it.copy(selectedTrackId = trackId) }
     fun openTrackFx(trackId: String) = pushState {
         it.copy(selectedTrackId = trackId, activeTab = StudioTab.FX, fxPanelMode = FxRackPanel.INSERT_FX)
     }
+    fun openTunePro(editorMode: Boolean = false) = pushState {
+        it.copy(activeTab = StudioTab.TUNE_PRO, tuneEditorMode = editorMode)
+    }
+    fun setTuneEditorMode(editorMode: Boolean) = pushState { it.copy(tuneEditorMode = editorMode) }
+    fun movePitchBlock(blockId: String, deltaMidi: Int) = pushState { st ->
+        st.copy(pitchBlocks = st.pitchBlocks.map { b ->
+            if (b.id == blockId) b.copy(midiNote = (b.midiNote + deltaMidi).coerceIn(36, 72)) else b
+        })
+    }
     fun selectClip(clipId: String?) = pushState { it.copy(selectedClipId = clipId) }
-    fun selectFx(fx: FxType) = pushState { it.copy(selectedFx = fx, fxPanelMode = FxRackPanel.INSERT_FX) }
+    fun selectFx(fx: FxType) = pushState {
+        if (fx == FxType.GRAND_TUNE) it.copy(selectedFx = fx, activeTab = StudioTab.TUNE_PRO)
+        else it.copy(selectedFx = fx, fxPanelMode = FxRackPanel.INSERT_FX, activeTab = StudioTab.FX)
+    }
     fun selectFxCategory(cat: FxCategory) = pushState { it.copy(selectedFxCategory = cat) }
     fun setFxPanelMode(mode: FxRackPanel) = pushState { it.copy(fxPanelMode = mode) }
     fun clearStatus() = _uiState.update { it.copy(statusMessage = null) }
 
     // --- Transport ---
     fun togglePlay() = pushState { it.copy(isPlaying = !it.isPlaying, isRecording = if (it.isPlaying) false else it.isRecording) }
-
+    fun stopTransport() {
+        val wasRecording = _uiState.value.isRecording
+        if (wasRecording) {
+            toggleRecord()
+        } else {
+            pushState { it.copy(isPlaying = false, isRecording = false) }
+        }
+    }
     fun rtz() {
         engine.seekTo(0.0)
         pushState { it.copy(playheadSec = 0.0) }
     }
-
     fun seekTo(sec: Double) {
         val clamped = sec.coerceAtLeast(0.0)
         engine.seekTo(clamped)
         pushState { it.copy(playheadSec = clamped) }
     }
-
     fun adjustBpm(delta: Int) = pushState { it.copy(bpm = (it.bpm + delta).coerceIn(50, 220)) }
     fun toggleMetronome() = pushState { it.copy(metronomeEnabled = !it.metronomeEnabled) }
     fun toggleMonitor() = pushState { it.copy(isMonitoring = !it.isMonitoring) }
@@ -107,11 +162,9 @@ class StudioViewModel : ViewModel() {
         if (current.isRecording) {
             val clip = engine.consumeRecordedClip()
             val targetId = current.tracks.firstOrNull { it.armed }?.id ?: current.selectedTrackId
-            pushState { st ->
+            pushState(recordUndo = true) { st ->
                 val updatedTracks = if (clip != null) {
-                    st.tracks.map { tr ->
-                        if (tr.id == targetId) tr.copy(clips = tr.clips + clip) else tr
-                    }
+                    st.tracks.map { tr -> if (tr.id == targetId) tr.copy(clips = tr.clips + clip) else tr }
                 } else st.tracks
                 st.copy(
                     isRecording = false,
@@ -127,7 +180,7 @@ class StudioViewModel : ViewModel() {
     }
 
     // --- Tracks & Mixer ---
-    fun addTrack() = pushState { st ->
+    fun addTrack() = pushState(recordUndo = true) { st ->
         val idx = st.tracks.size
         val newTrack = StudioTrack(
             name = "Track ${idx + 1}",
@@ -140,6 +193,10 @@ class StudioViewModel : ViewModel() {
 
     fun updateTrack(trackId: String, transform: (StudioTrack) -> StudioTrack) = pushState { st ->
         st.copy(tracks = st.tracks.map { if (it.id == trackId) transform(it) else it })
+    }
+
+    fun cycleMixerPage(trackId: String) = updateTrack(trackId) { tr ->
+        tr.copy(mixerPage = (tr.mixerPage + 1) % 3)
     }
 
     fun cycleRouting(trackId: String) = updateTrack(trackId) { tr ->
@@ -157,45 +214,47 @@ class StudioViewModel : ViewModel() {
         })
     }
 
-    fun toggleFxEnabled(type: FxType) = updateSelectedTrackFx { fx ->
-        when (type) {
-            FxType.GRAND_TUNE -> fx.copy(grandTune = fx.grandTune.copy(enabled = !fx.grandTune.enabled))
-            FxType.VOCAL_HARMONIZER -> fx.copy(harmonizer = fx.harmonizer.copy(enabled = !fx.harmonizer.enabled))
-            FxType.TUNE_EQ -> fx.copy(tuneEq = fx.tuneEq.copy(enabled = !fx.tuneEq.enabled))
-            FxType.VOCAL_ENHANCER -> fx.copy(vocalEnhancer = fx.vocalEnhancer.copy(enabled = !fx.vocalEnhancer.enabled))
-            FxType.DE_ESSER -> fx.copy(deEsser = fx.deEsser.copy(enabled = !fx.deEsser.enabled))
-            FxType.VOCAL_LEVELER -> fx.copy(vocalLeveler = fx.vocalLeveler.copy(enabled = !fx.vocalLeveler.enabled))
-            FxType.PEQ_2 -> fx.copy(peq2 = fx.peq2.copy(enabled = !fx.peq2.enabled))
-            FxType.EQ_4BAND -> fx.copy(eq4Band = fx.eq4Band.copy(enabled = !fx.eq4Band.enabled))
-            FxType.DYNAMIC_EQ -> fx.copy(dynamicEq = fx.dynamicEq.copy(enabled = !fx.dynamicEq.enabled))
-            FxType.COMPRESSOR -> fx.copy(compressor = fx.compressor.copy(enabled = !fx.compressor.enabled))
-            FxType.MULTIBAND_COMP -> fx.copy(multibandComp = fx.multibandComp.copy(enabled = !fx.multibandComp.enabled))
-            FxType.ONE_KNOB_PUNCHY -> fx.copy(oneKnobPunchy = fx.oneKnobPunchy.copy(enabled = !fx.oneKnobPunchy.enabled))
-            FxType.LIMITER -> fx.copy(limiter = fx.limiter.copy(enabled = !fx.limiter.enabled))
-            FxType.DENOISER -> fx.copy(denoiser = fx.denoiser.copy(enabled = !fx.denoiser.enabled))
-            FxType.DE_REVERB -> fx.copy(deReverb = fx.deReverb.copy(enabled = !fx.deReverb.enabled))
-            FxType.CHORUS -> fx.copy(chorus = fx.chorus.copy(enabled = !fx.chorus.enabled))
-            FxType.CHORUS_ENSEMBLE -> fx.copy(chorusEnsemble = fx.chorusEnsemble.copy(enabled = !fx.chorusEnsemble.enabled))
-            FxType.FLANGER -> fx.copy(flanger = fx.flanger.copy(enabled = !fx.flanger.enabled))
-            FxType.PHASER -> fx.copy(phaser = fx.phaser.copy(enabled = !fx.phaser.enabled))
-            FxType.STEREO_REVERB -> fx.copy(stereoReverb = fx.stereoReverb.copy(enabled = !fx.stereoReverb.enabled))
-            FxType.SATURATOR -> fx.copy(saturator = fx.saturator.copy(enabled = !fx.saturator.enabled))
-            FxType.TELEPHONE -> fx.copy(telephone = fx.telephone.copy(enabled = !fx.telephone.enabled))
-            FxType.UNDERWATER -> fx.copy(underwater = fx.underwater.copy(enabled = !fx.underwater.enabled))
-        }
+    fun toggleFxEnabled(type: FxType, trackId: String? = null) = pushState { st ->
+        val target = trackId ?: st.selectedTrackId
+        st.copy(tracks = st.tracks.map { tr ->
+            if (tr.id != target) tr else tr.copy(fx = toggleInChain(tr.fx, type))
+        })
     }
 
-    fun updateSendReverb(transform: (StereoReverbParams) -> StereoReverbParams) = pushState {
-        it.copy(sendReverb = transform(it.sendReverb))
+    private fun toggleInChain(fx: TrackFxChain, type: FxType): TrackFxChain = when (type) {
+        FxType.GRAND_TUNE -> fx.copy(grandTune = fx.grandTune.copy(enabled = !fx.grandTune.enabled))
+        FxType.VOCAL_HARMONIZER -> fx.copy(harmonizer = fx.harmonizer.copy(enabled = !fx.harmonizer.enabled))
+        FxType.TUNE_EQ -> fx.copy(tuneEq = fx.tuneEq.copy(enabled = !fx.tuneEq.enabled))
+        FxType.VOCAL_ENHANCER -> fx.copy(vocalEnhancer = fx.vocalEnhancer.copy(enabled = !fx.vocalEnhancer.enabled))
+        FxType.DE_ESSER -> fx.copy(deEsser = fx.deEsser.copy(enabled = !fx.deEsser.enabled))
+        FxType.VOCAL_LEVELER -> fx.copy(vocalLeveler = fx.vocalLeveler.copy(enabled = !fx.vocalLeveler.enabled))
+        FxType.PEQ_2 -> fx.copy(peq2 = fx.peq2.copy(enabled = !fx.peq2.enabled))
+        FxType.EQ_3BAND -> fx.copy(eq3Band = fx.eq3Band.copy(enabled = !fx.eq3Band.enabled))
+        FxType.EQ_4BAND -> fx.copy(eq4Band = fx.eq4Band.copy(enabled = !fx.eq4Band.enabled))
+        FxType.DYNAMIC_EQ -> fx.copy(dynamicEq = fx.dynamicEq.copy(enabled = !fx.dynamicEq.enabled))
+        FxType.COMPRESSOR -> fx.copy(compressor = fx.compressor.copy(enabled = !fx.compressor.enabled))
+        FxType.MULTIBAND_COMP -> fx.copy(multibandComp = fx.multibandComp.copy(enabled = !fx.multibandComp.enabled))
+        FxType.ONE_KNOB_PUNCHY -> fx.copy(oneKnobPunchy = fx.oneKnobPunchy.copy(enabled = !fx.oneKnobPunchy.enabled))
+        FxType.GATE_EXPANDER -> fx.copy(gateExpander = fx.gateExpander.copy(enabled = !fx.gateExpander.enabled))
+        FxType.LIMITER -> fx.copy(limiter = fx.limiter.copy(enabled = !fx.limiter.enabled))
+        FxType.DENOISER -> fx.copy(denoiser = fx.denoiser.copy(enabled = !fx.denoiser.enabled))
+        FxType.DE_REVERB -> fx.copy(deReverb = fx.deReverb.copy(enabled = !fx.deReverb.enabled))
+        FxType.STEREO_REVERB -> fx.copy(stereoReverb = fx.stereoReverb.copy(enabled = !fx.stereoReverb.enabled))
+        FxType.PING_PONG_DELAY -> fx.copy(pingPongDelay = fx.pingPongDelay.copy(enabled = !fx.pingPongDelay.enabled))
+        FxType.CHORUS -> fx.copy(chorus = fx.chorus.copy(enabled = !fx.chorus.enabled))
+        FxType.CHORUS_ENSEMBLE -> fx.copy(chorusEnsemble = fx.chorusEnsemble.copy(enabled = !fx.chorusEnsemble.enabled))
+        FxType.FLANGER -> fx.copy(flanger = fx.flanger.copy(enabled = !fx.flanger.enabled))
+        FxType.PHASER -> fx.copy(phaser = fx.phaser.copy(enabled = !fx.phaser.enabled))
+        FxType.TREMOLO -> fx.copy(tremolo = fx.tremolo.copy(enabled = !fx.tremolo.enabled))
+        FxType.GUITAR_AMP -> fx.copy(guitarAmp = fx.guitarAmp.copy(enabled = !fx.guitarAmp.enabled))
+        FxType.SATURATOR -> fx.copy(saturator = fx.saturator.copy(enabled = !fx.saturator.enabled))
+        FxType.TELEPHONE -> fx.copy(telephone = fx.telephone.copy(enabled = !fx.telephone.enabled))
+        FxType.UNDERWATER -> fx.copy(underwater = fx.underwater.copy(enabled = !fx.underwater.enabled))
     }
 
-    fun updateSendDelay(transform: (PingPongDelayParams) -> PingPongDelayParams) = pushState {
-        it.copy(sendDelay = transform(it.sendDelay))
-    }
-
-    fun updateMaster(transform: (MasterParams) -> MasterParams) = pushState {
-        it.copy(master = transform(it.master))
-    }
+    fun updateSendReverb(transform: (StereoReverbParams) -> StereoReverbParams) = pushState { it.copy(sendReverb = transform(it.sendReverb)) }
+    fun updateSendDelay(transform: (PingPongDelayParams) -> PingPongDelayParams) = pushState { it.copy(sendDelay = transform(it.sendDelay)) }
+    fun updateMaster(transform: (MasterParams) -> MasterParams) = pushState { it.copy(master = transform(it.master)) }
 
     // --- Timeline Editing ---
     fun zoomIn() = pushState { it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec * 1.25f).coerceAtMost(180f)) }
@@ -209,18 +268,15 @@ class StudioViewModel : ViewModel() {
         })
     }
 
-    fun splitSelectedClip() = pushState { st ->
+    fun splitSelectedClip() = pushState(recordUndo = true) { st ->
         val clipId = st.selectedClipId ?: return@pushState st
         val cut = st.playheadSec
         var newSelected = clipId
         val updated = st.tracks.map { tr ->
             val target = tr.clips.find { it.id == clipId } ?: return@map tr
             val minPiece = 0.25
-            val splitAt = if (cut > target.startSec + minPiece && cut < target.endSec - minPiece) {
-                cut
-            } else {
-                target.startSec + target.durationSec * 0.5
-            }
+            val splitAt = if (cut > target.startSec + minPiece && cut < target.endSec - minPiece) cut
+            else target.startSec + target.durationSec * 0.5
             val leftDur = splitAt - target.startSec
             val rightDur = target.endSec - splitAt
             if (leftDur < minPiece || rightDur < minPiece) return@map tr
@@ -237,65 +293,57 @@ class StudioViewModel : ViewModel() {
         st.copy(tracks = updated, selectedClipId = newSelected, statusMessage = "Clip split")
     }
 
-    fun duplicateSelectedClip() = pushState { st ->
+    fun duplicateSelectedClip() = pushState(recordUndo = true) { st ->
         val clipId = st.selectedClipId ?: return@pushState st
         var dupId = clipId
         val updated = st.tracks.map { tr ->
             val target = tr.clips.find { it.id == clipId } ?: return@map tr
-            val dup = target.copy(
-                id = java.util.UUID.randomUUID().toString(),
-                startSec = target.endSec
-            )
+            val dup = target.copy(id = java.util.UUID.randomUUID().toString(), startSec = target.endSec)
             dupId = dup.id
             tr.copy(clips = tr.clips + dup)
         }
         st.copy(tracks = updated, selectedClipId = dupId, statusMessage = "Clip duplicated")
     }
 
-    fun trimSelectedClipLeft() = pushState { st ->
+    fun trimSelectedClipLeft() = pushState(recordUndo = true) { st ->
         val clipId = st.selectedClipId ?: return@pushState st
         val delta = 0.5
         val updated = st.tracks.map { tr ->
             tr.copy(clips = tr.clips.map { clip ->
                 if (clip.id == clipId && clip.durationSec > delta + 0.25) {
-                    clip.copy(
-                        startSec = clip.startSec + delta,
-                        offsetSec = clip.offsetSec + delta,
-                        durationSec = clip.durationSec - delta
-                    )
+                    clip.copy(startSec = clip.startSec + delta, offsetSec = clip.offsetSec + delta, durationSec = clip.durationSec - delta)
                 } else clip
             })
         }
         st.copy(tracks = updated)
     }
 
-    fun trimSelectedClipRight() = pushState { st ->
+    fun trimSelectedClipRight() = pushState(recordUndo = true) { st ->
         val clipId = st.selectedClipId ?: return@pushState st
         val delta = 0.5
         val updated = st.tracks.map { tr ->
             tr.copy(clips = tr.clips.map { clip ->
-                if (clip.id == clipId && clip.durationSec > delta + 0.25) {
-                    clip.copy(durationSec = clip.durationSec - delta)
-                } else clip
+                if (clip.id == clipId && clip.durationSec > delta + 0.25) clip.copy(durationSec = clip.durationSec - delta) else clip
             })
         }
         st.copy(tracks = updated)
     }
 
-    fun deleteSelectedClip() = pushState { st ->
+    fun deleteSelectedClip() = pushState(recordUndo = true) { st ->
         val clipId = st.selectedClipId ?: return@pushState st
-        val updated = st.tracks.map { tr -> tr.copy(clips = tr.clips.filterNot { it.id == clipId }) }
-        st.copy(tracks = updated, selectedClipId = null, statusMessage = "Clip removed")
+        st.copy(
+            tracks = st.tracks.map { tr -> tr.copy(clips = tr.clips.filterNot { it.id == clipId }) },
+            selectedClipId = null,
+            statusMessage = "Clip removed"
+        )
     }
 
-    // --- SAF Audio Import & Master WAV Export ---
+    // --- Import / Export ---
     fun importAudio(context: Context, uri: Uri) {
         viewModelScope.launch {
             _uiState.update { it.copy(statusMessage = "Importing audio...") }
             val result = withContext(Dispatchers.IO) {
-                val decoded = WavCodec.decodeUriToMonoPcm(context, uri)
-                val name = queryDisplayName(context, uri) ?: "Imported Audio"
-                decoded to name
+                WavCodec.decodeUriToMonoPcm(context, uri) to (queryDisplayName(context, uri) ?: "Imported Audio")
             }
             val decodedPair = result.first
             if (decodedPair == null || decodedPair.first.isEmpty()) {
@@ -314,7 +362,7 @@ class StudioViewModel : ViewModel() {
                 peaks = WavCodec.computePeaks(pcm, 128),
                 colorHex = color
             )
-            pushState { st ->
+            pushState(recordUndo = true) { st ->
                 st.copy(
                     tracks = st.tracks.map { tr -> if (tr.id == targetId) tr.copy(clips = tr.clips + clip) else tr },
                     selectedClipId = clip.id,
@@ -326,17 +374,13 @@ class StudioViewModel : ViewModel() {
 
     fun exportMasterWav(context: Context, uri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isExporting = true, statusMessage = "Mastering WAV...") }
+            _uiState.update { it.copy(isExporting = true, statusMessage = "Rendering Master WAV...") }
             val ok = withContext(Dispatchers.IO) {
                 try {
                     val out = context.contentResolver.openOutputStream(uri) ?: return@withContext false
-                    out.use { stream ->
-                        engine.renderToWav(_uiState.value, stream)
-                    }
+                    out.use { stream -> engine.renderToWav(_uiState.value, stream) }
                     true
-                } catch (_: Throwable) {
-                    false
-                }
+                } catch (_: Throwable) { false }
             }
             _uiState.update {
                 it.copy(
@@ -351,7 +395,5 @@ class StudioViewModel : ViewModel() {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }
-    } catch (_: Throwable) {
-        null
-    }
+    } catch (_: Throwable) { null }
 }

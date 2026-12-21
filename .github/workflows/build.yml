@@ -69,16 +69,16 @@ jobs:
         run: |
           if [ "$REF_TYPE" = "tag" ]; then
             echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"
-            echo "title=Grand Audio Studio $REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "title=Best Classic Music Pro $REF_NAME" >> "$GITHUB_OUTPUT"
           else
             echo "tag=debug-v$RUN_NUMBER" >> "$GITHUB_OUTPUT"
-            echo "title=Grand Audio Studio Debug v$RUN_NUMBER" >> "$GITHUB_OUTPUT"
+            echo "title=Best Classic Music Pro Debug v$RUN_NUMBER" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: grand-audio-studio-debug-apk
+          name: best-classic-music-pro-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 

@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -27,17 +28,18 @@ import com.example.viewmodel.StudioViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
-                GrandAudioStudioApp()
+                BestClassicMusicProApp()
             }
         }
     }
 }
 
 @Composable
-fun GrandAudioStudioApp(viewModel: StudioViewModel = viewModel()) {
+fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -62,7 +64,6 @@ fun GrandAudioStudioApp(viewModel: StudioViewModel = viewModel()) {
         uri?.let { viewModel.exportMasterWav(context, it) }
     }
 
-    // Start real-time audio engine on first launch
     LaunchedEffect(Unit) {
         val granted = ContextCompat.checkSelfPermission(
             context, Manifest.permission.RECORD_AUDIO
@@ -70,7 +71,6 @@ fun GrandAudioStudioApp(viewModel: StudioViewModel = viewModel()) {
         viewModel.startEngine(granted)
     }
 
-    // Show status snackbar notifications
     LaunchedEffect(state.statusMessage) {
         state.statusMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
@@ -91,10 +91,92 @@ fun GrandAudioStudioApp(viewModel: StudioViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            TransportBar(
+            // Top Audio Evolution Mobile labeled amber toolbar
+            StudioTopToolbar(
+                state = state,
+                onSelectTab = viewModel::selectTab,
+                onCycleNext = viewModel::cycleNextTab,
+                onSetTool = viewModel::setTimelineTool,
+                onSplit = viewModel::splitSelectedClip,
+                onDelete = viewModel::deleteSelectedClip,
+                onUndo = viewModel::undo,
+                onRedo = viewModel::redo,
+                onImport = { importLauncher.launch(arrayOf("audio/*")) },
+                onAddTrack = viewModel::addTrack,
+                onToggleMetronome = viewModel::toggleMetronome,
+                onBpmDelta = viewModel::adjustBpm
+            )
+
+            // Main landscape workspace across all 5 views
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Crossfade(
+                    targetState = state.activeTab,
+                    animationSpec = tween(140),
+                    label = "studio_tab_transition"
+                ) { tab ->
+                    when (tab) {
+                        StudioTab.ARRANGE -> ArrangeView(
+                            state = state,
+                            onSelectTrack = viewModel::selectTrack,
+                            onOpenTrackFx = viewModel::openTrackFx,
+                            onUpdateTrack = viewModel::updateTrack,
+                            onCycleRouting = viewModel::cycleRouting,
+                            onSelectClip = viewModel::selectClip,
+                            onMoveClip = viewModel::moveClip,
+                            onSeek = viewModel::seekTo,
+                            onZoomIn = viewModel::zoomIn,
+                            onZoomOut = viewModel::zoomOut,
+                            onAddTrack = viewModel::addTrack,
+                            onOpenMixer = { viewModel.selectTab(StudioTab.MIXER) },
+                            onOpenTunePro = { viewModel.openTunePro(false) }
+                        )
+                        StudioTab.MIXER -> MixerView(
+                            state = state,
+                            onSelectTrack = viewModel::selectTrack,
+                            onOpenTrackFx = viewModel::openTrackFx,
+                            onToggleFx = viewModel::toggleFxEnabled,
+                            onUpdateTrack = viewModel::updateTrack,
+                            onCycleMixerPage = viewModel::cycleMixerPage,
+                            onCycleRouting = viewModel::cycleRouting,
+                            onUpdateMaster = viewModel::updateMaster
+                        )
+                        StudioTab.TUNE_PRO -> VocalTuneProView(
+                            state = state,
+                            onUpdateTrack = viewModel::updateTrack,
+                            onUpdateFx = viewModel::updateSelectedTrackFx,
+                            onToggleEditorMode = viewModel::setTuneEditorMode,
+                            onMovePitchBlock = viewModel::movePitchBlock,
+                            onOpenFxGrid = { viewModel.selectTab(StudioTab.FX) },
+                            onSelectFx = viewModel::selectFx
+                        )
+                        StudioTab.FX -> FxRackView(
+                            state = state,
+                            onSelectTrack = viewModel::selectTrack,
+                            onUpdateTrack = viewModel::updateTrack,
+                            onSelectCategory = viewModel::selectFxCategory,
+                            onSelectFx = viewModel::selectFx,
+                            onSetPanelMode = viewModel::setFxPanelMode,
+                            onToggleFxEnabled = viewModel::toggleFxEnabled,
+                            onUpdateFx = viewModel::updateSelectedTrackFx,
+                            onUpdateSendReverb = viewModel::updateSendReverb,
+                            onUpdateSendDelay = viewModel::updateSendDelay,
+                            onOpenTunePro = viewModel::openTunePro
+                        )
+                        StudioTab.MASTER -> MasterView(
+                            state = state,
+                            onUpdateMaster = viewModel::updateMaster,
+                            onExportWav = { exportLauncher.launch("best_classic_music_pro_master.wav") }
+                        )
+                    }
+                }
+            }
+
+            // Pinned Audio Evolution Mobile bottom transport bar + green LCD + white song minimap
+            BottomTransportDock(
                 state = state,
                 onRtz = viewModel::rtz,
                 onTogglePlay = viewModel::togglePlay,
+                onStop = viewModel::stopTransport,
                 onToggleRecord = {
                     val granted = ContextCompat.checkSelfPermission(
                         context, Manifest.permission.RECORD_AUDIO
@@ -106,73 +188,8 @@ fun GrandAudioStudioApp(viewModel: StudioViewModel = viewModel()) {
                         viewModel.toggleRecord()
                     }
                 },
-                onToggleMonitor = {
-                    val granted = ContextCompat.checkSelfPermission(
-                        context, Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (!granted && !state.isMonitoring) {
-                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    } else {
-                        viewModel.toggleMonitor()
-                    }
-                },
-                onToggleMetronome = viewModel::toggleMetronome,
-                onBpmDelta = viewModel::adjustBpm,
-                onSelectTab = viewModel::selectTab
+                onSeek = viewModel::seekTo
             )
-
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Crossfade(
-                    targetState = state.activeTab,
-                    animationSpec = tween(160),
-                    label = "studio_tab_transition"
-                ) { tab ->
-                    when (tab) {
-                        StudioTab.ARRANGE -> ArrangeView(
-                            state = state,
-                            onSelectTrack = viewModel::selectTrack,
-                            onOpenTrackFx = viewModel::openTrackFx,
-                            onUpdateTrack = viewModel::updateTrack,
-                            onSelectClip = viewModel::selectClip,
-                            onMoveClip = viewModel::moveClip,
-                            onSeek = viewModel::seekTo,
-                            onSplit = viewModel::splitSelectedClip,
-                            onDup = viewModel::duplicateSelectedClip,
-                            onTrimLeft = viewModel::trimSelectedClipLeft,
-                            onTrimRight = viewModel::trimSelectedClipRight,
-                            onDeleteClip = viewModel::deleteSelectedClip,
-                            onZoomIn = viewModel::zoomIn,
-                            onZoomOut = viewModel::zoomOut,
-                            onAddTrack = viewModel::addTrack,
-                            onImportAudio = { importLauncher.launch(arrayOf("audio/*")) }
-                        )
-                        StudioTab.MIXER -> MixerView(
-                            state = state,
-                            onSelectTrack = viewModel::selectTrack,
-                            onOpenTrackFx = viewModel::openTrackFx,
-                            onUpdateTrack = viewModel::updateTrack,
-                            onCycleRouting = viewModel::cycleRouting,
-                            onUpdateMaster = viewModel::updateMaster
-                        )
-                        StudioTab.FX -> FxRackView(
-                            state = state,
-                            onSelectTrack = viewModel::selectTrack,
-                            onSelectCategory = viewModel::selectFxCategory,
-                            onSelectFx = viewModel::selectFx,
-                            onSetPanelMode = viewModel::setFxPanelMode,
-                            onToggleFxEnabled = viewModel::toggleFxEnabled,
-                            onUpdateFx = viewModel::updateSelectedTrackFx,
-                            onUpdateSendReverb = viewModel::updateSendReverb,
-                            onUpdateSendDelay = viewModel::updateSendDelay
-                        )
-                        StudioTab.MASTER -> MasterView(
-                            state = state,
-                            onUpdateMaster = viewModel::updateMaster,
-                            onExportWav = { exportLauncher.launch("grand_audio_master.wav") }
-                        )
-                    }
-                }
-            }
         }
     }
 }

@@ -8,16 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val StudioColorScheme = darkColorScheme(
-    primary = AccentCyan,
+    primary = AccentAmber,
     onPrimary = ChassisDeep,
     primaryContainer = ModuleRaised,
-    onPrimaryContainer = AccentCyan,
-    secondary = AccentAmber,
+    onPrimaryContainer = AccentAmber,
+    secondary = AccentGreen,
     onSecondary = ChassisDeep,
     secondaryContainer = ModuleSurface,
-    onSecondaryContainer = AccentAmber,
-    tertiary = AccentGreen,
-    onTertiary = ChassisDeep,
+    onSecondaryContainer = AccentGreen,
+    tertiary = AccentCyan,
+    onTertiary = TextPrimary,
     background = ChassisDeep,
     onBackground = TextPrimary,
     surface = ConsoleBase,
@@ -27,15 +27,15 @@ private val StudioColorScheme = darkColorScheme(
     outline = BevelBorder,
     outlineVariant = GridLineMajor,
     error = AccentRed,
-    onError = ChassisDeep
+    onError = TextPrimary
 )
 
 private val StudioShapes = Shapes(
-    extraSmall = RoundedCornerShape(3.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(12.dp),
-    extraLarge = RoundedCornerShape(16.dp)
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(6.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(12.dp)
 )
 
 @Composable

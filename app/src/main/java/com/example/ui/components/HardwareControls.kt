@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -29,8 +30,8 @@ import com.example.ui.theme.*
 import kotlin.math.*
 
 /**
- * Hardware-style Rotary Knob with vertical drag control, glowing arc indicator,
- * double-tap reset, and >= 48dp accessible touch footprint.
+ * Audio Evolution Mobile style metallic dark rotary knob with amber/color outer arc,
+ * tick dots around perimeter, and value readout inside or below.
  */
 @Composable
 fun RotaryKnob(
@@ -39,10 +40,11 @@ fun RotaryKnob(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     defaultValue: Float = (valueRange.start + valueRange.endInclusive) / 2f,
     onValueChange: (Float) -> Unit,
-    accentColor: Color = AccentCyan,
-    knobSize: Dp = 44.dp,
-    valueText: String = String.format("%.2f", value),
+    accentColor: Color = AccentAmber,
+    knobSize: Dp = 46.dp,
+    valueText: String = String.format("%.1f", value),
     bipolar: Boolean = false,
+    showValueInside: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val currentOnValueChange by rememberUpdatedState(onValueChange)
@@ -52,17 +54,20 @@ fun RotaryKnob(
 
     Column(
         modifier = modifier
-            .widthIn(min = 52.dp)
+            .widthIn(min = 50.dp)
             .padding(horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (!showValueInside) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 9.sp,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
@@ -89,18 +94,28 @@ fun RotaryKnob(
                 val startDeg = 135f
                 val totalSweep = 270f
 
+                // Outer tick dots
+                for (t in 0..8) {
+                    val ang = Math.toRadians((startDeg + (t / 8f) * totalSweep).toDouble())
+                    val dotPos = Offset(
+                        center.x + cos(ang).toFloat() * (r - 1.dp.toPx()),
+                        center.y + sin(ang).toFloat() * (r - 1.dp.toPx())
+                    )
+                    drawCircle(TextMuted.copy(alpha = 0.6f), radius = 1.dp.toPx(), center = dotPos)
+                }
+
                 // Track arc
                 drawArc(
-                    color = LcdScreenBg,
+                    color = BevelDark,
                     startAngle = startDeg,
                     sweepAngle = totalSweep,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
                 )
 
-                // Active value arc
+                // Value arc
                 val valStart = if (bipolar) startDeg + totalSweep * 0.5f else startDeg
                 val valSweep = if (bipolar) (norm - 0.5f) * totalSweep else norm * totalSweep
                 drawArc(
@@ -110,65 +125,200 @@ fun RotaryKnob(
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
                 )
 
-                // Metallic dial cap
-                val capR = r - 9.dp.toPx()
+                // Deep matte dark metallic cap
+                val capR = r - 7.5.dp.toPx()
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF3E4D5D), Color(0xFF1A2129)),
-                        center = Offset(center.x - capR * 0.25f, center.y - capR * 0.25f),
-                        radius = capR * 1.4f
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFF343434), Color(0xFF1A1A1A)),
+                        startY = center.y - capR,
+                        endY = center.y + capR
                     ),
                     radius = capR,
                     center = center
                 )
                 drawCircle(
-                    color = BevelBorder,
+                    color = Color(0xFF4D4D4D),
                     radius = capR,
                     center = center,
                     style = Stroke(width = 1.dp.toPx())
                 )
 
-                // Indicator tick
-                val angleRad = Math.toRadians((startDeg + norm * totalSweep).toDouble())
-                val p1 = Offset(
-                    center.x + cos(angleRad).toFloat() * (capR * 0.3f),
-                    center.y + sin(angleRad).toFloat() * (capR * 0.3f)
-                )
-                val p2 = Offset(
-                    center.x + cos(angleRad).toFloat() * (capR - 2.dp.toPx()),
-                    center.y + sin(angleRad).toFloat() * (capR - 2.dp.toPx())
-                )
-                drawLine(
-                    color = accentColor,
-                    start = p1,
-                    end = p2,
-                    strokeWidth = 2.5.dp.toPx(),
-                    cap = StrokeCap.Round
+                if (!showValueInside) {
+                    val angleRad = Math.toRadians((startDeg + norm * totalSweep).toDouble())
+                    val p1 = Offset(
+                        center.x + cos(angleRad).toFloat() * (capR * 0.35f),
+                        center.y + sin(angleRad).toFloat() * (capR * 0.35f)
+                    )
+                    val p2 = Offset(
+                        center.x + cos(angleRad).toFloat() * (capR - 2.dp.toPx()),
+                        center.y + sin(angleRad).toFloat() * (capR - 2.dp.toPx())
+                    )
+                    drawLine(accentColor, p1, p2, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                }
+            }
+            if (showValueInside) {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    fontSize = (knobSize.value * 0.22f).sp
                 )
             }
         }
         Text(
-            text = valueText,
+            text = if (showValueInside) label else valueText,
             style = MaterialTheme.typography.labelMedium,
-            fontSize = 9.sp,
-            color = accentColor,
+            fontSize = if (showValueInside) 11.sp else 9.sp,
+            color = if (showValueInside) TextSecondary else accentColor,
             maxLines = 1
         )
     }
 }
 
 /**
- * Vertical hardware mixer fader with recessed track groove, dB ticks, and beveled metallic thumb cap.
+ * Audio Evolution Mobile horizontal filled pill slider (used in Vocal Tune Pro top bar & FX bars).
+ */
+@Composable
+fun AmberPillSlider(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    valueText: String,
+    onValueChange: (Float) -> Unit,
+    accentColor: Color = AccentAmber,
+    modifier: Modifier = Modifier
+) {
+    val currentOnChange by rememberUpdatedState(onValueChange)
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val norm = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (label.isNotEmpty()) {
+            Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = TextPrimary, maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(26.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0xFF3E3E3E))
+                .border(1.dp, BevelDark, RoundedCornerShape(4.dp))
+                .pointerInput(valueRange) {
+                    detectTapGestures { pos ->
+                        val n = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        currentOnChange(valueRange.start + n * span)
+                    }
+                }
+                .pointerInput(valueRange) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        val n = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        currentOnChange(valueRange.start + n * span)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(norm)
+                    .fillMaxHeight()
+                    .align(Alignment.CenterStart)
+                    .background(accentColor)
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium,
+                fontSize = 10.sp,
+                color = if (norm > 0.5f) ChassisDeep else TextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+/**
+ * Audio Evolution Mobile horizontal groove slider with metallic round thumb (PAN, Sends, Mixer Page 2 EQ!).
+ */
+@Composable
+fun HorizontalGrooveSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    onValueChange: (Float) -> Unit,
+    leftLabel: String = "",
+    rightLabel: String = "",
+    modifier: Modifier = Modifier
+) {
+    val currentOnChange by rememberUpdatedState(onValueChange)
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val norm = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .pointerInput(valueRange) {
+                    detectTapGestures { pos ->
+                        val n = ((pos.x - 10.dp.toPx()) / (size.width - 20.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        currentOnChange(valueRange.start + n * span)
+                    }
+                }
+                .pointerInput(valueRange) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        val n = ((change.position.x - 10.dp.toPx()) / (size.width - 20.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        currentOnChange(valueRange.start + n * span)
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val pad = 10.dp.toPx()
+                val cy = size.height / 2f
+                val trackW = (size.width - pad * 2).coerceAtLeast(4f)
+                // Recessed slot
+                drawRoundRect(
+                    color = BevelDark,
+                    topLeft = Offset(pad, cy - 3.dp.toPx()),
+                    size = Size(trackW, 6.dp.toPx()),
+                    cornerRadius = CornerRadius(3.dp.toPx())
+                )
+                drawLine(Color(0xFF4F4F4F), Offset(pad, cy + 3.dp.toPx()), Offset(pad + trackW, cy + 3.dp.toPx()), 1.dp.toPx())
+                // Round silver thumb
+                val tx = pad + norm * trackW
+                drawCircle(Color(0xFF0A0A0A), radius = 8.5.dp.toPx(), center = Offset(tx, cy + 1.dp.toPx()))
+                drawCircle(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFE0E0E0), Color(0xFF949494))),
+                    radius = 7.5.dp.toPx(),
+                    center = Offset(tx, cy)
+                )
+                drawCircle(Color(0xFF3A3A3A), radius = 2.5.dp.toPx(), center = Offset(tx, cy))
+            }
+        }
+        if (leftLabel.isNotEmpty() || rightLabel.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(leftLabel, style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = AccentAmber)
+                Text(rightLabel, style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = AccentAmber)
+            }
+        }
+    }
+}
+
+/**
+ * Iconic Audio Evolution Mobile ribbed metallic 3D silver vertical mixer fader with dB scale (6, 0, -6, -12, -24, -inf).
  */
 @Composable
 fun VerticalHardwareFader(
     value: Float,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1.2f,
     onValueChange: (Float) -> Unit,
-    accentColor: Color = AccentCyan,
+    accentColor: Color = AccentAmber,
     modifier: Modifier = Modifier
 ) {
     val currentOnChange by rememberUpdatedState(onValueChange)
@@ -177,127 +327,136 @@ fun VerticalHardwareFader(
 
     Box(
         modifier = modifier
-            .widthIn(min = 48.dp)
+            .widthIn(min = 50.dp)
             .pointerInput(valueRange) {
                 detectTapGestures { offset ->
-                    val usableH = (size.height - 32.dp.toPx()).coerceAtLeast(1f)
-                    val topPad = 16.dp.toPx()
-                    val n = 1f - ((offset.y - topPad) / usableH).coerceIn(0f, 1f)
+                    val usableH = (size.height - 38.dp.toPx()).coerceAtLeast(1f)
+                    val n = 1f - ((offset.y - 19.dp.toPx()) / usableH).coerceIn(0f, 1f)
                     currentOnChange(valueRange.start + n * span)
                 }
             }
             .pointerInput(valueRange) {
                 detectDragGestures { change, _ ->
                     change.consume()
-                    val usableH = (size.height - 32.dp.toPx()).coerceAtLeast(1f)
-                    val topPad = 16.dp.toPx()
-                    val n = 1f - ((change.position.y - topPad) / usableH).coerceIn(0f, 1f)
+                    val usableH = (size.height - 38.dp.toPx()).coerceAtLeast(1f)
+                    val n = 1f - ((change.position.y - 19.dp.toPx()) / usableH).coerceIn(0f, 1f)
                     currentOnChange(valueRange.start + n * span)
                 }
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val topPad = 16.dp.toPx()
-            val botPad = 16.dp.toPx()
+            val cx = size.width * 0.44f
+            val topPad = 19.dp.toPx()
+            val botPad = 19.dp.toPx()
             val trackH = (size.height - topPad - botPad).coerceAtLeast(10f)
 
-            // Scale tick marks
-            for (i in 0..8) {
-                val ty = topPad + (i / 8f) * trackH
-                val tickW = if (i == 2 || i == 4 || i == 6) 10.dp.toPx() else 6.dp.toPx()
-                val tickCol = if (i == 2) accentColor else TextMuted
-                drawLine(tickCol, Offset(cx - 18.dp.toPx(), ty), Offset(cx - 18.dp.toPx() + tickW, ty), 1.dp.toPx())
-                drawLine(tickCol, Offset(cx + 18.dp.toPx() - tickW, ty), Offset(cx + 18.dp.toPx(), ty), 1.dp.toPx())
-            }
-
-            // Recessed groove
-            val grooveW = 6.dp.toPx()
+            // Recessed dark groove
             drawRoundRect(
-                color = LcdScreenBg,
-                topLeft = Offset(cx - grooveW / 2f, topPad),
-                size = Size(grooveW, trackH),
-                cornerRadius = CornerRadius(3.dp.toPx())
-            )
-            // Filled glow up to thumb
-            val thumbY = topPad + (1f - norm) * trackH
-            drawRoundRect(
-                color = accentColor.copy(alpha = 0.55f),
-                topLeft = Offset(cx - 2.dp.toPx(), thumbY),
-                size = Size(4.dp.toPx(), (topPad + trackH - thumbY).coerceAtLeast(0f)),
+                color = Color(0xFF101010),
+                topLeft = Offset(cx - 2.5.dp.toPx(), topPad),
+                size = Size(5.dp.toPx(), trackH),
                 cornerRadius = CornerRadius(2.dp.toPx())
             )
 
-            // Metallic fader cap
-            val capW = 30.dp.toPx()
-            val capH = 22.dp.toPx()
+            // Tick marks matching Audio Evolution mixer (6, 0, -6, -12, -24, -inf)
+            for (i in 0..5) {
+                val ty = topPad + (i / 5f) * trackH
+                val col = if (i == 1) AccentAmber else TextMuted
+                drawLine(col, Offset(cx - 16.dp.toPx(), ty), Offset(cx - 8.dp.toPx(), ty), 1.dp.toPx())
+                drawLine(col, Offset(cx + 8.dp.toPx(), ty), Offset(cx + 15.dp.toPx(), ty), 1.dp.toPx())
+            }
+
+            // Metallic 3D ribbed silver fader cap (matching Image 5!)
+            val thumbY = topPad + (1f - norm) * trackH
+            val capW = 28.dp.toPx()
+            val capH = 34.dp.toPx()
             val capTop = thumbY - capH / 2f
+            // Drop shadow
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.55f),
+                topLeft = Offset(cx - capW / 2f + 1.dp.toPx(), capTop + 3.dp.toPx()),
+                size = Size(capW, capH),
+                cornerRadius = CornerRadius(3.dp.toPx())
+            )
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF566677), Color(0xFF28323D), Color(0xFF3F4C5B)),
+                    colors = listOf(Color(0xFFD0D4D8), Color(0xFF7D8287), Color(0xFFE6E9EC), Color(0xFF8B9096)),
                     startY = capTop,
                     endY = capTop + capH
                 ),
                 topLeft = Offset(cx - capW / 2f, capTop),
                 size = Size(capW, capH),
-                cornerRadius = CornerRadius(4.dp.toPx())
+                cornerRadius = CornerRadius(2.dp.toPx())
             )
-            drawRoundRect(
-                color = Color(0xFF7D91A6),
-                topLeft = Offset(cx - capW / 2f, capTop),
-                size = Size(capW, capH),
-                cornerRadius = CornerRadius(4.dp.toPx()),
-                style = Stroke(width = 1.dp.toPx())
-            )
-            // Center glowing notch line
+            // Center dark ridge groove
             drawLine(
-                color = accentColor,
-                start = Offset(cx - capW / 2f + 3.dp.toPx(), thumbY),
-                end = Offset(cx + capW / 2f - 3.dp.toPx(), thumbY),
-                strokeWidth = 2.dp.toPx()
+                color = Color(0xFF222222),
+                start = Offset(cx - capW / 2f + 1.dp.toPx(), thumbY),
+                end = Offset(cx + capW / 2f - 1.dp.toPx(), thumbY),
+                strokeWidth = 3.dp.toPx()
             )
+            drawLine(
+                color = Color(0xFF555555),
+                start = Offset(cx - capW / 2f + 2.dp.toPx(), capTop + 6.dp.toPx()),
+                end = Offset(cx + capW / 2f - 2.dp.toPx(), capTop + 6.dp.toPx()),
+                strokeWidth = 1.dp.toPx()
+            )
+            drawLine(
+                color = Color(0xFF555555),
+                start = Offset(cx - capW / 2f + 2.dp.toPx(), capTop + capH - 6.dp.toPx()),
+                end = Offset(cx + capW / 2f - 2.dp.toPx(), capTop + capH - 6.dp.toPx()),
+                strokeWidth = 1.dp.toPx()
+            )
+        }
+        // dB scale labels along right edge of fader
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .align(Alignment.CenterEnd)
+                .padding(vertical = 12.dp, horizontal = 1.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.Start
+        ) {
+            listOf("6", "0", "-6", "-12", "-24", "-inf").forEach { lbl ->
+                Text(lbl, style = MaterialTheme.typography.labelSmall, fontSize = 7.sp, color = TextMuted)
+            }
         }
     }
 }
 
 /**
- * Segmented vertical LED Peak Meter (Green -> Amber -> Red).
+ * Classic Audio Evolution Mobile green -> amber -> red vertical segmented LED Peak Meter.
  */
 @Composable
 fun VerticalLedMeter(
     level: Float,
     rms: Float? = null,
-    segments: Int = 18,
+    segments: Int = 24,
     modifier: Modifier = Modifier
 ) {
     Canvas(
         modifier = modifier
-            .clip(RoundedCornerShape(2.dp))
-            .background(LcdScreenBg)
-            .border(0.5.dp, GridLineMajor, RoundedCornerShape(2.dp))
+            .background(Color(0xFF141414))
+            .border(0.75.dp, Color(0xFF3E3E3E))
             .padding(1.5.dp)
     ) {
-        val gap = 1.5.dp.toPx()
+        val gap = 1.4.dp.toPx()
         val segH = ((size.height - gap * (segments - 1)) / segments).coerceAtLeast(1f)
-        val norm = level.coerceIn(0f, 1.1f) / 1.0f
-        val litCount = (norm * segments).roundToInt().coerceIn(0, segments)
+        val litCount = (level.coerceIn(0f, 1.05f) * segments).roundToInt().coerceIn(0, segments)
         val rmsLit = rms?.let { (it.coerceIn(0f, 1f) * segments).roundToInt() } ?: 0
 
         for (i in 0 until segments) {
-            val fromBottom = i
             val y = size.height - (i + 1) * segH - i * gap
             val baseColor = when {
-                fromBottom >= segments - 2 -> AccentRed
-                fromBottom >= segments - 6 -> AccentAmber
-                else -> AccentGreen
+                i >= segments - 3 -> AccentRed
+                i >= segments - 8 -> Color(0xFFE8D138)
+                else -> Color(0xFF8BE23E) // Iconic lime-green LEDs from Image 5!
             }
-            val isLit = fromBottom < litCount
-            val isRms = fromBottom < rmsLit
             drawRect(
                 color = when {
-                    isLit -> baseColor
-                    isRms -> baseColor.copy(alpha = 0.65f)
-                    else -> baseColor.copy(alpha = 0.14f)
+                    i < litCount -> baseColor
+                    i < rmsLit -> baseColor.copy(alpha = 0.65f)
+                    else -> Color(0xFF2B2E28)
                 },
                 topLeft = Offset(0f, y),
                 size = Size(size.width, segH)
@@ -306,9 +465,6 @@ fun VerticalLedMeter(
     }
 }
 
-/**
- * Compact horizontal LED bar meter (used in Track Headers & GR meters).
- */
 @Composable
 fun HorizontalLedBar(
     level: Float,
@@ -319,7 +475,7 @@ fun HorizontalLedBar(
     Canvas(
         modifier = modifier
             .clip(RoundedCornerShape(2.dp))
-            .background(LcdScreenBg)
+            .background(Color(0xFF141414))
             .padding(1.dp)
     ) {
         val gap = 1.5.dp.toPx()
@@ -330,10 +486,10 @@ fun HorizontalLedBar(
             val col = invertedColor ?: when {
                 i >= segments - 2 -> AccentRed
                 i >= segments - 5 -> AccentAmber
-                else -> AccentGreen
+                else -> Color(0xFF8BE23E)
             }
             drawRect(
-                color = if (i < litCount) col else col.copy(alpha = 0.16f),
+                color = if (i < litCount) col else Color(0xFF2B2E28),
                 topLeft = Offset(x, 0f),
                 size = Size(segW, size.height)
             )
@@ -341,9 +497,6 @@ fun HorizontalLedBar(
     }
 }
 
-/**
- * Stereo Phase Correlation Meter (-1 .. 0 .. +1).
- */
 @Composable
 fun StereoCorrelationMeter(
     correlation: Float,
@@ -351,12 +504,9 @@ fun StereoCorrelationMeter(
 ) {
     val c = correlation.coerceIn(-1f, 1f)
     Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("-1", style = MaterialTheme.typography.labelSmall, color = AccentRed)
-            Text("PHASE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text("CORRELATION", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
             Text("+1", style = MaterialTheme.typography.labelSmall, color = AccentGreen)
         }
         Spacer(Modifier.height(3.dp))
@@ -364,27 +514,25 @@ fun StereoCorrelationMeter(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(10.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(RoundedCornerShape(2.dp))
                 .background(LcdScreenBg)
-                .border(0.5.dp, GridLineMajor, RoundedCornerShape(3.dp))
+                .border(0.75.dp, BevelBorder, RoundedCornerShape(2.dp))
         ) {
             val cx = size.width / 2f
             drawLine(TextMuted, Offset(cx, 0f), Offset(cx, size.height), 1.dp.toPx())
             val markerX = cx + c * (size.width * 0.45f)
-            val col = if (c >= 0f) AccentGreen else AccentRed
             drawRoundRect(
-                color = col,
+                color = if (c >= 0f) AccentGreen else AccentRed,
                 topLeft = Offset(min(cx, markerX), 2.dp.toPx()),
                 size = Size(abs(markerX - cx).coerceAtLeast(4.dp.toPx()), size.height - 4.dp.toPx()),
-                cornerRadius = CornerRadius(2.dp.toPx())
+                cornerRadius = CornerRadius(1.dp.toPx())
             )
         }
     }
 }
 
 /**
- * Tactile illuminated DAW hardware button (M / S / R / FX).
- * Visually compact while preserving >= 48dp accessible hit area.
+ * Matte dark beveled hardware square push button (`M`, `S`, `O`) matching Audio Evolution Mobile.
  */
 @Composable
 fun HardwarePillButton(
@@ -393,8 +541,8 @@ fun HardwarePillButton(
     activeColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    visualWidth: Dp = 34.dp,
-    visualHeight: Dp = 24.dp
+    visualWidth: Dp = 44.dp,
+    visualHeight: Dp = 32.dp
 ) {
     Box(
         modifier = modifier
@@ -408,20 +556,21 @@ fun HardwarePillButton(
                 .height(visualHeight)
                 .clip(RoundedCornerShape(4.dp))
                 .background(
-                    if (active) activeColor.copy(alpha = 0.90f) else ModuleRaised
+                    if (active) activeColor else Color(0xFF343434)
                 )
                 .border(
                     width = 1.dp,
-                    color = if (active) activeColor else BevelBorder,
+                    color = if (active) activeColor else Color(0xFF151515),
                     shape = RoundedCornerShape(4.dp)
                 ),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontSize = 9.5.sp,
-                color = if (active) ChassisDeep else TextSecondary,
+                style = MaterialTheme.typography.titleSmall,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (active) ChassisDeep else TextPrimary,
                 maxLines = 1
             )
         }

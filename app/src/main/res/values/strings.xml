@@ -1,12 +1,14 @@
 <resources>
-    <string name="app_name">Grand Audio</string>
-    <string name="studio_title">GRAND AUDIO STUDIO</string>
+    <string name="app_name">Best Classic Music Pro</string>
+    <string name="studio_title">BEST CLASSIC MUSIC PRO</string>
     <string name="tab_arrange">Arrange</string>
     <string name="tab_mixer">Mixer</string>
-    <string name="tab_fx">FX</string>
+    <string name="tab_tune">Tune Pro</string>
+    <string name="tab_fx">FX Grid</string>
     <string name="tab_master">Master</string>
     <string name="action_play">Play</string>
     <string name="action_pause">Pause</string>
+    <string name="action_stop">Stop</string>
     <string name="action_record">Record</string>
     <string name="action_rtz">Return to Zero</string>
     <string name="action_monitor">Monitor</string>
@@ -18,7 +20,7 @@
     <string name="action_dup">Dup</string>
     <string name="action_trim_left">Trim L</string>
     <string name="action_trim_right">Trim R</string>
-    <string name="action_delete">Del</string>
+    <string name="action_delete">Remove</string>
     <string name="action_zoom_in">Zoom +</string>
     <string name="action_zoom_out">Zoom -</string>
     <string name="mic_permission_needed">Microphone permission is needed to record vocals and monitor live input.</string>

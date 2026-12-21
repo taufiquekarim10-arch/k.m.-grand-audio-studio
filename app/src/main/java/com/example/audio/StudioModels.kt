@@ -6,22 +6,29 @@ import java.util.UUID
 enum class StudioTab(val label: String) {
     ARRANGE("Arrange"),
     MIXER("Mixer"),
-    FX("FX"),
+    TUNE_PRO("Tune Pro"),
+    FX("FX Grid"),
     MASTER("Master")
 }
 
+enum class TimelineTool(val label: String) {
+    SCROLL("Scroll"),
+    EDIT("Edit"),
+    RANGE("Range")
+}
+
 enum class RoutingBus(val label: String) {
-    MST("Mst"),
-    VOC("Voc"),
-    BEAT("Beat")
+    MST("Master"),
+    VOC("Voc Bus"),
+    BEAT("Beat Bus")
 }
 
 enum class FxCategory(val label: String) {
-    ALL("All (23)"),
-    VOCAL("Vocal"),
-    EQ_DYN("EQ & Dyn"),
-    MOD_SPACE("Mod & Space"),
-    CREATIVE("Creative")
+    ALL("All (28)"),
+    VOCAL("Vocal & Tune"),
+    EQ_DYN("EQ & Dynamics"),
+    MOD_SPACE("Space & Mod"),
+    AMP_CREATIVE("Amp & Creative")
 }
 
 enum class FxType(
@@ -31,35 +38,40 @@ enum class FxType(
     val accentHex: Long
 ) {
     // Vocal & Tune (6)
-    GRAND_TUNE("GRAND TUNE", "Tune", FxCategory.VOCAL, 0xFF00E5FF),
-    VOCAL_HARMONIZER("Vocal Harmonizer", "Harm", FxCategory.VOCAL, 0xFF26C6DA),
-    TUNE_EQ("Tune EQ", "TunEQ", FxCategory.VOCAL, 0xFF4DD0E1),
-    VOCAL_ENHANCER("Vocal Enhancer", "Enhnc", FxCategory.VOCAL, 0xFF80DEEA),
-    DE_ESSER("De-Esser", "DeEss", FxCategory.VOCAL, 0xFFFFB74D),
-    VOCAL_LEVELER("Vocal Leveler", "Lvlr", FxCategory.VOCAL, 0xFF4DB6AC),
+    GRAND_TUNE("VOCAL TUNE PRO", "Vocal PRO", FxCategory.VOCAL, 0xFFF5A65B),
+    VOCAL_HARMONIZER("Vocal Harmonizer", "Harmonizer", FxCategory.VOCAL, 0xFFEFA04A),
+    TUNE_EQ("Tune EQ", "Tune EQ", FxCategory.VOCAL, 0xFFF0B46E),
+    VOCAL_ENHANCER("Vocal Enhancer", "Enhancer", FxCategory.VOCAL, 0xFF39E55A),
+    DE_ESSER("De-Esser", "De-Esser", FxCategory.VOCAL, 0xFFFFB74D),
+    VOCAL_LEVELER("Vocal Leveler", "Leveler", FxCategory.VOCAL, 0xFF64B5F6),
 
-    // EQ & Dynamics (9)
-    PEQ_2("PEQ-2 (7-Band EQ)", "PEQ-2", FxCategory.EQ_DYN, 0xFF7C4DFF),
-    EQ_4BAND("4-Band EQ", "EQ4", FxCategory.EQ_DYN, 0xFF40C4FF),
-    DYNAMIC_EQ("Dynamic EQ", "DynEQ", FxCategory.EQ_DYN, 0xFF448AFF),
-    COMPRESSOR("Compressor", "Comp", FxCategory.EQ_DYN, 0xFFFFAB00),
-    MULTIBAND_COMP("Multiband Comp", "MB-C", FxCategory.EQ_DYN, 0xFFFF9100),
-    ONE_KNOB_PUNCHY("One-Knob Punchy", "Punch", FxCategory.EQ_DYN, 0xFFFF6D00),
-    LIMITER("Track Limiter", "Limit", FxCategory.EQ_DYN, 0xFFFF5252),
-    DENOISER("Denoiser", "DeNse", FxCategory.EQ_DYN, 0xFF69F0AE),
-    DE_REVERB("De-Reverb", "DeRev", FxCategory.EQ_DYN, 0xFF00E676),
+    // EQ & Dynamics (11)
+    PEQ_2("EQUALIZER", "EQ Pro", FxCategory.EQ_DYN, 0xFF3B82F6),
+    EQ_3BAND("3-Band Console EQ", "3-Band EQ", FxCategory.EQ_DYN, 0xFF60A5FA),
+    EQ_4BAND("4-Band EQ", "4-Band EQ", FxCategory.EQ_DYN, 0xFF38BDF8),
+    DYNAMIC_EQ("Dynamic EQ", "Dyn EQ", FxCategory.EQ_DYN, 0xFF818CF8),
+    COMPRESSOR("COMPRESSOR", "Compressor", FxCategory.EQ_DYN, 0xFFF5A65B),
+    MULTIBAND_COMP("MBC", "MBC 5-Band", FxCategory.EQ_DYN, 0xFFEFA04A),
+    ONE_KNOB_PUNCHY("One-Knob Punchy", "Punchy", FxCategory.EQ_DYN, 0xFFFB923C),
+    GATE_EXPANDER("Noise Gate / Expander", "Gate", FxCategory.EQ_DYN, 0xFF34D399),
+    LIMITER("Brickwall Limiter", "Limiter", FxCategory.EQ_DYN, 0xFFE0483E),
+    DENOISER("Denoiser", "Denoiser", FxCategory.EQ_DYN, 0xFF4ADE80),
+    DE_REVERB("De-Reverb", "De-Reverb", FxCategory.EQ_DYN, 0xFF2DD4BF),
 
-    // Mod & Space (5)
-    CHORUS("Chorus", "Chrs", FxCategory.MOD_SPACE, 0xFFEA80FC),
-    CHORUS_ENSEMBLE("Chorus Ensemble", "Ensmb", FxCategory.MOD_SPACE, 0xFFE040FB),
-    FLANGER("Flanger", "Flng", FxCategory.MOD_SPACE, 0xFFD500F9),
-    PHASER("Phaser", "Phsr", FxCategory.MOD_SPACE, 0xFFB388FF),
-    STEREO_REVERB("Stereo Reverb", "Revrb", FxCategory.MOD_SPACE, 0xFF18FFFF),
+    // Space & Modulation (7)
+    STEREO_REVERB("REVERB", "Reverb", FxCategory.MOD_SPACE, 0xFFF5A65B),
+    PING_PONG_DELAY("Stereo Ping-Pong Delay", "Delay", FxCategory.MOD_SPACE, 0xFFFBBF24),
+    CHORUS("Chorus", "Chorus", FxCategory.MOD_SPACE, 0xFFC084FC),
+    CHORUS_ENSEMBLE("Chorus Ensemble", "Ensemble", FxCategory.MOD_SPACE, 0xFFA855F7),
+    FLANGER("Flanger", "Flanger", FxCategory.MOD_SPACE, 0xFFE879F9),
+    PHASER("Phaser", "Phaser", FxCategory.MOD_SPACE, 0xFF93C5FD),
+    TREMOLO("Tremolo", "Tremolo", FxCategory.MOD_SPACE, 0xFFFCD34D),
 
-    // Creative / Lo-Fi (3)
-    SATURATOR("Saturator", "Sat", FxCategory.CREATIVE, 0xFFFF7043),
-    TELEPHONE("Telephone FX", "Phone", FxCategory.CREATIVE, 0xFFFFD54F),
-    UNDERWATER("Underwater FX", "Water", FxCategory.CREATIVE, 0xFF00B0FF);
+    // Amp & Creative (4)
+    GUITAR_AMP("Guitar Amp / Drive", "Amp Sim", FxCategory.AMP_CREATIVE, 0xFFEF4444),
+    SATURATOR("Tape Saturator", "Saturator", FxCategory.AMP_CREATIVE, 0xFFF97316),
+    TELEPHONE("Telephone FX", "Telephone", FxCategory.AMP_CREATIVE, 0xFFEAB308),
+    UNDERWATER("Underwater FX", "Underwater", FxCategory.AMP_CREATIVE, 0xFF38BDF8);
 
     val accentColor: Color get() = Color(accentHex)
 }
@@ -84,22 +96,35 @@ data class EqBand(
 
 enum class FilterType { LOW_SHELF, HIGH_SHELF, PEAK, LOW_PASS, HIGH_PASS, BAND_PASS }
 
+data class PitchNoteBlock(
+    val id: String = UUID.randomUUID().toString(),
+    val startSec: Float,
+    val durationSec: Float,
+    val midiNote: Int // e.g. 48 = C3, 57 = A3
+)
+
 data class GrandTuneParams(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val autoDetect: Boolean = true,
-    val rootNote: Int = 0, // 0=C .. 11=B
-    val scale: MusicalScale = MusicalScale.MINOR,
-    val retuneSpeed: Float = 0.72f, // 0=slow natural, 1=hard snap
-    val humanize: Float = 0.25f,
-    val formantShift: Float = 0.0f, // -1..1
-    val enabledNotes: Set<Int> = setOf(0, 2, 3, 5, 7, 8, 10), // Manual scale mask
+    val rootNote: Int = 7, // G
+    val scale: MusicalScale = MusicalScale.MAJOR,
+    val retuneTimeMs: Float = 25f, // 0..250 ms
+    val retuneAmount: Float = 1.0f, // 0..1 (100%)
+    val volumeDb: Float = 0.0f,
+    val formantCorr: Float = 1.0f, // 0..1 (100%)
+    val humanize: Float = 0.15f,
+    val vibratoDepth: Float = 0f, // 0..100
+    val vibratoRate: Float = 5.0f, // 1..12 Hz
+    val vibratoPreDelayMs: Float = 1000f,
+    val vibratoRateDelayMs: Float = 0f,
+    val enabledNotes: Set<Int> = setOf(0, 2, 4, 5, 7, 9, 11),
     val mix: Float = 1.0f
 )
 
 data class HarmonizerParams(
     val enabled: Boolean = false,
-    val interval1: Float = 4f, // semitones (+4 maj 3rd)
-    val interval2: Float = 7f, // semitones (+7 fifth)
+    val interval1: Float = 4f,
+    val interval2: Float = 7f,
     val spread: Float = 0.65f,
     val mix: Float = 0.35f
 )
@@ -137,14 +162,22 @@ data class VocalLevelerParams(
 data class Peq2Params(
     val enabled: Boolean = false,
     val bands: List<EqBand> = listOf(
-        EqBand(60f, 0f, 0.8f, FilterType.LOW_SHELF),
-        EqBand(150f, 0f, 1.4f, FilterType.PEAK),
-        EqBand(400f, 0f, 1.5f, FilterType.PEAK),
-        EqBand(1000f, 0f, 1.4f, FilterType.PEAK),
-        EqBand(2800f, 0f, 1.6f, FilterType.PEAK),
-        EqBand(6500f, 0f, 1.5f, FilterType.PEAK),
-        EqBand(12000f, 0f, 0.8f, FilterType.HIGH_SHELF)
+        EqBand(60f, -1.0f, 0.8f, FilterType.LOW_SHELF),
+        EqBand(110f, 2.2f, 1.4f, FilterType.PEAK),
+        EqBand(320f, -2.5f, 1.5f, FilterType.PEAK),
+        EqBand(1000f, 0.5f, 1.4f, FilterType.PEAK),
+        EqBand(2800f, 1.8f, 1.6f, FilterType.PEAK),
+        EqBand(6500f, 0.0f, 1.5f, FilterType.PEAK),
+        EqBand(12000f, 1.5f, 0.8f, FilterType.HIGH_SHELF)
     )
+)
+
+data class ThreeBandEqParams(
+    val enabled: Boolean = false,
+    val lowGainDb: Float = 0f,
+    val midGainDb: Float = 0f,
+    val midFreqHz: Float = 1200f,
+    val highGainDb: Float = 0f
 )
 
 data class FourBandEqParams(
@@ -170,11 +203,16 @@ data class DynamicEqParams(
 data class CompressorParams(
     val enabled: Boolean = false,
     val thresholdDb: Float = -18f,
-    val ratio: Float = 4.0f,
-    val attackMs: Float = 12f,
+    val ratio: Float = 3.2f,
+    val attackMs: Float = 3.0f,
     val releaseMs: Float = 120f,
     val kneeDb: Float = 6f,
-    val makeupDb: Float = 2.0f
+    val rangeDb: Float = 24f,
+    val holdMs: Float = 2f,
+    val makeupDb: Float = 2.0f,
+    val amount: Float = 1.0f,
+    val lookahead: Boolean = true,
+    val adaptive: Boolean = true
 )
 
 data class MultibandCompParams(
@@ -182,12 +220,14 @@ data class MultibandCompParams(
     val lowThreshDb: Float = -18f,
     val midThreshDb: Float = -20f,
     val highThreshDb: Float = -22f,
-    val lowRatio: Float = 3.5f,
-    val midRatio: Float = 3.0f,
-    val highRatio: Float = 4.0f,
+    val lowRatio: Float = 3.2f,
+    val midRatio: Float = 2.8f,
+    val highRatio: Float = 3.6f,
     val lowGainDb: Float = 1.0f,
     val midGainDb: Float = 0.0f,
-    val highGainDb: Float = 1.5f
+    val highGainDb: Float = 1.5f,
+    val subThreshDb: Float = -16f,
+    val presThreshDb: Float = -20f
 )
 
 data class OneKnobPunchyParams(
@@ -195,10 +235,18 @@ data class OneKnobPunchyParams(
     val punch: Float = 0.45f
 )
 
+data class GateExpanderParams(
+    val enabled: Boolean = false,
+    val thresholdDb: Float = -38f,
+    val ratio: Float = 6.0f,
+    val attackMs: Float = 4f,
+    val releaseMs: Float = 95f
+)
+
 data class LimiterParams(
     val enabled: Boolean = false,
     val thresholdDb: Float = -3.0f,
-    val ceilingDb: Float = -0.5f,
+    val ceilingDb: Float = -0.3f,
     val releaseMs: Float = 80f
 )
 
@@ -248,21 +296,43 @@ data class PhaserParams(
     val mix: Float = 0.4f
 )
 
+data class TremoloParams(
+    val enabled: Boolean = false,
+    val rateHz: Float = 4.2f,
+    val depth: Float = 0.55f,
+    val stereoPhase: Float = 0.5f
+)
+
 data class StereoReverbParams(
     val enabled: Boolean = false,
-    val roomSize: Float = 0.58f,
+    val roomSize: Float = 0.62f, // mapped as 0.3..6.0 sec
     val damping: Float = 0.45f,
-    val preDelayMs: Float = 24f,
-    val width: Float = 0.85f,
-    val mix: Float = 0.28f
+    val preDelayMs: Float = 28f,
+    val mass: Float = 0.72f, // mapped 0..200%
+    val depth: Float = 0.5f,
+    val comp: Float = 0.18f,
+    val width: Float = 1.0f,
+    val dry: Float = 1.0f,
+    val mix: Float = 0.35f, // wet
+    val freeze: Boolean = false
 )
 
 data class PingPongDelayParams(
     val enabled: Boolean = true,
-    val timeMs: Float = 375f, // 1/8 note @ 120-ish
+    val timeMs: Float = 375f,
     val feedback: Float = 0.42f,
     val tone: Float = 0.6f,
     val mix: Float = 0.30f
+)
+
+data class GuitarAmpParams(
+    val enabled: Boolean = false,
+    val gain: Float = 0.55f,
+    val bass: Float = 0.55f,
+    val mid: Float = 0.50f,
+    val treble: Float = 0.60f,
+    val cabinet: Float = 0.70f,
+    val mix: Float = 1.0f
 )
 
 data class SaturatorParams(
@@ -296,19 +366,24 @@ data class TrackFxChain(
     val deEsser: DeEsserParams = DeEsserParams(),
     val vocalLeveler: VocalLevelerParams = VocalLevelerParams(),
     val peq2: Peq2Params = Peq2Params(),
+    val eq3Band: ThreeBandEqParams = ThreeBandEqParams(),
     val eq4Band: FourBandEqParams = FourBandEqParams(),
     val dynamicEq: DynamicEqParams = DynamicEqParams(),
     val compressor: CompressorParams = CompressorParams(),
     val multibandComp: MultibandCompParams = MultibandCompParams(),
     val oneKnobPunchy: OneKnobPunchyParams = OneKnobPunchyParams(),
+    val gateExpander: GateExpanderParams = GateExpanderParams(),
     val limiter: LimiterParams = LimiterParams(),
     val denoiser: DenoiserParams = DenoiserParams(),
     val deReverb: DeReverbParams = DeReverbParams(),
+    val stereoReverb: StereoReverbParams = StereoReverbParams(),
+    val pingPongDelay: PingPongDelayParams = PingPongDelayParams(enabled = false),
     val chorus: ChorusParams = ChorusParams(),
     val chorusEnsemble: ChorusEnsembleParams = ChorusEnsembleParams(),
     val flanger: FlangerParams = FlangerParams(),
     val phaser: PhaserParams = PhaserParams(),
-    val stereoReverb: StereoReverbParams = StereoReverbParams(),
+    val tremolo: TremoloParams = TremoloParams(),
+    val guitarAmp: GuitarAmpParams = GuitarAmpParams(),
     val saturator: SaturatorParams = SaturatorParams(),
     val telephone: TelephoneParams = TelephoneParams(),
     val underwater: UnderwaterParams = UnderwaterParams()
@@ -321,25 +396,31 @@ data class TrackFxChain(
         FxType.DE_ESSER -> deEsser.enabled
         FxType.VOCAL_LEVELER -> vocalLeveler.enabled
         FxType.PEQ_2 -> peq2.enabled
+        FxType.EQ_3BAND -> eq3Band.enabled
         FxType.EQ_4BAND -> eq4Band.enabled
         FxType.DYNAMIC_EQ -> dynamicEq.enabled
         FxType.COMPRESSOR -> compressor.enabled
         FxType.MULTIBAND_COMP -> multibandComp.enabled
         FxType.ONE_KNOB_PUNCHY -> oneKnobPunchy.enabled
+        FxType.GATE_EXPANDER -> gateExpander.enabled
         FxType.LIMITER -> limiter.enabled
         FxType.DENOISER -> denoiser.enabled
         FxType.DE_REVERB -> deReverb.enabled
+        FxType.STEREO_REVERB -> stereoReverb.enabled
+        FxType.PING_PONG_DELAY -> pingPongDelay.enabled
         FxType.CHORUS -> chorus.enabled
         FxType.CHORUS_ENSEMBLE -> chorusEnsemble.enabled
         FxType.FLANGER -> flanger.enabled
         FxType.PHASER -> phaser.enabled
-        FxType.STEREO_REVERB -> stereoReverb.enabled
+        FxType.TREMOLO -> tremolo.enabled
+        FxType.GUITAR_AMP -> guitarAmp.enabled
         FxType.SATURATOR -> saturator.enabled
         FxType.TELEPHONE -> telephone.enabled
         FxType.UNDERWATER -> underwater.enabled
     }
 
     fun activeCount(): Int = FxType.entries.count { isEnabled(it) }
+    fun activeList(): List<FxType> = FxType.entries.filter { isEnabled(it) }
 }
 
 data class MasterParams(
@@ -360,9 +441,9 @@ data class AudioClip(
     val startSec: Double,
     val offsetSec: Double = 0.0,
     val durationSec: Double,
-    val samples: FloatArray, // Interleaved stereo L,R or mono mapped cleanly (stored mono for compact memory or stereo? mono @ 44100 is tiny & fast)
+    val samples: FloatArray,
     val sampleRate: Int = 44100,
-    val peaks: FloatArray, // Normalized 0..1 waveform preview bins
+    val peaks: FloatArray,
     val colorHex: Long
 ) {
     val endSec: Double get() = startSec + durationSec
@@ -372,16 +453,17 @@ data class StudioTrack(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val colorHex: Long,
-    val volume: Float = 0.80f, // 0..1.2 (0.8 = ~0dB nominal)
-    val pan: Float = 0f, // -1..1
-    val sendReverb: Float = 0.12f,
-    val sendDelay: Float = 0.08f,
+    val volume: Float = 0.80f,
+    val pan: Float = 0f,
+    val sendReverb: Float = 0.14f,
+    val sendDelay: Float = 0.10f,
     val muted: Boolean = false,
     val solo: Boolean = false,
     val armed: Boolean = false,
     val routing: RoutingBus = RoutingBus.MST,
     val clips: List<AudioClip> = emptyList(),
-    val fx: TrackFxChain = TrackFxChain()
+    val fx: TrackFxChain = TrackFxChain(),
+    val mixerPage: Int = 0 // 0=Fader/Pan, 1=Inserts+3BandEQ, 2=Routing+Sends
 )
 
 data class MeterSnapshot(
@@ -396,7 +478,8 @@ data class MeterSnapshot(
     val correlation: Float = 0f,
     val detectedPitchNote: Int = -1,
     val detectedPitchHz: Float = 0f,
-    val inputPeak: Float = 0f
+    val inputPeak: Float = 0f,
+    val grHistory: FloatArray = FloatArray(0)
 )
 
 enum class FxRackPanel {
@@ -407,12 +490,23 @@ enum class FxRackPanel {
 
 data class StudioUiState(
     val activeTab: StudioTab = StudioTab.ARRANGE,
+    val timelineTool: TimelineTool = TimelineTool.SCROLL,
     val tracks: List<StudioTrack> = emptyList(),
     val selectedTrackId: String = "",
     val selectedClipId: String? = null,
-    val selectedFx: FxType = FxType.GRAND_TUNE,
+    val selectedFx: FxType = FxType.COMPRESSOR,
     val selectedFxCategory: FxCategory = FxCategory.ALL,
     val fxPanelMode: FxRackPanel = FxRackPanel.INSERT_FX,
+    val tuneEditorMode: Boolean = false, // false=Knob/Scale (Image 3), true=Pitch Editor (Image 1)
+    val pitchBlocks: List<PitchNoteBlock> = listOf(
+        PitchNoteBlock(startSec = 0.4f, durationSec = 0.35f, midiNote = 50),
+        PitchNoteBlock(startSec = 0.9f, durationSec = 0.45f, midiNote = 50),
+        PitchNoteBlock(startSec = 1.6f, durationSec = 0.85f, midiNote = 52),
+        PitchNoteBlock(startSec = 2.6f, durationSec = 0.70f, midiNote = 57),
+        PitchNoteBlock(startSec = 3.5f, durationSec = 0.95f, midiNote = 55),
+        PitchNoteBlock(startSec = 4.5f, durationSec = 0.65f, midiNote = 52),
+        PitchNoteBlock(startSec = 5.2f, durationSec = 1.0f, midiNote = 55)
+    ),
     val sendReverb: StereoReverbParams = StereoReverbParams(enabled = true, roomSize = 0.65f, mix = 1.0f),
     val sendDelay: PingPongDelayParams = PingPongDelayParams(enabled = true, timeMs = 375f, feedback = 0.44f, mix = 1.0f),
     val master: MasterParams = MasterParams(),
@@ -422,30 +516,33 @@ data class StudioUiState(
     val isRecording: Boolean = false,
     val isMonitoring: Boolean = false,
     val playheadSec: Double = 0.0,
-    val timelineZoomPxPerSec: Float = 56f,
+    val timelineZoomPxPerSec: Float = 64f,
     val meters: MeterSnapshot = MeterSnapshot(),
     val hasMicPermission: Boolean = false,
     val isExporting: Boolean = false,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false
 )
 
+// Audio Evolution Mobile iconic clip colors (Crimson drums, Magenta guitar, Violet piano, Royal Blue bass/vocal)
 val PEQ2_BAND_COLORS = listOf(
-    Color(0xFFFF5252), // 1 Sub / Low
-    Color(0xFFFF9100), // 2 Bass
-    Color(0xFFFFEA00), // 3 Low-Mid
-    Color(0xFF69F0AE), // 4 Mid
-    Color(0xFF00E5FF), // 5 High-Mid
-    Color(0xFF448AFF), // 6 Presence
-    Color(0xFFE040FB)  // 7 Air
+    Color(0xFF3B82F6),
+    Color(0xFF60A5FA),
+    Color(0xFF38BDF8),
+    Color(0xFFF5A65B),
+    Color(0xFF39E55A),
+    Color(0xFFE879F9),
+    Color(0xFFEF4444)
 )
 
 val TRACK_PALETTE = listOf(
-    0xFF00E5FFL,
-    0xFFFFAB00L,
-    0xFF7C4DFFL,
-    0xFF39E58CL,
-    0xFFFF5252L,
-    0xFFFF6D00L,
-    0xFF448AFFL,
-    0xFFEA80FCL
+    0xFF2B6CB0L, // Royal Blue (Vocal/Bass)
+    0xFFC53030L, // Crimson Red (Drums)
+    0xFFB83280L, // Magenta Pink (Guitar/Synth)
+    0xFF6B46C1L, // Violet Purple (Piano/Chords)
+    0xFFD97706L, // Amber
+    0xFF047857L, // Emerald
+    0xFF0E7490L, // Teal
+    0xFF9D174DL  // Rose
 )

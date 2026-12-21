@@ -303,28 +303,28 @@ object WavCodec {
         normalizePeak(chords, 0.68f)
 
         val drumClip = AudioClip(
-            name = "Afro Beat 116",
+            name = "Drums_01_Full",
             startSec = 0.0,
             durationSec = totalSec,
             samples = drums,
             peaks = computePeaks(drums, 128),
-            colorHex = TRACK_PALETTE[1]
+            colorHex = TRACK_PALETTE[1] // Crimson Red
         )
         val bassClip = AudioClip(
-            name = "Warm Bassline",
+            name = "Picked Bass",
             startSec = 0.0,
             durationSec = totalSec,
             samples = bass,
             peaks = computePeaks(bass, 128),
-            colorHex = TRACK_PALETTE[2]
+            colorHex = TRACK_PALETTE[0] // Royal Blue
         )
         val chordClip = AudioClip(
-            name = "Studio Pad Chords",
+            name = "Guitars / Pad",
             startSec = 0.0,
             durationSec = totalSec,
             samples = chords,
             peaks = computePeaks(chords, 128),
-            colorHex = TRACK_PALETTE[3]
+            colorHex = TRACK_PALETTE[2] // Magenta Pink
         )
 
         return listOf(
@@ -332,51 +332,54 @@ object WavCodec {
                 name = "Lead Vocal",
                 colorHex = TRACK_PALETTE[0],
                 volume = 0.90f,
-                sendReverb = 0.26f,
-                sendDelay = 0.18f,
+                sendReverb = 0.28f,
+                sendDelay = 0.20f,
                 armed = true,
                 routing = RoutingBus.VOC,
                 fx = TrackFxChain(
-                    grandTune = GrandTuneParams(enabled = true, autoDetect = true, rootNote = 9, scale = MusicalScale.MINOR),
-                    compressor = CompressorParams(enabled = true, thresholdDb = -18f, ratio = 3.5f, makeupDb = 2.5f),
+                    grandTune = GrandTuneParams(enabled = true, autoDetect = true, rootNote = 7, scale = MusicalScale.MAJOR),
+                    compressor = CompressorParams(enabled = true, thresholdDb = -18f, ratio = 3.2f, makeupDb = 2.0f),
                     peq2 = Peq2Params(enabled = true),
-                    deEsser = DeEsserParams(enabled = false)
+                    stereoReverb = StereoReverbParams(enabled = false)
                 )
             ),
             StudioTrack(
-                name = "Drum Beat",
+                name = "Drums",
                 colorHex = TRACK_PALETTE[1],
-                volume = 0.85f,
+                volume = 0.86f,
                 sendReverb = 0.08f,
                 sendDelay = 0.02f,
                 routing = RoutingBus.BEAT,
                 clips = listOf(drumClip),
                 fx = TrackFxChain(
+                    compressor = CompressorParams(enabled = true, thresholdDb = -16f, ratio = 3.5f, makeupDb = 1.5f),
                     oneKnobPunchy = OneKnobPunchyParams(enabled = true, punch = 0.35f)
                 )
             ),
             StudioTrack(
-                name = "Sub Bass",
+                name = "Guitars",
                 colorHex = TRACK_PALETTE[2],
-                volume = 0.76f,
-                sendReverb = 0.0f,
-                sendDelay = 0.0f,
-                routing = RoutingBus.BEAT,
-                clips = listOf(bassClip),
-                fx = TrackFxChain(
-                    eq4Band = FourBandEqParams(enabled = true, lowGainDb = 2.0f, highGainDb = -1.5f)
-                )
-            ),
-            StudioTrack(
-                name = "Keys Pad",
-                colorHex = TRACK_PALETTE[3],
-                volume = 0.68f,
+                volume = 0.72f,
                 sendReverb = 0.32f,
                 sendDelay = 0.22f,
                 routing = RoutingBus.MST,
                 clips = listOf(chordClip),
                 fx = TrackFxChain(
-                    chorus = ChorusParams(enabled = true, rateHz = 0.65f, depth = 0.4f, mix = 0.28f)
+                    chorus = ChorusParams(enabled = true, rateHz = 0.65f, depth = 0.4f, mix = 0.28f),
+                    stereoReverb = StereoReverbParams(enabled = true, roomSize = 0.62f, mix = 0.32f)
+                )
+            ),
+            StudioTrack(
+                name = "Picked Bass",
+                colorHex = TRACK_PALETTE[3],
+                volume = 0.78f,
+                sendReverb = 0.0f,
+                sendDelay = 0.0f,
+                routing = RoutingBus.BEAT,
+                clips = listOf(bassClip),
+                fx = TrackFxChain(
+                    eq4Band = FourBandEqParams(enabled = true, lowGainDb = 2.0f, highGainDb = -1.5f),
+                    multibandComp = MultibandCompParams(enabled = true)
                 )
             )
         )

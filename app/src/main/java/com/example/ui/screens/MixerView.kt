@@ -6,38 +6,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.audio.DspMath
-import com.example.audio.MasterParams
-import com.example.audio.StudioTrack
-import com.example.audio.StudioUiState
+import com.example.audio.*
 import com.example.ui.components.HardwarePillButton
-import com.example.ui.components.RotaryKnob
+import com.example.ui.components.HorizontalGrooveSlider
 import com.example.ui.components.VerticalHardwareFader
 import com.example.ui.components.VerticalLedMeter
 import com.example.ui.theme.*
-import kotlin.math.abs
 
+/**
+ * Exact replica of Audio Evolution Mobile Console Mixer (Image 5):
+ * Every channel strip flips across 3 pages via the 3-dot indicator at the bottom!
+ *   Page 0: Track name, M/S, O (Arm), PAN horizontal slider, 3D Silver Fader + LED Peak Meter
+ *   Page 1: INSERTS slots (Power + FX button) + HIGH / MID / MID Freq / LOW horizontal sliders
+ *   Page 2: Routing (`Mono 1` / `Master`) + Send A (Reverb) & Send B (Delay) horizontal sliders
+ */
 @Composable
 fun MixerView(
     state: StudioUiState,
     onSelectTrack: (String) -> Unit,
     onOpenTrackFx: (String) -> Unit,
+    onToggleFx: (FxType, String) -> Unit,
     onUpdateTrack: (String, (StudioTrack) -> StudioTrack) -> Unit,
+    onCycleMixerPage: (String) -> Unit,
     onCycleRouting: (String) -> Unit,
     onUpdateMaster: ((MasterParams) -> MasterParams) -> Unit,
     modifier: Modifier = Modifier
@@ -45,348 +53,296 @@ fun MixerView(
     Row(
         modifier = modifier
             .fillMaxSize()
-            .background(ChassisDeep)
-            .padding(vertical = 4.dp)
+            .background(Color(0xFF1A1A1A))
     ) {
-        // Scrollable Channel Strips
+        // Scrollable tall channel strips
         Row(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .horizontalScroll(rememberScrollState())
-                .padding(start = 6.dp, end = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             state.tracks.forEach { track ->
-                ChannelStrip(
+                AeMixerChannelStrip(
                     track = track,
                     isSelected = track.id == state.selectedTrackId,
                     peakLevel = state.meters.trackPeaks[track.id] ?: 0f,
                     onSelect = { onSelectTrack(track.id) },
                     onOpenFx = { onOpenTrackFx(track.id) },
+                    onToggleFx = { fxType -> onToggleFx(fxType, track.id) },
+                    onCyclePage = { onCycleMixerPage(track.id) },
                     onCycleRouting = { onCycleRouting(track.id) },
                     onUpdate = { transform -> onUpdateTrack(track.id, transform) }
                 )
             }
         }
 
-        // Fixed Master Strip pinned on the right
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(106.dp)
-                .padding(end = 6.dp, start = 2.dp)
-        ) {
-            MasterChannelStrip(
-                master = state.master,
-                peakL = state.meters.masterPeakL,
-                peakR = state.meters.masterPeakR,
-                rmsL = state.meters.masterRmsL,
-                rmsR = state.meters.masterRmsR,
-                grDb = state.meters.masterGrDb,
-                onUpdateMaster = onUpdateMaster
-            )
-        }
+        // Fixed Master strip on right
+        MasterAeStrip(
+            master = state.master,
+            peakL = state.meters.masterPeakL,
+            peakR = state.meters.masterPeakR,
+            rmsL = state.meters.masterRmsL,
+            rmsR = state.meters.masterRmsR,
+            onUpdateMaster = onUpdateMaster
+        )
     }
 }
 
 @Composable
-private fun ChannelStrip(
+private fun AeMixerChannelStrip(
     track: StudioTrack,
     isSelected: Boolean,
     peakLevel: Float,
     onSelect: () -> Unit,
     onOpenFx: () -> Unit,
+    onToggleFx: (FxType) -> Unit,
+    onCyclePage: () -> Unit,
     onCycleRouting: () -> Unit,
     onUpdate: ((StudioTrack) -> StudioTrack) -> Unit
 ) {
-    val trackColor = Color(track.colorHex)
-    val dbText = if (track.volume <= 0.005f) "-∞" else String.format("%+.1f", DspMath.linToDb(track.volume / 0.85f))
-
     Column(
         modifier = Modifier
-            .width(116.dp)
+            .width(126.dp)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        if (isSelected) ModuleRaised else StripSurface,
-                        ConsoleBase
-                    )
-                )
-            )
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) trackColor else BevelBorder,
-                shape = RoundedCornerShape(8.dp)
-            )
+            .background(if (isSelected) Color(0xFF333333) else Color(0xFF2B2B2B))
+            .border(width = 1.dp, color = Color(0xFF141414))
             .clickable(onClick = onSelect)
-            .padding(horizontal = 4.dp, vertical = 5.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
             .testTag("mixer_strip_${track.name.lowercase().replace(' ', '_')}"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Color top cap & track name
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(trackColor)
-        )
-        Spacer(Modifier.height(3.dp))
         Text(
             text = track.name,
-            style = MaterialTheme.typography.titleSmall,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.titleMedium,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
             color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(Modifier.height(6.dp))
 
-        // FX Insert count button + Routing Bus selector
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val fxCount = track.fx.activeCount()
-            HardwarePillButton(
-                label = if (fxCount > 0) "FX$fxCount" else "FX",
-                active = fxCount > 0,
-                activeColor = AccentCyan,
-                onClick = onOpenFx,
-                visualWidth = 36.dp,
-                visualHeight = 22.dp
-            )
-            HardwarePillButton(
-                label = track.routing.label,
-                active = track.routing != com.example.audio.RoutingBus.MST,
-                activeColor = AccentAmber,
-                onClick = onCycleRouting,
-                visualWidth = 36.dp,
-                visualHeight = 22.dp
-            )
-        }
-
-        // Send A (Reverb) & Send B (Delay) Knobs
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            RotaryKnob(
-                label = "REV",
-                value = track.sendReverb,
-                onValueChange = { v -> onUpdate { it.copy(sendReverb = v) } },
-                accentColor = AccentCyan,
-                knobSize = 34.dp,
-                valueText = "${(track.sendReverb * 100).toInt()}%",
-                modifier = Modifier.weight(1f)
-            )
-            RotaryKnob(
-                label = "DLY",
-                value = track.sendDelay,
-                onValueChange = { v -> onUpdate { it.copy(sendDelay = v) } },
-                accentColor = AccentAmber,
-                knobSize = 34.dp,
-                valueText = "${(track.sendDelay * 100).toInt()}%",
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Bipolar Pan Knob
-        RotaryKnob(
-            label = "PAN",
-            value = track.pan,
-            valueRange = -1f..1f,
-            defaultValue = 0f,
-            bipolar = true,
-            onValueChange = { p -> onUpdate { it.copy(pan = p) } },
-            accentColor = trackColor,
-            knobSize = 36.dp,
-            valueText = when {
-                abs(track.pan) < 0.04f -> "C"
-                track.pan < 0f -> "L${(-track.pan * 100).toInt()}"
-                else -> "R${(track.pan * 100).toInt()}"
+        when (track.mixerPage % 3) {
+            0 -> {
+                // Page 0: Classic Mixer (Image 5: Kick, Snare, Bass, Organ, Rhodes)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    HardwarePillButton("M", track.muted, AccentRed, { onUpdate { it.copy(muted = !it.muted) } }, visualWidth = 52.dp, visualHeight = 32.dp, modifier = Modifier.weight(1f))
+                    HardwarePillButton("S", track.solo, AccentAmber, { onUpdate { it.copy(solo = !it.solo) } }, visualWidth = 52.dp, visualHeight = 32.dp, modifier = Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (track.armed) AccentRed.copy(alpha = 0.25f) else Color(0xFF353535))
+                        .border(1.dp, if (track.armed) AccentRed else Color(0xFF141414), RoundedCornerShape(4.dp))
+                        .clickable { onUpdate { it.copy(armed = !it.armed) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(13.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, AccentRed, CircleShape)
+                            .background(if (track.armed) AccentRed else Color.Transparent)
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("PAN", style = MaterialTheme.typography.labelSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
+                HorizontalGrooveSlider(
+                    value = track.pan,
+                    valueRange = -1f..1f,
+                    leftLabel = "L",
+                    rightLabel = "R",
+                    onValueChange = { p -> onUpdate { it.copy(pan = p) } }
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    VerticalLedMeter(
+                        level = peakLevel,
+                        segments = 26,
+                        modifier = Modifier.width(14.dp).fillMaxHeight().padding(vertical = 10.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    VerticalHardwareFader(
+                        value = track.volume,
+                        onValueChange = { v -> onUpdate { it.copy(volume = v) } },
+                        modifier = Modifier.width(74.dp).fillMaxHeight()
+                    )
+                }
             }
-        )
 
-        // M / S / R Buttons (clean non-overlapping 48dp targets)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            HardwarePillButton("M", track.muted, AccentRed, { onUpdate { it.copy(muted = !it.muted) } }, visualWidth = 42.dp, visualHeight = 22.dp, modifier = Modifier.weight(1f))
-            HardwarePillButton("S", track.solo, AccentSolo, { onUpdate { it.copy(solo = !it.solo) } }, visualWidth = 42.dp, visualHeight = 22.dp, modifier = Modifier.weight(1f))
+            1 -> {
+                // Page 1: INSERTS + 3-Band Console EQ (EXACT match to "Toms" strip in Image 5!)
+                Text("INSERTS", style = MaterialTheme.typography.labelSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                val slots = track.fx.activeList().take(3)
+                for (i in 0 until 3) {
+                    val fxItem = slots.getOrNull(i)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xFF383838))
+                                .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
+                                .clickable { if (fxItem != null) onToggleFx(fxItem) else onOpenFx() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, tint = if (fxItem != null) AccentAmber else TextMuted, modifier = Modifier.size(16.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xFF383838))
+                                .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
+                                .clickable(onClick = onOpenFx),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(fxItem?.shortName ?: "---", style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                val eq = track.fx.eq3Band
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
+                    CompactEqSlider("HIGH", eq.highGainDb, -15f..15f, "-15", "15") { g ->
+                        onUpdate { it.copy(fx = it.fx.copy(eq3Band = eq.copy(enabled = true, highGainDb = g))) }
+                    }
+                    CompactEqSlider("MID", eq.midGainDb, -15f..15f, "-15", "15") { g ->
+                        onUpdate { it.copy(fx = it.fx.copy(eq3Band = eq.copy(enabled = true, midGainDb = g))) }
+                    }
+                    CompactEqSlider("MID Freq", eq.midFreqHz, 300f..12000f, "300", "12k") { f ->
+                        onUpdate { it.copy(fx = it.fx.copy(eq3Band = eq.copy(enabled = true, midFreqHz = f))) }
+                    }
+                    CompactEqSlider("LOW", eq.lowGainDb, -15f..15f, "-15", "15") { g ->
+                        onUpdate { it.copy(fx = it.fx.copy(eq3Band = eq.copy(enabled = true, lowGainDb = g))) }
+                    }
+                }
+            }
+
+            else -> {
+                // Page 2: Routing + Send A/B (EXACT match to "Guitar" strip in Image 5!)
+                Spacer(Modifier.weight(1f))
+                Text("FX SENDS", style = MaterialTheme.typography.labelSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
+                CompactEqSlider("Send A (Rev)", track.sendReverb, 0f..1f, "-inf", "+6") { s ->
+                    onUpdate { it.copy(sendReverb = s) }
+                }
+                CompactEqSlider("Send B (Dly)", track.sendDelay, 0f..1f, "-inf", "+6") { s ->
+                    onUpdate { it.copy(sendDelay = s) }
+                }
+                Spacer(Modifier.height(10.dp))
+                RoutingBox("Mono 1", onOpenFx)
+                Spacer(Modifier.height(6.dp))
+                RoutingBox(track.routing.label, onCycleRouting)
+                Spacer(Modifier.height(10.dp))
+            }
         }
-        HardwarePillButton("REC", track.armed, AccentRed, { onUpdate { it.copy(armed = !it.armed) } }, visualWidth = 88.dp, visualHeight = 22.dp)
 
-        // Tall Vertical Hardware Fader + LED Peak Meter
+        // Bottom 3-dot page flipper matching Image 5!
         Row(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .clickable(onClick = onCyclePage)
+                .padding(vertical = 6.dp)
+                .testTag("mixer_page_dots_${track.name.lowercase().replace(' ', '_')}"),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            VerticalHardwareFader(
-                value = track.volume,
-                onValueChange = { v -> onUpdate { it.copy(volume = v) } },
-                accentColor = trackColor,
-                modifier = Modifier
-                    .width(48.dp)
-                    .fillMaxHeight()
-            )
-            Spacer(Modifier.width(4.dp))
-            VerticalLedMeter(
-                level = peakLevel,
-                segments = 20,
-                modifier = Modifier
-                    .width(12.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 8.dp)
-            )
-        }
-
-        // dB readout pill
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
-                .background(LcdScreenBg)
-                .padding(vertical = 3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "$dbText dB",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (peakLevel > 0.96f) AccentRed else LcdText
-            )
+            for (p in 0 until 3) {
+                Box(
+                    Modifier
+                        .size(if (track.mixerPage % 3 == p) 8.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(if (track.mixerPage % 3 == p) AccentAmber else TextMuted)
+                )
+                if (p < 2) Spacer(Modifier.width(8.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun MasterChannelStrip(
+private fun CompactEqSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, left: String, right: String, onChange: (Float) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+        HorizontalGrooveSlider(value = value, valueRange = range, leftLabel = left, rightLabel = right, onValueChange = onChange)
+    }
+}
+
+@Composable
+private fun RoutingBox(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF383838))
+            .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(Icons.Filled.Login, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 11.sp, color = TextPrimary, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MasterAeStrip(
     master: MasterParams,
     peakL: Float,
     peakR: Float,
     rmsL: Float,
     rmsR: Float,
-    grDb: Float,
     onUpdateMaster: ((MasterParams) -> MasterParams) -> Unit
 ) {
-    val dbText = if (master.gain <= 0.005f) "-∞" else String.format("%+.1f", DspMath.linToDb(master.gain / 0.85f))
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFF28241C), ConsoleBase))
-            )
-            .border(1.5.dp, AccentAmber, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 5.dp)
-            .testTag("mixer_master_strip"),
+            .width(120.dp)
+            .fillMaxHeight()
+            .background(Color(0xFF222222))
+            .border(width = 1.5.dp, color = AccentAmber.copy(alpha = 0.7f))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(AccentAmber)
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = "MASTER",
-            style = MaterialTheme.typography.labelLarge,
-            color = AccentAmber,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "OUT 1-2",
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary
-        )
+        Text("Master", style = MaterialTheme.typography.titleMedium, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AccentAmber)
+        Text("OUT 1-2", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
         Spacer(Modifier.height(6.dp))
-        RotaryKnob(
-            label = "WIDTH",
-            value = master.stereoWidth,
-            valueRange = 0f..2f,
-            defaultValue = 1.0f,
-            onValueChange = { w -> onUpdateMaster { it.copy(stereoWidth = w) } },
-            accentColor = AccentAmber,
-            knobSize = 38.dp,
-            valueText = "${(master.stereoWidth * 100).toInt()}%"
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
-                .background(LcdScreenBg)
-                .padding(vertical = 3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "GR ${String.format("%.1f", grDb)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (grDb < -0.5f) AccentAmber else AccentGreen
-            )
-        }
-
-        // Stereo fader + dual L/R segmented LED meters
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.Center
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            VerticalLedMeter(peakL, rmsL, segments = 28, modifier = Modifier.width(10.dp).fillMaxHeight().padding(vertical = 10.dp))
+            Spacer(Modifier.width(2.dp))
+            VerticalLedMeter(peakR, rmsR, segments = 28, modifier = Modifier.width(10.dp).fillMaxHeight().padding(vertical = 10.dp))
+            Spacer(Modifier.width(4.dp))
             VerticalHardwareFader(
                 value = master.gain,
                 onValueChange = { g -> onUpdateMaster { it.copy(gain = g) } },
-                accentColor = AccentAmber,
-                modifier = Modifier
-                    .width(48.dp)
-                    .fillMaxHeight()
-            )
-            Spacer(Modifier.width(4.dp))
-            VerticalLedMeter(
-                level = peakL,
-                rms = rmsL,
-                segments = 22,
-                modifier = Modifier
-                    .width(10.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 8.dp)
-            )
-            Spacer(Modifier.width(3.dp))
-            VerticalLedMeter(
-                level = peakR,
-                rms = rmsR,
-                segments = 22,
-                modifier = Modifier
-                    .width(10.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 8.dp)
+                modifier = Modifier.width(70.dp).fillMaxHeight()
             )
         }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
-                .background(LcdScreenBg)
-                .padding(vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "$dbText dB",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (peakL > 0.96f || peakR > 0.96f) AccentRed else AccentAmber
-            )
-        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "${String.format("%+.1f", DspMath.linToDb(master.gain / 0.85f))} dB",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (peakL > 0.96f || peakR > 0.96f) AccentRed else LcdText
+        )
     }
 }

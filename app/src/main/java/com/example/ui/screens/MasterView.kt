@@ -2,30 +2,37 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.audio.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
-import kotlin.math.abs
+import kotlin.math.log10
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Audio Evolution Mobile styled Master Bus Suite:
+ * Left: Master ribbed 3D silver fader + L/R lime-green LED peak/RMS meters + LCD readouts + Correlation.
+ * Right: 4-Band Master EQ curve & knobs + Brickwall Limiter + Stereo Width + Real 16-bit WAV Export.
+ */
 @Composable
 fun MasterView(
     state: StudioUiState,
@@ -35,171 +42,160 @@ fun MasterView(
 ) {
     val m = state.master
     val meters = state.meters
-    val masterBands = listOf(
-        EqBand(110f, m.eqLowDb, 0.8f, FilterType.LOW_SHELF),
-        EqBand(420f, m.eqLowMidDb, 1.1f, FilterType.PEAK),
-        EqBand(2400f, m.eqHighMidDb, 1.2f, FilterType.PEAK),
-        EqBand(8500f, m.eqHighDb, 0.8f, FilterType.HIGH_SHELF)
-    )
+    val masterBands = remember(m.eqLowDb, m.eqLowMidDb, m.eqHighMidDb, m.eqHighDb) {
+        listOf(
+            EqBand(100f, m.eqLowDb, 0.9f, FilterType.LOW_SHELF),
+            EqBand(450f, m.eqLowMidDb, 1.2f, FilterType.PEAK),
+            EqBand(2800f, m.eqHighMidDb, 1.2f, FilterType.PEAK),
+            EqBand(10000f, m.eqHighDb, 0.9f, FilterType.HIGH_SHELF)
+        )
+    }
 
-    Column(
+    val peakMax = maxOf(meters.masterPeakL, meters.masterPeakR, 0.0001f)
+    val peakDb = 20f * log10(peakMax)
+    val rmsAvg = maxOf((meters.masterRmsL + meters.masterRmsR) * 0.5f, 0.0001f)
+    val rmsDb = 20f * log10(rmsAvg)
+
+    Row(
         modifier = modifier
             .fillMaxSize()
-            .background(ChassisDeep)
-            .verticalScroll(rememberScrollState())
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .background(Color(0xFF1A1A1A))
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Master Metering Bridge (Peak, RMS, GR, Phase Correlation)
+        // Left: Master Output Fader + Dual L/R Lime-Green LED Meters
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Brush.verticalGradient(listOf(ModuleSurface, ConsoleBase)))
-                .border(1.5.dp, AccentAmber.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .width(168.dp)
+                .fillMaxHeight()
+                .background(Color(0xFF2B2B2B))
+                .border(1.dp, BevelDark)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Dual L/R Peak+RMS vertical meters
-            Row(
-                modifier = Modifier.height(110.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.Bottom
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                VerticalLedMeter(meters.masterPeakL, meters.masterRmsL, segments = 18, modifier = Modifier.width(14.dp).fillMaxHeight())
-                VerticalLedMeter(meters.masterPeakR, meters.masterRmsR, segments = 18, modifier = Modifier.width(14.dp).fillMaxHeight())
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "MASTERING SUITE",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontSize = 16.sp,
-                    color = AccentAmber
+                Text("MASTER", style = MaterialTheme.typography.titleSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                VerticalHardwareFader(
+                    value = m.gain,
+                    valueRange = 0f..1.2f,
+                    onValueChange = { g -> onUpdateMaster { it.copy(gain = g) } },
+                    accentColor = AccentAmber,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
                 )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MeterReadout("PEAK L/R", "${fmtDb(maxOf(meters.masterPeakL, meters.masterPeakR))} dB", if (maxOf(meters.masterPeakL, meters.masterPeakR) > 0.96f) AccentRed else LcdText)
-                    MeterReadout("RMS", "${fmtDb(maxOf(meters.masterRmsL, meters.masterRmsR))} dB", AccentGreen)
-                    MeterReadout("GR", "${String.format("%.1f", meters.masterGrDb)} dB", if (meters.masterGrDb < -0.5f) AccentAmber else TextSecondary)
+                Spacer(Modifier.height(4.dp))
+                val gainDb = 20f * log10(m.gain.coerceAtLeast(0.001f))
+                Text(String.format("%+.1f dB", gainDb), style = MaterialTheme.typography.labelMedium, color = LcdText, fontSize = 10.sp)
+            }
+            Column(
+                modifier = Modifier.width(42.dp).fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("L / R", style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = TextSecondary)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+                ) {
+                    VerticalLedMeter(level = meters.masterPeakL, rms = meters.masterRmsL, segments = 24, modifier = Modifier.width(14.dp).fillMaxHeight())
+                    VerticalLedMeter(level = meters.masterPeakR, rms = meters.masterRmsR, segments = 24, modifier = Modifier.width(14.dp).fillMaxHeight())
                 }
-                StereoCorrelationMeter(correlation = meters.correlation, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Text("dBFS", style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = TextMuted)
             }
         }
 
-        // Master 4-Band EQ Card
+        // Right: Master Processing Suite
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Brush.verticalGradient(listOf(ModuleSurface, ConsoleBase)))
-                .border(1.dp, BevelBorder, RoundedCornerShape(10.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = "MASTER 4-BAND EQ",
-                style = MaterialTheme.typography.titleMedium,
-                color = AccentCyan
-            )
+            // Top LCD Meter Readout + Stereo Correlation + Export WAV
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF262626))
+                    .border(1.dp, Color(0xFF3E3E3E))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MasterLcdBox("PEAK", String.format("%.1f dB", peakDb.coerceAtLeast(-60f)), if (peakDb > -0.5f) AccentRed else LcdText)
+                MasterLcdBox("RMS", String.format("%.1f dB", rmsDb.coerceAtLeast(-60f)), LcdText)
+                MasterLcdBox("LIMIT GR", String.format("%.1f dB", meters.masterGrDb), AccentAmber)
+                StereoCorrelationMeter(
+                    correlation = meters.correlation,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (state.isExporting) Color(0xFF3D3D3D) else AccentAmber)
+                        .border(1.dp, if (state.isExporting) BevelBorder else Color(0xFFFFCA8A), RoundedCornerShape(4.dp))
+                        .clickable(enabled = !state.isExporting, onClick = onExportWav)
+                        .padding(horizontal = 14.dp)
+                        .testTag("export_wav_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (state.isExporting) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AccentAmber)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.FileDownload, contentDescription = "Export WAV", tint = ChassisDeep, modifier = Modifier.size(18.dp))
+                            Text("EXPORT WAV", style = MaterialTheme.typography.titleSmall, fontSize = 11.sp, color = ChassisDeep, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Middle: Master 4-Band EQ Curve
             EqCurveDisplay(
                 bands = masterBands,
                 accentColor = AccentCyan,
-                modifier = Modifier.fillMaxWidth().height(125.dp)
+                modifier = Modifier.fillMaxWidth().weight(1f)
             )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RotaryKnob("LOW 110", m.eqLowDb, -10f..10f, 0f, { v -> onUpdateMaster { it.copy(eqLowDb = v) } }, AccentCyan, bipolar = true, valueText = String.format("%+.1fdB", m.eqLowDb))
-                RotaryKnob("L-MID 420", m.eqLowMidDb, -10f..10f, 0f, { v -> onUpdateMaster { it.copy(eqLowMidDb = v) } }, AccentCyan, bipolar = true, valueText = String.format("%+.1fdB", m.eqLowMidDb))
-                RotaryKnob("H-MID 2.4k", m.eqHighMidDb, -10f..10f, 0f, { v -> onUpdateMaster { it.copy(eqHighMidDb = v) } }, AccentCyan, bipolar = true, valueText = String.format("%+.1fdB", m.eqHighMidDb))
-                RotaryKnob("AIR 8.5k", m.eqHighDb, -10f..10f, 0f, { v -> onUpdateMaster { it.copy(eqHighDb = v) } }, AccentCyan, bipolar = true, valueText = String.format("%+.1fdB", m.eqHighDb))
-            }
-        }
 
-        // Master Brickwall Limiter + Stereo Width
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Brush.verticalGradient(listOf(ModuleSurface, ConsoleBase)))
-                .border(1.dp, BevelBorder, RoundedCornerShape(10.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "BRICKWALL LIMITER & STEREO IMAGER",
-                style = MaterialTheme.typography.titleMedium,
-                color = AccentAmber
-            )
-            HorizontalLedBar(
-                level = (abs(meters.masterGrDb) / 12f).coerceIn(0f, 1f),
-                segments = 18,
-                invertedColor = AccentAmber,
-                modifier = Modifier.fillMaxWidth().height(10.dp)
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Bottom: Master EQ + Brickwall Limiter + Stereo Width Knobs
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF2B2B2B))
+                    .border(1.dp, Color(0xFF3E3E3E))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                RotaryKnob("THRESH", m.limiterThresholdDb, -14f..0f, -2.5f, { v -> onUpdateMaster { it.copy(limiterThresholdDb = v) } }, AccentAmber, valueText = String.format("%.1fdB", m.limiterThresholdDb))
-                RotaryKnob("CEILING", m.limiterCeilingDb, -3f..0f, -0.3f, { v -> onUpdateMaster { it.copy(limiterCeilingDb = v) } }, AccentRed, valueText = String.format("%.1fdB", m.limiterCeilingDb))
-                RotaryKnob("RELEASE", m.limiterReleaseMs, 15f..350f, 90f, { v -> onUpdateMaster { it.copy(limiterReleaseMs = v) } }, AccentGreen, valueText = "${m.limiterReleaseMs.toInt()}ms")
-                RotaryKnob("WIDTH", m.stereoWidth, 0f..2f, 1.15f, { v -> onUpdateMaster { it.copy(stereoWidth = v) } }, AccentViolet, valueText = "${(m.stereoWidth * 100).toInt()}%")
-                RotaryKnob("OUT GAIN", m.gain, 0f..1.25f, 0.85f, { v -> onUpdateMaster { it.copy(gain = v) } }, AccentCyan, valueText = "${(m.gain * 100).toInt()}%")
-            }
-        }
-
-        // Real WAV Export Button
-        Button(
-            onClick = onExportWav,
-            enabled = !state.isExporting,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("export_wav_button"),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AccentAmber,
-                contentColor = ChassisDeep
-            )
-        ) {
-            if (state.isExporting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = ChassisDeep,
-                    strokeWidth = 2.5.dp
-                )
-                Spacer(Modifier.width(10.dp))
-                Text("RENDERING 44.1kHz WAV...", fontWeight = FontWeight.Bold)
-            } else {
-                Icon(Icons.Filled.Download, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.action_export_wav) + "  (16-bit Stereo)", fontWeight = FontWeight.Bold)
+                RotaryKnob("EQ Low", m.eqLowDb, -10f..10f, 0.5f, { v -> onUpdateMaster { it.copy(eqLowDb = v) } }, AccentCyan, 46.dp, String.format("%+.1fdB", m.eqLowDb), bipolar = true)
+                RotaryKnob("LowMid", m.eqLowMidDb, -10f..10f, 0f, { v -> onUpdateMaster { it.copy(eqLowMidDb = v) } }, AccentCyan, 46.dp, String.format("%+.1fdB", m.eqLowMidDb), bipolar = true)
+                RotaryKnob("HiMid", m.eqHighMidDb, -10f..10f, 0.5f, { v -> onUpdateMaster { it.copy(eqHighMidDb = v) } }, AccentCyan, 46.dp, String.format("%+.1fdB", m.eqHighMidDb), bipolar = true)
+                RotaryKnob("EQ High", m.eqHighDb, -10f..10f, 1f, { v -> onUpdateMaster { it.copy(eqHighDb = v) } }, AccentCyan, 46.dp, String.format("%+.1fdB", m.eqHighDb), bipolar = true)
+                Box(Modifier.width(1.dp).height(46.dp).background(BevelBorder))
+                RotaryKnob("Lim Thr", m.limiterThresholdDb, -18f..0f, -2.5f, { v -> onUpdateMaster { it.copy(limiterThresholdDb = v) } }, AccentRed, 46.dp, String.format("%.1fdB", m.limiterThresholdDb))
+                RotaryKnob("Ceiling", m.limiterCeilingDb, -4f..0f, -0.3f, { v -> onUpdateMaster { it.copy(limiterCeilingDb = v) } }, AccentRed, 46.dp, String.format("%.1fdB", m.limiterCeilingDb))
+                RotaryKnob("Release", m.limiterReleaseMs, 15f..300f, 90f, { v -> onUpdateMaster { it.copy(limiterReleaseMs = v) } }, AccentAmber, 46.dp, "${m.limiterReleaseMs.toInt()}ms")
+                Box(Modifier.width(1.dp).height(46.dp).background(BevelBorder))
+                RotaryKnob("Width", m.stereoWidth, 0f..2f, 1.15f, { v -> onUpdateMaster { it.copy(stereoWidth = v) } }, AccentAmber, 46.dp, "${(m.stereoWidth * 100).toInt()}%")
             }
         }
     }
 }
 
 @Composable
-private fun MeterReadout(label: String, value: String, color: androidx.compose.ui.graphics.Color) {
+private fun MasterLcdBox(label: String, value: String, valueColor: Color) {
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .width(86.dp)
             .background(LcdScreenBg)
-            .border(1.dp, GridLineMajor, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .border(1.dp, Color(0xFF3E3E3E))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
-        Text(value, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = TextMuted)
+        Text(value, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp, color = valueColor, fontWeight = FontWeight.Bold)
     }
-}
-
-private fun fmtDb(lin: Float): String {
-    val db = DspMath.linToDb(lin)
-    return if (db <= -60f) "-∞" else String.format("%+.1f", db)
 }

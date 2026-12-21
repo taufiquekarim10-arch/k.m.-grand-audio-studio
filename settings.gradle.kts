@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Grand Audio Studio"
+rootProject.name = "Best Classic Music Pro"
 
 include(":app")
