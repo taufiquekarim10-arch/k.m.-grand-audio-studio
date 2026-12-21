@@ -59,7 +59,7 @@ fun StudioTopToolbar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(40.dp)
             .background(Color(0xFF1E1E1E))
             .border(width = 1.dp, color = BevelDark),
         verticalAlignment = Alignment.CenterVertically
@@ -189,12 +189,12 @@ private fun ToolbarSquareButton(
                 active -> Color(0xFF1A1A1A)
                 else -> AccentAmber
             },
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(16.dp)
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 8.5.sp,
+            fontSize = 8.sp,
             color = when {
                 !enabled -> TextMuted.copy(alpha = 0.45f)
                 active -> Color(0xFF1A1A1A)
@@ -231,10 +231,10 @@ fun BottomTransportDock(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(38.dp)
             .background(Brush.verticalGradient(listOf(Color(0xFF333333), Color(0xFF1F1F1F))))
             .border(width = 1.dp, color = BevelDark)
-            .padding(horizontal = 4.dp, vertical = 3.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {

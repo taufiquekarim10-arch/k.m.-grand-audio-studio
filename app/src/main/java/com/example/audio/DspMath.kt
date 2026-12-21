@@ -18,11 +18,31 @@ class BiquadFilter {
     private var z1R = 0.0
     private var z2R = 0.0
 
+    private var lastType: FilterType? = null
+    private var lastFreq = -1f
+    private var lastGain = -999f
+    private var lastQ = -1f
+    private var lastSr = -1
+
     fun configure(type: FilterType, freqHz: Float, gainDb: Float, q: Float, sampleRate: Int) {
+        if (type == lastType && sampleRate == lastSr &&
+            abs(freqHz - lastFreq) < 0.25f &&
+            abs(gainDb - lastGain) < 0.02f &&
+            abs(q - lastQ) < 0.01f
+        ) {
+            return
+        }
+        lastType = type
+        lastFreq = freqHz
+        lastGain = gainDb
+        lastQ = q
+        lastSr = sampleRate
+
         val sr = sampleRate.toDouble()
-        val fc = freqHz.toDouble().coerceIn(20.0, sr * 0.45)
-        val safeQ = q.toDouble().coerceIn(0.25, 12.0)
-        val a = 10.0.pow(gainDb.toDouble() / 40.0)
+        val fc = freqHz.toDouble().coerceIn(20.0, sr * 0.44)
+        val safeQ = q.toDouble().coerceIn(0.3, 10.0)
+        val safeGain = gainDb.toDouble().coerceIn(-24.0, 24.0)
+        val a = 10.0.pow(safeGain / 40.0)
         val omega = 2.0 * PI * fc / sr
         val sinW = sin(omega)
         val cosW = cos(omega)
@@ -88,6 +108,7 @@ class BiquadFilter {
             }
         }
 
+        if (abs(rawA0) < 1e-12) return
         b0 = rawB0 / rawA0
         b1 = rawB1 / rawA0
         b2 = rawB2 / rawA0
@@ -96,31 +117,41 @@ class BiquadFilter {
     }
 
     fun processMono(x: Float): Float {
-        val xd = x.toDouble()
-        val y = b0 * xd + z1L
+        val xd = if (x.isFinite()) x.toDouble() else 0.0
+        var y = b0 * xd + z1L
         z1L = b1 * xd - a1 * y + z2L
         z2L = b2 * xd - a2 * y
+        if (!y.isFinite() || abs(y) < 1e-18) {
+            y = 0.0; z1L = 0.0; z2L = 0.0
+        }
         return y.toFloat()
     }
 
     fun processLeft(x: Float): Float {
-        val xd = x.toDouble()
-        val y = b0 * xd + z1L
+        val xd = if (x.isFinite()) x.toDouble() else 0.0
+        var y = b0 * xd + z1L
         z1L = b1 * xd - a1 * y + z2L
         z2L = b2 * xd - a2 * y
+        if (!y.isFinite() || abs(y) < 1e-18) {
+            y = 0.0; z1L = 0.0; z2L = 0.0
+        }
         return y.toFloat()
     }
 
     fun processRight(x: Float): Float {
-        val xd = x.toDouble()
-        val y = b0 * xd + z1R
+        val xd = if (x.isFinite()) x.toDouble() else 0.0
+        var y = b0 * xd + z1R
         z1R = b1 * xd - a1 * y + z2R
         z2R = b2 * xd - a2 * y
+        if (!y.isFinite() || abs(y) < 1e-18) {
+            y = 0.0; z1R = 0.0; z2R = 0.0
+        }
         return y.toFloat()
     }
 
     fun reset() {
         z1L = 0.0; z2L = 0.0; z1R = 0.0; z2R = 0.0
+        lastType = null
     }
 
     fun magnitudeDb(freqHz: Float, sampleRate: Int): Float {
@@ -143,7 +174,8 @@ class BiquadFilter {
 }
 
 object DspMath {
-    fun dbToLin(db: Float): Float = 10f.pow(db / 20f)
+    private const val LN10_OVER_20 = 0.115129255f
+    fun dbToLin(db: Float): Float = exp(db.coerceIn(-90f, 36f) * LN10_OVER_20)
     fun linToDb(lin: Float): Float = if (lin <= 1e-6f) -100f else (20f * log10(lin))
 
     fun freqToNorm(freqHz: Float, minHz: Float = 20f, maxHz: Float = 20000f): Float {

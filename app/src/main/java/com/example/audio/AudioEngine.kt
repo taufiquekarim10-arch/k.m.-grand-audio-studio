@@ -117,7 +117,7 @@ class AudioEngine(private val sampleRate: Int = WavCodec.SAMPLE_RATE) {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                     .build()
             )
-            .setBufferSizeInBytes(minBuf * 2)
+            .setBufferSizeInBytes((minBuf * 3).coerceAtLeast(blockSize * 8))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
 

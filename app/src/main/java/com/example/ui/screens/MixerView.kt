@@ -25,18 +25,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.*
-import com.example.ui.components.HardwarePillButton
 import com.example.ui.components.HorizontalGrooveSlider
 import com.example.ui.components.VerticalHardwareFader
 import com.example.ui.components.VerticalLedMeter
 import com.example.ui.theme.*
+import kotlin.math.log10
 
 /**
- * Exact replica of Audio Evolution Mobile Console Mixer (Image 5):
- * Every channel strip flips across 3 pages via the 3-dot indicator at the bottom!
- *   Page 0: Track name, M/S, O (Arm), PAN horizontal slider, 3D Silver Fader + LED Peak Meter
- *   Page 1: INSERTS slots (Power + FX button) + HIGH / MID / MID Freq / LOW horizontal sliders
- *   Page 2: Routing (`Mono 1` / `Master`) + Send A (Reverb) & Send B (Delay) horizontal sliders
+ * Tall Cubasis-style Console Mixer (matching user's Screenshot 3!)
+ * Vertical left side buttons (M / S / e-FX / O-Arm) free nearly the ENTIRE screen height
+ * for tall, smooth 3D silver faders + full-height lime-green LED peak meters!
+ * Still flips across 3 pages via the 3 bottom dots (0=Fader, 1=Inserts+3BandEQ, 2=Routing+Sends).
  */
 @Composable
 fun MixerView(
@@ -53,18 +52,19 @@ fun MixerView(
     Row(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1A1A1A))
+            .background(Color(0xFF1A1D21))
     ) {
         // Scrollable tall channel strips
         Row(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(1.dp)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 2.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             state.tracks.forEach { track ->
-                AeMixerChannelStrip(
+                CubasisChannelStrip(
                     track = track,
                     isSelected = track.id == state.selectedTrackId,
                     peakLevel = state.meters.trackPeaks[track.id] ?: 0f,
@@ -78,8 +78,8 @@ fun MixerView(
             }
         }
 
-        // Fixed Master strip on right
-        MasterAeStrip(
+        // Fixed Dark-Blue / Crimson Master Strip on right (Cubasis Screenshot 3 style!)
+        CubasisMasterStrip(
             master = state.master,
             peakL = state.meters.masterPeakL,
             peakR = state.meters.masterPeakR,
@@ -91,7 +91,7 @@ fun MixerView(
 }
 
 @Composable
-private fun AeMixerChannelStrip(
+private fun CubasisChannelStrip(
     track: StudioTrack,
     isSelected: Boolean,
     peakLevel: Float,
@@ -102,208 +102,247 @@ private fun AeMixerChannelStrip(
     onCycleRouting: () -> Unit,
     onUpdate: ((StudioTrack) -> StudioTrack) -> Unit
 ) {
+    val bgStrip = if (isSelected) Color(0xFF32363D) else Color(0xFF282B31)
+    val accent = Color(track.colorHex)
+
     Column(
         modifier = Modifier
-            .width(126.dp)
+            .width(124.dp)
             .fillMaxHeight()
-            .background(if (isSelected) Color(0xFF333333) else Color(0xFF2B2B2B))
-            .border(width = 1.dp, color = Color(0xFF141414))
+            .background(bgStrip)
+            .border(width = if (isSelected) 1.5.dp else 1.dp, color = if (isSelected) accent else Color(0xFF14161A))
             .clickable(onClick = onSelect)
-            .padding(horizontal = 6.dp, vertical = 6.dp)
             .testTag("mixer_strip_${track.name.lowercase().replace(' ', '_')}"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = track.name,
-            style = MaterialTheme.typography.titleMedium,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(6.dp))
-
-        when (track.mixerPage % 3) {
-            0 -> {
-                // Page 0: Classic Mixer (Image 5: Kick, Snare, Bass, Organ, Rhodes)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HardwarePillButton("M", track.muted, AccentRed, { onUpdate { it.copy(muted = !it.muted) } }, visualWidth = 52.dp, visualHeight = 32.dp, modifier = Modifier.weight(1f))
-                    HardwarePillButton("S", track.solo, AccentAmber, { onUpdate { it.copy(solo = !it.solo) } }, visualWidth = 52.dp, visualHeight = 32.dp, modifier = Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (track.armed) AccentRed.copy(alpha = 0.25f) else Color(0xFF353535))
-                        .border(1.dp, if (track.armed) AccentRed else Color(0xFF141414), RoundedCornerShape(4.dp))
-                        .clickable { onUpdate { it.copy(armed = !it.armed) } },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(13.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, AccentRed, CircleShape)
-                            .background(if (track.armed) AccentRed else Color.Transparent)
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text("PAN", style = MaterialTheme.typography.labelSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
-                HorizontalGrooveSlider(
-                    value = track.pan,
-                    valueRange = -1f..1f,
-                    leftLabel = "L",
-                    rightLabel = "R",
-                    onValueChange = { p -> onUpdate { it.copy(pan = p) } }
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    VerticalLedMeter(
-                        level = peakLevel,
-                        segments = 26,
-                        modifier = Modifier.width(14.dp).fillMaxHeight().padding(vertical = 10.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    VerticalHardwareFader(
-                        value = track.volume,
-                        onValueChange = { v -> onUpdate { it.copy(volume = v) } },
-                        modifier = Modifier.width(74.dp).fillMaxHeight()
-                    )
-                }
-            }
-
-            1 -> {
-                // Page 1: INSERTS + 3-Band Console EQ (EXACT match to "Toms" strip in Image 5!)
-                Text("INSERTS", style = MaterialTheme.typography.labelSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                val slots = track.fx.activeList().take(3)
-                for (i in 0 until 3) {
-                    val fxItem = slots.getOrNull(i)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(Color(0xFF383838))
-                                .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
-                                .clickable { if (fxItem != null) onToggleFx(fxItem) else onOpenFx() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, tint = if (fxItem != null) AccentAmber else TextMuted, modifier = Modifier.size(16.dp))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(30.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(Color(0xFF383838))
-                                .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
-                                .clickable(onClick = onOpenFx),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(fxItem?.shortName ?: "---", style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                val eq = track.fx.eq3Band
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
-                    CompactEqSlider("HIGH", eq.highGainDb, -15f..15f, "-15", "15") { g ->
-                        onUpdate { it.copy(fx = it.fx.copy(eq3Band = eq.copy(enabled = true, highGainDb = g))) }
-                    }
-                    CompactEqSlider("MID", eq.midGainDb, -15f..15f, "-15", "15") { g ->
-                        onUpdate { it.copy(fx = it.fx.copy(eq3Band = eq.copy(enabled = true, midGainDb = g))) }
-                    }
-                    CompactEqSlider("MID Freq", eq.midFreqHz, 300f..12000f, "300", "12k") { f ->
-                        onUpdate { it.copy(fx = it.fx.copy(eq3Band = eq.copy(enabled = true, midFreqHz = f))) }
-                    }
-                    CompactEqSlider("LOW", eq.lowGainDb, -15f..15f, "-15", "15") { g ->
-                        onUpdate { it.copy(fx = it.fx.copy(eq3Band = eq.copy(enabled = true, lowGainDb = g))) }
-                    }
-                }
-            }
-
-            else -> {
-                // Page 2: Routing + Send A/B (EXACT match to "Guitar" strip in Image 5!)
-                Spacer(Modifier.weight(1f))
-                Text("FX SENDS", style = MaterialTheme.typography.labelSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
-                CompactEqSlider("Send A (Rev)", track.sendReverb, 0f..1f, "-inf", "+6") { s ->
-                    onUpdate { it.copy(sendReverb = s) }
-                }
-                CompactEqSlider("Send B (Dly)", track.sendDelay, 0f..1f, "-inf", "+6") { s ->
-                    onUpdate { it.copy(sendDelay = s) }
-                }
-                Spacer(Modifier.height(10.dp))
-                RoutingBox("Mono 1", onOpenFx)
-                Spacer(Modifier.height(6.dp))
-                RoutingBox(track.routing.label, onCycleRouting)
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-
-        // Bottom 3-dot page flipper matching Image 5!
-        Row(
+        // Top compact Pan slider bar + Routing & dB readout
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onCyclePage)
-                .padding(vertical = 6.dp)
-                .testTag("mixer_page_dots_${track.name.lowercase().replace(' ', '_')}"),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+                .background(Color(0xFF1F2227))
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            for (p in 0 until 3) {
-                Box(
-                    Modifier
-                        .size(if (track.mixerPage % 3 == p) 8.dp else 6.dp)
-                        .clip(CircleShape)
-                        .background(if (track.mixerPage % 3 == p) AccentAmber else TextMuted)
+            HorizontalGrooveSlider(
+                value = track.pan,
+                valueRange = -1f..1f,
+                onValueChange = { p -> onUpdate { it.copy(pan = p) } }
+            )
+            val volDb = if (track.volume <= 0.001f) "-inf" else String.format("%.1f", 20f * log10(track.volume))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = track.routing.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 8.sp,
+                    color = AccentAmber,
+                    modifier = Modifier.clickable(onClick = onCycleRouting)
                 )
-                if (p < 2) Spacer(Modifier.width(8.dp))
+                Text(volDb, style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = LcdText, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Main Tall Body (switches across 3 pages!)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 3.dp, vertical = 3.dp)
+        ) {
+            when (track.mixerPage % 3) {
+                0 -> {
+                    // Page 0: Tall Cubasis Fader Layout (Vertical M/S/e/O left + Full-Height Fader + Tall Meter!)
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.width(34.dp).fillMaxHeight(),
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            StripSideButton("M", track.muted, AccentRed) { onUpdate { it.copy(muted = !it.muted) } }
+                            StripSideButton("S", track.solo, AccentAmber) { onUpdate { it.copy(solo = !it.solo) } }
+                            StripSideButton("e", track.fx.activeCount() > 0, Color(0xFF38BDF8), onClick = onOpenFx)
+                            // Round Arm button
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(if (track.armed) AccentRed.copy(alpha = 0.28f) else Color(0xFF353942))
+                                    .border(1.5.dp, if (track.armed) AccentRed else Color(0xFF545A66), CircleShape)
+                                    .clickable { onUpdate { it.copy(armed = !it.armed) } },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(AccentRed)
+                                )
+                            }
+                        }
+
+                        VerticalHardwareFader(
+                            value = track.volume,
+                            onValueChange = { v -> onUpdate { it.copy(volume = v) } },
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+
+                        VerticalLedMeter(
+                            level = peakLevel,
+                            segments = 28,
+                            modifier = Modifier
+                                .width(11.dp)
+                                .fillMaxHeight()
+                                .padding(vertical = 8.dp)
+                        )
+                    }
+                }
+
+                1 -> {
+                    // Page 1: INSERTS + 3-Band Console EQ
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("INSERTS", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            val slots = track.fx.activeList().take(3)
+                            for (i in 0 until 3) {
+                                val fxItem = slots.getOrNull(i)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(if (fxItem != null) AccentAmber else Color(0xFF383838))
+                                            .clickable { if (fxItem != null) onToggleFx(fxItem) else onOpenFx() },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.PowerSettingsNew,
+                                            contentDescription = "FX Power",
+                                            tint = if (fxItem != null) ChassisDeep else TextMuted,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(22.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Color(0xFF363A42))
+                                            .clickable(onClick = onOpenFx)
+                                            .padding(horizontal = 4.dp),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        Text(
+                                            text = fxItem?.shortName ?: "+ FX",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 8.5.sp,
+                                            color = if (fxItem != null) TextPrimary else TextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("3-BAND EQ", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            Text("HI", fontSize = 7.5.sp, color = TextSecondary)
+                            HorizontalGrooveSlider(track.fx.eq3Band.highGainDb, -15f..15f, { g -> onUpdate { it.copy(fx = it.fx.copy(eq3Band = it.fx.eq3Band.copy(enabled = true, highGainDb = g))) } })
+                            Text("MID", fontSize = 7.5.sp, color = TextSecondary)
+                            HorizontalGrooveSlider(track.fx.eq3Band.midGainDb, -15f..15f, { g -> onUpdate { it.copy(fx = it.fx.copy(eq3Band = it.fx.eq3Band.copy(enabled = true, midGainDb = g))) } })
+                            Text("LO", fontSize = 7.5.sp, color = TextSecondary)
+                            HorizontalGrooveSlider(track.fx.eq3Band.lowGainDb, -15f..15f, { g -> onUpdate { it.copy(fx = it.fx.copy(eq3Band = it.fx.eq3Band.copy(enabled = true, lowGainDb = g))) } })
+                        }
+                    }
+                }
+
+                else -> {
+                    // Page 2: Routing + FX Sends
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("ROUTING", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xFF363A42))
+                                .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
+                                .clickable(onClick = onCycleRouting)
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Filled.Login, contentDescription = "Route", tint = TextPrimary, modifier = Modifier.size(14.dp))
+                            Text(track.routing.label, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+                        }
+                        Text("SEND A • REV", style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = AccentAmber)
+                        HorizontalGrooveSlider(track.sendReverb, 0f..1f, { s -> onUpdate { it.copy(sendReverb = s) } })
+                        Text("SEND B • DLY", style = MaterialTheme.typography.labelSmall, fontSize = 8.sp, color = AccentAmber)
+                        HorizontalGrooveSlider(track.sendDelay, 0f..1f, { s -> onUpdate { it.copy(sendDelay = s) } })
+                    }
+                }
+            }
+        }
+
+        // Colored Bottom Track Name Banner + 3-Page Flip Dots (matching Cubasis Screenshot 3!)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(accent.copy(alpha = 0.88f))
+                .clickable(onClick = onCyclePage)
+                .padding(horizontal = 4.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = track.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (p in 0..2) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (track.mixerPage % 3 == p) Color.White else Color.White.copy(alpha = 0.35f))
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CompactEqSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, left: String, right: String, onChange: (Float) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
-        HorizontalGrooveSlider(value = value, valueRange = range, leftLabel = left, rightLabel = right, onValueChange = onChange)
-    }
-}
-
-@Composable
-private fun RoutingBox(label: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(38.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF383838))
-            .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(Icons.Filled.Login, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 11.sp, color = TextPrimary, maxLines = 1)
-    }
-}
-
-@Composable
-private fun MasterAeStrip(
+private fun CubasisMasterStrip(
     master: MasterParams,
     peakL: Float,
     peakR: Float,
@@ -311,38 +350,81 @@ private fun MasterAeStrip(
     rmsR: Float,
     onUpdateMaster: ((MasterParams) -> MasterParams) -> Unit
 ) {
+    val gainDb = if (master.gain <= 0.001f) "-inf" else String.format("%.1f", 20f * log10(master.gain))
     Column(
         modifier = Modifier
-            .width(120.dp)
+            .width(116.dp)
             .fillMaxHeight()
-            .background(Color(0xFF222222))
-            .border(width = 1.5.dp, color = AccentAmber.copy(alpha = 0.7f))
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .background(Color(0xFF162A38)) // Cubasis signature deep blue master channel!
+            .border(1.dp, Color(0xFF0E1B24)),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Master", style = MaterialTheme.typography.titleMedium, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AccentAmber)
-        Text("OUT 1-2", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-        Spacer(Modifier.height(6.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF10202B))
+                .padding(vertical = 4.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("STEREO", style = MaterialTheme.typography.labelSmall, fontSize = 8.5.sp, color = Color(0xFF7DD3FC), fontWeight = FontWeight.Bold)
+            Text("$gainDb dB", style = MaterialTheme.typography.labelSmall, fontSize = 9.5.sp, color = LcdText, fontWeight = FontWeight.Bold)
+        }
+
         Row(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            VerticalLedMeter(peakL, rmsL, segments = 28, modifier = Modifier.width(10.dp).fillMaxHeight().padding(vertical = 10.dp))
-            Spacer(Modifier.width(2.dp))
-            VerticalLedMeter(peakR, rmsR, segments = 28, modifier = Modifier.width(10.dp).fillMaxHeight().padding(vertical = 10.dp))
-            Spacer(Modifier.width(4.dp))
             VerticalHardwareFader(
                 value = master.gain,
+                valueRange = 0f..1.2f,
                 onValueChange = { g -> onUpdateMaster { it.copy(gain = g) } },
-                modifier = Modifier.width(70.dp).fillMaxHeight()
+                accentColor = AccentRed,
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
+            Row(
+                modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                VerticalLedMeter(level = peakL, rms = rmsL, segments = 28, modifier = Modifier.width(8.dp).fillMaxHeight())
+                VerticalLedMeter(level = peakR, rms = rmsR, segments = 28, modifier = Modifier.width(8.dp).fillMaxHeight())
+            }
         }
-        Spacer(Modifier.height(4.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFFB91C1C)) // Crimson master badge matching Screenshot 3!
+                .padding(vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Master", style = MaterialTheme.typography.labelMedium, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun StripSideButton(
+    label: String,
+    active: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 32.dp, height = 30.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (active) activeColor else Color(0xFF393E47))
+            .border(1.dp, if (active) activeColor else Color(0xFF181B20), RoundedCornerShape(3.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
-            text = "${String.format("%+.1f", DspMath.linToDb(master.gain / 0.85f))} dB",
+            text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (peakL > 0.96f || peakR > 0.96f) AccentRed else LcdText
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (active) ChassisDeep else TextPrimary
         )
     }
 }

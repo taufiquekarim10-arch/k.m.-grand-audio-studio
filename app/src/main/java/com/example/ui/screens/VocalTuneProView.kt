@@ -44,6 +44,8 @@ fun VocalTuneProView(
     onMovePitchBlock: (String, Int) -> Unit,
     onOpenFxGrid: () -> Unit,
     onSelectFx: (FxType) -> Unit,
+    onTogglePlay: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val track = state.tracks.find { it.id == state.selectedTrackId } ?: state.tracks.firstOrNull() ?: return
@@ -120,18 +122,50 @@ fun VocalTuneProView(
                             fontSize = 15.sp
                         )
                         Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF343434))
-                                .border(1.dp, AccentAmber, RoundedCornerShape(4.dp))
-                                .clickable { onToggleEditorMode(true) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                .testTag("open_pitch_editor_btn"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.EditNote, contentDescription = "Pitch Editor", tint = AccentAmber, modifier = Modifier.size(16.dp))
-                            Text("Editor", style = MaterialTheme.typography.labelSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFF343434))
+                                    .border(1.dp, AccentAmber, RoundedCornerShape(4.dp))
+                                    .clickable { onToggleEditorMode(true) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .testTag("open_pitch_editor_btn"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Filled.EditNote, contentDescription = "Pitch Editor", tint = AccentAmber, modifier = Modifier.size(16.dp))
+                                Text("Editor", style = MaterialTheme.typography.labelSmall, color = AccentAmber, fontWeight = FontWeight.Bold)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(if (state.isPlaying) AccentGreen else Color(0xFF343840))
+                                    .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
+                                    .clickable(onClick = onTogglePlay),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = "Play/Pause",
+                                    tint = if (state.isPlaying) ChassisDeep else AccentGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFF343840))
+                                    .border(1.dp, Color(0xFF141414), RoundedCornerShape(4.dp))
+                                    .clickable(onClick = onClose),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = "Close Tune Pro", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
 

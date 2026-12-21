@@ -86,26 +86,29 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
+        val isFullscreenPlugin = state.activeTab == StudioTab.FX || state.activeTab == StudioTab.TUNE_PRO
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Top Audio Evolution Mobile labeled amber toolbar
-            StudioTopToolbar(
-                state = state,
-                onSelectTab = viewModel::selectTab,
-                onCycleNext = viewModel::cycleNextTab,
-                onSetTool = viewModel::setTimelineTool,
-                onSplit = viewModel::splitSelectedClip,
-                onDelete = viewModel::deleteSelectedClip,
-                onUndo = viewModel::undo,
-                onRedo = viewModel::redo,
-                onImport = { importLauncher.launch(arrayOf("audio/*")) },
-                onAddTrack = viewModel::addTrack,
-                onToggleMetronome = viewModel::toggleMetronome,
-                onBpmDelta = viewModel::adjustBpm
-            )
+            // Top compact toolbar (hidden inside FX / Tune Pro for full-height plugin view like Cubasis!)
+            if (!isFullscreenPlugin) {
+                StudioTopToolbar(
+                    state = state,
+                    onSelectTab = viewModel::selectTab,
+                    onCycleNext = viewModel::cycleNextTab,
+                    onSetTool = viewModel::setTimelineTool,
+                    onSplit = viewModel::splitSelectedClip,
+                    onDelete = viewModel::deleteSelectedClip,
+                    onUndo = viewModel::undo,
+                    onRedo = viewModel::redo,
+                    onImport = { importLauncher.launch(arrayOf("audio/*")) },
+                    onAddTrack = viewModel::addTrack,
+                    onToggleMetronome = viewModel::toggleMetronome,
+                    onBpmDelta = viewModel::adjustBpm
+                )
+            }
 
             // Main landscape workspace across all 5 views
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -147,7 +150,9 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onToggleEditorMode = viewModel::setTuneEditorMode,
                             onMovePitchBlock = viewModel::movePitchBlock,
                             onOpenFxGrid = { viewModel.selectTab(StudioTab.FX) },
-                            onSelectFx = viewModel::selectFx
+                            onSelectFx = viewModel::selectFx,
+                            onTogglePlay = viewModel::togglePlay,
+                            onClose = { viewModel.selectTab(StudioTab.MIXER) }
                         )
                         StudioTab.FX -> FxRackView(
                             state = state,
@@ -160,7 +165,9 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onUpdateFx = viewModel::updateSelectedTrackFx,
                             onUpdateSendReverb = viewModel::updateSendReverb,
                             onUpdateSendDelay = viewModel::updateSendDelay,
-                            onOpenTunePro = viewModel::openTunePro
+                            onOpenTunePro = viewModel::openTunePro,
+                            onTogglePlay = viewModel::togglePlay,
+                            onClose = { viewModel.selectTab(StudioTab.MIXER) }
                         )
                         StudioTab.MASTER -> MasterView(
                             state = state,
@@ -171,25 +178,27 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                 }
             }
 
-            // Pinned Audio Evolution Mobile bottom transport bar + green LCD + white song minimap
-            BottomTransportDock(
-                state = state,
-                onRtz = viewModel::rtz,
-                onTogglePlay = viewModel::togglePlay,
-                onStop = viewModel::stopTransport,
-                onToggleRecord = {
-                    val granted = ContextCompat.checkSelfPermission(
-                        context, Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (!granted) {
-                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    } else {
-                        if (!state.hasMicPermission) viewModel.restartEngineWithMicPermission()
-                        viewModel.toggleRecord()
-                    }
-                },
-                onSeek = viewModel::seekTo
-            )
+            // Compact bottom transport bar (hidden inside FX / Tune Pro for full-screen plugin space!)
+            if (!isFullscreenPlugin) {
+                BottomTransportDock(
+                    state = state,
+                    onRtz = viewModel::rtz,
+                    onTogglePlay = viewModel::togglePlay,
+                    onStop = viewModel::stopTransport,
+                    onToggleRecord = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            if (!state.hasMicPermission) viewModel.restartEngineWithMicPermission()
+                            viewModel.toggleRecord()
+                        }
+                    },
+                    onSeek = viewModel::seekTo
+                )
+            }
         }
     }
 }

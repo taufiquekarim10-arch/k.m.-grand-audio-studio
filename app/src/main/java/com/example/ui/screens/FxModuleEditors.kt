@@ -680,16 +680,17 @@ private fun KnobDeckPanel(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF1F2126))
-            .border(1.dp, Color(0xFF3E3E3E))
-            .padding(12.dp),
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFF212A34)) // Deep Cubasis brushed studio slate-blue faceplate!
+            .border(1.5.dp, Color(0xFF475569), RoundedCornerShape(6.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = AccentAmber, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(2.dp))
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            Text(title, style = MaterialTheme.typography.titleLarge, fontSize = 18.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp, color = TextSecondary)
         }
         Row(
             modifier = Modifier
@@ -700,7 +701,7 @@ private fun KnobDeckPanel(
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
-        Box(Modifier.fillMaxWidth().height(2.dp).background(AccentAmber.copy(alpha = 0.25f)))
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(AccentAmber.copy(alpha = 0.45f)))
     }
 }
 
