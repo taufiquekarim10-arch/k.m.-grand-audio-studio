@@ -146,8 +146,8 @@ fun MasterView(
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AccentAmber)
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Filled.FileDownload, contentDescription = "Export WAV", tint = ChassisDeep, modifier = Modifier.size(18.dp))
-                            Text("EXPORT WAV", style = MaterialTheme.typography.titleSmall, fontSize = 11.sp, color = ChassisDeep, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Filled.FileDownload, contentDescription = "Export Audio", tint = ChassisDeep, modifier = Modifier.size(18.dp))
+                            Text("EXPORT", style = MaterialTheme.typography.titleSmall, fontSize = 11.sp, color = ChassisDeep, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

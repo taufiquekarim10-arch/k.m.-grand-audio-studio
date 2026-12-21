@@ -193,7 +193,96 @@ object SmartStudioDsp {
                 limiterReleaseMs = 130f,
                 stereoWidth = 1.08f
             )
+            MasterProfile.GRAND_STUDIO -> MasterParams(
+                gain = (1.06f * driveTrim).coerceIn(0.80f, 1.19f),
+                eqLowDb = 1.9f,
+                eqLowMidDb = -0.9f,
+                eqHighMidDb = 1.5f,
+                eqHighDb = (2.6f + eqHighAdjust).coerceIn(0.8f, 4.5f),
+                limiterThresholdDb = -4.2f,
+                limiterCeilingDb = -0.1f,
+                limiterReleaseMs = 72f,
+                stereoWidth = 1.32f
+            )
         }
+    }
+
+    /**
+     * Fast on-device Auto Key & Scale Detector using zero-allocation autocorrelation
+     * pitch-class histogram matching against Krumhansl Major/Minor profiles.
+     */
+    fun detectKeyAndScale(tracks: List<StudioTrack>): Pair<Int, MusicalScale> {
+        val chroma = FloatArray(12)
+        val majorProfile = floatArrayOf(6.35f, 2.23f, 3.48f, 2.33f, 4.38f, 4.09f, 2.52f, 5.19f, 2.39f, 3.66f, 2.29f, 2.88f)
+        val minorProfile = floatArrayOf(6.33f, 2.68f, 3.52f, 5.38f, 2.60f, 3.53f, 2.54f, 4.75f, 3.98f, 2.69f, 3.34f, 3.17f)
+
+        val candidates = tracks.filter { !it.muted && it.clips.isNotEmpty() }
+        for (tr in candidates) {
+            for (clip in tr.clips) {
+                val pcm = clip.samples
+                val sr = clip.sampleRate.coerceAtLeast(8000)
+                val win = 1024
+                if (pcm.size < win) continue
+                val step = (pcm.size / 18).coerceAtLeast(win)
+                var pos = 0
+                while (pos + win <= pcm.size) {
+                    val f0 = detectFramePitchHz(pcm, pos, win, sr)
+                    if (f0 in 70f..900f) {
+                        val midi = 69.0 + 12.0 * kotlin.math.log2(f0 / 440.0)
+                        val pc = (((kotlin.math.round(midi).toInt()) % 12) + 12) % 12
+                        chroma[pc] += 1f
+                    }
+                    pos += step
+                }
+            }
+        }
+
+        val total = chroma.sum()
+        if (total < 1f) return 7 to MusicalScale.MAJOR // Default G Major if empty
+
+        var bestKey = 0
+        var bestScale = MusicalScale.MAJOR
+        var bestScore = Float.NEGATIVE_INFINITY
+        for (k in 0..11) {
+            var majScore = 0f
+            var minScore = 0f
+            for (i in 0..11) {
+                val v = chroma[(k + i) % 12]
+                majScore += v * majorProfile[i]
+                minScore += v * minorProfile[i]
+            }
+            if (majScore > bestScore) { bestScore = majScore; bestKey = k; bestScale = MusicalScale.MAJOR }
+            if (minScore > bestScore) { bestScore = minScore; bestKey = k; bestScale = MusicalScale.MINOR }
+        }
+        return bestKey to bestScale
+    }
+
+    private fun detectFramePitchHz(pcm: FloatArray, start: Int, win: Int, sr: Int): Float {
+        var rms = 0f
+        for (i in 0 until win) {
+            val s = pcm[start + i]
+            rms += s * s
+        }
+        if (sqrt(rms / win) < 0.025f) return -1f
+        val minLag = (sr / 850).coerceAtLeast(8)
+        val maxLag = (sr / 75).coerceAtMost(win / 2)
+        var bestLag = -1
+        var bestCorr = 0f
+        for (lag in minLag..maxLag) {
+            var sum = 0f
+            var norm = 0f
+            var i = 0
+            while (i + lag < win) {
+                val a = pcm[start + i]
+                val b = pcm[start + i + lag]
+                sum += a * b
+                norm += a * a + b * b
+                i += 2
+            }
+            val corr = if (norm > 1e-5f) (2f * sum) / norm else 0f
+            if (corr > bestCorr) { bestCorr = corr; bestLag = lag }
+        }
+        return if (bestLag > 0 && bestCorr > 0.42f) sr.toFloat() / bestLag else -1f
     }
 
     /**

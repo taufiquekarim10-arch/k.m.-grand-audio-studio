@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
 import kotlin.math.round
 
 class StudioViewModel : ViewModel() {
@@ -23,6 +25,9 @@ class StudioViewModel : ViewModel() {
     private val redoStack = ArrayDeque<List<StudioTrack>>()
     private val grHistory = ArrayDeque<Float>()
     private var countInJob: Job? = null
+    private var autoSaveJob: Job? = null
+    private var appContext: Context? = null
+    private var didRestoreInitial = false
 
     private val _uiState = MutableStateFlow(
         run {
@@ -74,6 +79,30 @@ class StudioViewModel : ViewModel() {
             engine.syncState(next)
             next
         }
+        scheduleAutoSave()
+    }
+
+    private fun scheduleAutoSave(delayMs: Long = 1600L) {
+        val ctx = appContext ?: return
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(delayMs)
+            val snapshot = _uiState.value
+            ProjectStorage.saveProject(ctx, snapshot)
+            val list = ProjectStorage.listProjects(ctx)
+            _uiState.update { it.copy(recentProjects = list) }
+        }
+    }
+
+    fun autoSaveNow(context: Context? = appContext) {
+        val ctx = context?.applicationContext ?: return
+        appContext = ctx
+        val snapshot = _uiState.value
+        viewModelScope.launch(Dispatchers.IO) {
+            ProjectStorage.saveProject(ctx, snapshot)
+            val list = ProjectStorage.listProjects(ctx)
+            _uiState.update { it.copy(recentProjects = list) }
+        }
     }
 
     fun undo() {
@@ -89,8 +118,10 @@ class StudioViewModel : ViewModel() {
     }
 
     fun startEngine(context: Context, hasMicPermission: Boolean) {
-        engine.attachContext(context)
-        val (inputs, outputs) = SmartStudioDsp.queryAudioDevices(context)
+        val ctx = context.applicationContext
+        appContext = ctx
+        engine.attachContext(ctx)
+        val (inputs, outputs) = SmartStudioDsp.queryAudioDevices(ctx)
         _uiState.update {
             it.copy(
                 hasMicPermission = hasMicPermission,
@@ -99,6 +130,174 @@ class StudioViewModel : ViewModel() {
             )
         }
         engine.start(hasMicPermission, _uiState.value.audioSettings)
+
+        if (!didRestoreInitial) {
+            didRestoreInitial = true
+            viewModelScope.launch {
+                val (projects, loaded) = withContext(Dispatchers.IO) {
+                    val list = ProjectStorage.listProjects(ctx)
+                    val lastId = ProjectStorage.getLastProjectId(ctx)
+                    val proj = if (lastId != null) ProjectStorage.loadProject(ctx, lastId) else null
+                    list to proj
+                }
+                if (loaded != null) {
+                    applyLoadedProject(loaded, projects, hideHub = false)
+                } else {
+                    _uiState.update { it.copy(recentProjects = projects) }
+                }
+            }
+        }
+    }
+
+    private fun applyLoadedProject(
+        loaded: ProjectStorage.LoadedProject,
+        projects: List<ProjectSummary>,
+        hideHub: Boolean
+    ) {
+        undoStack.clear()
+        redoStack.clear()
+        engine.seekTo(loaded.playheadSec)
+        _uiState.update { st ->
+            val next = st.copy(
+                currentProjectId = loaded.id,
+                currentProjectName = loaded.name,
+                bpm = loaded.bpm,
+                playheadSec = loaded.playheadSec,
+                loopEnabled = loaded.loopEnabled,
+                loopStartSec = loaded.loopStartSec,
+                loopEndSec = loaded.loopEndSec,
+                tracks = loaded.tracks,
+                selectedTrackId = loaded.selectedTrackId.takeIf { id -> loaded.tracks.any { it.id == id } } ?: loaded.tracks.first().id,
+                selectedClipId = loaded.tracks.firstOrNull { it.clips.isNotEmpty() }?.clips?.firstOrNull()?.id,
+                metronomeEnabled = loaded.metronomeEnabled,
+                audioSettings = st.audioSettings.copy(
+                    metronomeInRecord = loaded.metronomeInRecord,
+                    directMonitorBypassFx = loaded.directMonitorBypassFx,
+                    latencyOffsetMs = loaded.latencyOffsetMs,
+                    autoLoop = loaded.loopEnabled
+                ),
+                master = st.master.copy(gain = loaded.masterGain),
+                activeMasterProfile = loaded.masterProfile,
+                recentProjects = projects,
+                showLauncherHub = if (hideHub) false else st.showLauncherHub,
+                isPlaying = false,
+                isRecording = false,
+                canUndo = false,
+                canRedo = false
+            )
+            engine.syncState(next)
+            next
+        }
+    }
+
+    fun openHub() {
+        autoSaveNow()
+        pushState { it.copy(showLauncherHub = true, isPlaying = false, isRecording = false) }
+    }
+
+    fun dismissHub() {
+        _uiState.update { it.copy(showLauncherHub = false) }
+    }
+
+    fun openRecentProject(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                val targetId = ProjectStorage.getLastProjectId(ctx)
+                    ?: ProjectStorage.listProjects(ctx).firstOrNull()?.id
+                if (targetId != null) ProjectStorage.loadProject(ctx, targetId) else null
+            }
+            val list = withContext(Dispatchers.IO) { ProjectStorage.listProjects(ctx) }
+            if (loaded != null) {
+                applyLoadedProject(loaded, list, hideHub = true)
+                _uiState.update { it.copy(statusMessage = "Resumed: ${loaded.name}") }
+            } else {
+                _uiState.update { it.copy(recentProjects = list, showLauncherHub = false) }
+            }
+        }
+    }
+
+    fun openProjectById(context: Context, projectId: String) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { ProjectStorage.saveProject(ctx, _uiState.value) }
+            val loaded = withContext(Dispatchers.IO) { ProjectStorage.loadProject(ctx, projectId) }
+            val list = withContext(Dispatchers.IO) { ProjectStorage.listProjects(ctx) }
+            if (loaded != null) {
+                applyLoadedProject(loaded, list, hideHub = true)
+                _uiState.update { it.copy(statusMessage = "Opened: ${loaded.name}") }
+            } else {
+                _uiState.update { it.copy(recentProjects = list, statusMessage = "Could not load project") }
+            }
+        }
+    }
+
+    fun deleteSavedProject(context: Context, projectId: String) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                ProjectStorage.deleteProject(ctx, projectId)
+                ProjectStorage.listProjects(ctx)
+            }
+            _uiState.update { it.copy(recentProjects = list, statusMessage = "Saved project deleted") }
+        }
+    }
+
+    fun createNewProjectWithTemplate(name: String, bpm: Int) {
+        autoSaveNow()
+        countInJob?.cancel()
+        undoStack.clear()
+        redoStack.clear()
+        engine.seekTo(0.0)
+        val newId = UUID.randomUUID().toString()
+        val tracks = if (name == "New Project") {
+            listOf(
+                StudioTrack(
+                    name = "Vocal 1",
+                    colorHex = TRACK_PALETTE[0],
+                    volume = 0.80f,
+                    armed = true,
+                    routing = RoutingBus.MST
+                )
+            )
+        } else {
+            listOf(
+                StudioTrack(
+                    name = "Lead Vocal",
+                    colorHex = TRACK_PALETTE[0],
+                    volume = 0.82f,
+                    armed = true,
+                    routing = RoutingBus.VOC
+                ),
+                StudioTrack(
+                    name = "Beat / Music",
+                    colorHex = TRACK_PALETTE[1],
+                    volume = 0.72f,
+                    armed = false,
+                    routing = RoutingBus.BEAT
+                )
+            )
+        }
+        pushState(recordUndo = false) { st ->
+            st.copy(
+                currentProjectId = newId,
+                currentProjectName = name,
+                bpm = bpm.coerceIn(50, 220),
+                tracks = tracks,
+                selectedTrackId = tracks.first().id,
+                selectedClipId = null,
+                playheadSec = 0.0,
+                isPlaying = false,
+                isRecording = false,
+                countInBeatsRemaining = 0,
+                showLauncherHub = false,
+                statusMessage = "Started: $name ($bpm BPM)"
+            )
+        }
+        autoSaveNow()
     }
 
     fun refreshAudioDevices(context: Context) {
@@ -115,6 +314,10 @@ class StudioViewModel : ViewModel() {
 
     override fun onCleared() {
         countInJob?.cancel()
+        autoSaveJob?.cancel()
+        appContext?.let { ctx ->
+            try { ProjectStorage.saveProject(ctx, _uiState.value) } catch (_: Throwable) {}
+        }
         engine.stop()
         super.onCleared()
     }
@@ -180,13 +383,46 @@ class StudioViewModel : ViewModel() {
     }
     fun adjustBpm(delta: Int) = pushState { it.copy(bpm = (it.bpm + delta).coerceIn(50, 220)) }
     fun toggleMetronome() = pushState { it.copy(metronomeEnabled = !it.metronomeEnabled) }
+    fun toggleRecClick() = pushState { st ->
+        val next = !st.audioSettings.metronomeInRecord
+        st.copy(
+            audioSettings = st.audioSettings.copy(metronomeInRecord = next),
+            statusMessage = if (next) "Recording Click ON" else "Recording Click OFF (silent rec)"
+        )
+    }
     fun toggleMonitor() = pushState { it.copy(isMonitoring = !it.isMonitoring) }
     fun toggleAutoLoop() = pushState { st ->
-        val next = !st.audioSettings.autoLoop
+        val next = !st.loopEnabled
         st.copy(
+            loopEnabled = next,
             audioSettings = st.audioSettings.copy(autoLoop = next),
             statusMessage = if (next) "Loop ON" else "Loop OFF"
         )
+    }
+    fun setLoopRegion(startSec: Double, endSec: Double) = pushState { st ->
+        val s = startSec.coerceAtLeast(0.0)
+        val e = endSec.coerceAtLeast(s + 0.5)
+        st.copy(loopEnabled = true, loopStartSec = s, loopEndSec = e)
+    }
+    fun cycleAutomationMode() = pushState { st ->
+        val entries = AutomationMode.entries
+        val next = entries[(entries.indexOf(st.automationMode) + 1) % entries.size]
+        st.copy(automationMode = next, statusMessage = next.label)
+    }
+    fun addAutomationPoint(trackId: String, timeSec: Double, value: Float) = pushState(recordUndo = true) { st ->
+        val mode = st.automationMode
+        if (mode == AutomationMode.OFF) return@pushState st
+        val t = timeSec.coerceAtLeast(0.0)
+        val v = if (mode == AutomationMode.VOLUME) value.coerceIn(0f, 1.2f) else value.coerceIn(-1f, 1f)
+        st.copy(tracks = st.tracks.map { tr ->
+            if (tr.id != trackId) tr else {
+                val base = if (mode == AutomationMode.VOLUME) tr.volumePoints else tr.panPoints
+                val updated = (base.filter { kotlin.math.abs(it.timeSec - t) > 0.15 } + AutomationPoint(t, v))
+                    .sortedBy { it.timeSec }
+                if (mode == AutomationMode.VOLUME) tr.copy(volumePoints = updated)
+                else tr.copy(panPoints = updated)
+            }
+        })
     }
     fun toggleTrackMonitor(trackId: String) = updateTrack(trackId) { tr ->
         tr.copy(monitor = !tr.monitor)
@@ -318,6 +554,36 @@ class StudioViewModel : ViewModel() {
         )
     }
 
+    fun autoDetectVocalKey() {
+        val snapshot = _uiState.value.tracks
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "Detecting song key...") }
+            val (root, scale) = withContext(Dispatchers.Default) {
+                SmartStudioDsp.detectKeyAndScale(snapshot)
+            }
+            pushState { st ->
+                val updatedTracks = st.tracks.map { tr ->
+                    if (tr.id == st.selectedTrackId) {
+                        tr.copy(
+                            fx = tr.fx.copy(
+                                grandTune = tr.fx.grandTune.copy(
+                                    rootNote = root,
+                                    scale = scale,
+                                    enabledNotes = scale.intervals
+                                )
+                            )
+                        )
+                    } else tr
+                }
+                val noteName = NOTE_NAMES.getOrElse(root) { "G" }
+                st.copy(
+                    tracks = updatedTracks,
+                    statusMessage = "Detected Key: $noteName ${scale.label}"
+                )
+            }
+        }
+    }
+
     // --- Tracks & Mixer ---
     fun addTrack() = pushState(recordUndo = true) { st ->
         val idx = st.tracks.size
@@ -331,29 +597,7 @@ class StudioViewModel : ViewModel() {
     }
 
     fun newProject() {
-        countInJob?.cancel()
-        undoStack.clear()
-        redoStack.clear()
-        engine.seekTo(0.0)
-        val fresh = StudioTrack(
-            name = "Vocal 1",
-            colorHex = TRACK_PALETTE[0],
-            volume = 0.80f,
-            armed = true,
-            routing = RoutingBus.MST
-        )
-        pushState(recordUndo = false) { st ->
-            st.copy(
-                tracks = listOf(fresh),
-                selectedTrackId = fresh.id,
-                selectedClipId = null,
-                playheadSec = 0.0,
-                isPlaying = false,
-                isRecording = false,
-                countInBeatsRemaining = 0,
-                statusMessage = "New project created"
-            )
-        }
+        createNewProjectWithTemplate("New Project", 116)
     }
 
     fun deleteTrack(trackId: String) = pushState(recordUndo = true) { st ->
@@ -405,6 +649,7 @@ class StudioViewModel : ViewModel() {
     private fun toggleInChain(fx: TrackFxChain, type: FxType): TrackFxChain = when (type) {
         FxType.GRAND_TUNE -> fx.copy(grandTune = fx.grandTune.copy(enabled = !fx.grandTune.enabled))
         FxType.VOCAL_HARMONIZER -> fx.copy(harmonizer = fx.harmonizer.copy(enabled = !fx.harmonizer.enabled))
+        FxType.VOCAL_HARMONIZER_2 -> fx.copy(vocalHarmonizer2 = fx.vocalHarmonizer2.copy(enabled = !fx.vocalHarmonizer2.enabled))
         FxType.TUNE_EQ -> fx.copy(tuneEq = fx.tuneEq.copy(enabled = !fx.tuneEq.enabled))
         FxType.VOCAL_ENHANCER -> fx.copy(vocalEnhancer = fx.vocalEnhancer.copy(enabled = !fx.vocalEnhancer.enabled))
         FxType.DE_ESSER -> fx.copy(deEsser = fx.deEsser.copy(enabled = !fx.deEsser.enabled))
@@ -454,18 +699,41 @@ class StudioViewModel : ViewModel() {
     fun zoomIn() = pushState { it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec * 1.25f).coerceAtMost(180f)) }
     fun zoomOut() = pushState { it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec / 1.25f).coerceAtLeast(24f)) }
 
-    fun moveClip(clipId: String, deltaSec: Double) = pushState { st ->
+    fun moveClip(clipId: String, deltaSec: Double) = moveClipToTrack(clipId, deltaSec, 0)
+
+    fun moveClipToTrack(clipId: String, deltaSec: Double, trackDelta: Int) = pushState { st ->
         val snap = st.audioSettings.snapToGrid
-        val gridSec = (60.0 / st.bpm.coerceIn(50, 220)) * 0.25 // 16th-note gentle snap
-        st.copy(tracks = st.tracks.map { tr ->
-            tr.copy(clips = tr.clips.map { clip ->
-                if (clip.id == clipId) {
-                    val raw = (clip.startSec + deltaSec).coerceAtLeast(0.0)
-                    val target = if (snap && kotlin.math.abs(deltaSec) > 0.04) round(raw / gridSec) * gridSec else raw
-                    clip.copy(startSec = target.coerceAtLeast(0.0))
-                } else clip
-            })
-        })
+        val gridSec = (60.0 / st.bpm.coerceIn(50, 220)) * 0.25
+        val srcTrackIdx = st.tracks.indexOfFirst { tr -> tr.clips.any { it.id == clipId } }
+        if (srcTrackIdx < 0) return@pushState st
+        val targetTrackIdx = (srcTrackIdx + trackDelta).coerceIn(0, st.tracks.lastIndex)
+        val srcTrack = st.tracks[srcTrackIdx]
+        val origClip = srcTrack.clips.firstOrNull { it.id == clipId } ?: return@pushState st
+        val raw = (origClip.startSec + deltaSec).coerceAtLeast(0.0)
+        val targetStart = if (snap && kotlin.math.abs(deltaSec) > 0.04) round(raw / gridSec) * gridSec else raw
+        val movedClip = origClip.copy(
+            startSec = targetStart.coerceAtLeast(0.0),
+            colorHex = if (targetTrackIdx != srcTrackIdx) st.tracks[targetTrackIdx].colorHex else origClip.colorHex
+        )
+
+        val updatedTracks = if (targetTrackIdx == srcTrackIdx) {
+            st.tracks.mapIndexed { idx, tr ->
+                if (idx != srcTrackIdx) tr else tr.copy(clips = tr.clips.map { if (it.id == clipId) movedClip else it })
+            }
+        } else {
+            st.tracks.mapIndexed { idx, tr ->
+                when (idx) {
+                    srcTrackIdx -> tr.copy(clips = tr.clips.filterNot { it.id == clipId })
+                    targetTrackIdx -> tr.copy(clips = tr.clips + movedClip)
+                    else -> tr
+                }
+            }
+        }
+        st.copy(
+            tracks = updatedTracks,
+            selectedTrackId = st.tracks[targetTrackIdx].id,
+            selectedClipId = movedClip.id
+        )
     }
 
     fun splitSelectedClip() = pushState(recordUndo = true) { st ->
@@ -578,6 +846,65 @@ class StudioViewModel : ViewModel() {
         }
     }
 
+    fun updateSelectedClipGain(gain: Float) = pushState { st ->
+        val clipId = st.selectedClipId ?: return@pushState st
+        val clamped = gain.coerceIn(0f, 2.5f)
+        st.copy(tracks = st.tracks.map { tr ->
+            tr.copy(clips = tr.clips.map { c -> if (c.id == clipId) c.copy(gain = clamped) else c })
+        })
+    }
+
+    fun updateSelectedClipFade(fadeInSec: Float, fadeOutSec: Float) = pushState { st ->
+        val clipId = st.selectedClipId ?: return@pushState st
+        st.copy(tracks = st.tracks.map { tr ->
+            tr.copy(clips = tr.clips.map { c ->
+                if (c.id == clipId) {
+                    val maxFade = (c.durationSec * 0.5).toFloat().coerceAtLeast(0f)
+                    c.copy(fadeInSec = fadeInSec.coerceIn(0f, maxFade), fadeOutSec = fadeOutSec.coerceIn(0f, maxFade))
+                } else c
+            })
+        })
+    }
+
+    fun transposeSelectedClip(semitones: Int) {
+        val clipId = _uiState.value.selectedClipId ?: return
+        if (semitones == 0) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "Transposing clip ${if (semitones > 0) "+$semitones" else "$semitones"} st...") }
+            val updated = withContext(Dispatchers.Default) {
+                _uiState.value.tracks.map { tr ->
+                    tr.copy(clips = tr.clips.map { clip ->
+                        if (clip.id == clipId) {
+                            val shifted = ClipAudioTools.transposeClip(clip.samples, semitones)
+                            clip.copy(
+                                samples = shifted,
+                                peaks = WavCodec.computePeaks(shifted, 160),
+                                transposeSemitones = (clip.transposeSemitones + semitones).coerceIn(-12, 12)
+                            )
+                        } else clip
+                    })
+                }
+            }
+            pushState(recordUndo = true) { st ->
+                st.copy(tracks = updated, statusMessage = "Clip transposed ${if (semitones > 0) "+$semitones" else "$semitones"} st")
+            }
+        }
+    }
+
+    fun reverseSelectedClip() = pushState(recordUndo = true) { st ->
+        val clipId = st.selectedClipId ?: return@pushState st
+        var revState = false
+        val updated = st.tracks.map { tr ->
+            tr.copy(clips = tr.clips.map { clip ->
+                if (clip.id == clipId) {
+                    revState = !clip.reversed
+                    clip.copy(reversed = revState, peaks = clip.peaks.reversedArray())
+                } else clip
+            })
+        }
+        st.copy(tracks = updated, statusMessage = if (revState) "Clip reversed" else "Clip restored forward")
+    }
+
     // --- Import / Export ---
     fun importAudio(context: Context, uri: Uri) {
         viewModelScope.launch {
@@ -612,20 +939,64 @@ class StudioViewModel : ViewModel() {
         }
     }
 
-    fun exportMasterWav(context: Context, uri: Uri) {
+    fun setExportDialogOpen(open: Boolean) {
+        _uiState.update { it.copy(showExportDialog = open) }
+    }
+
+    fun isMp3ExportSupported(): Boolean = WavCodec.isMp3EncoderAvailable()
+
+    fun exportMasterWav(context: Context, uri: Uri) = exportMaster(context, ExportFormat.WAV, uri)
+
+    fun exportMaster(context: Context, format: ExportFormat, uri: Uri) {
+        if (format == ExportFormat.MP3 && !WavCodec.isMp3EncoderAvailable()) {
+            _uiState.update {
+                it.copy(
+                    isExporting = false,
+                    statusMessage = "This device has no native MP3 encoder — choose M4A (AAC) or WAV"
+                )
+            }
+            return
+        }
         viewModelScope.launch {
-            _uiState.update { it.copy(isExporting = true, statusMessage = "Rendering Master WAV...") }
-            val ok = withContext(Dispatchers.IO) {
+            _uiState.update {
+                it.copy(
+                    isExporting = true,
+                    showExportDialog = false,
+                    statusMessage = "Rendering Master ${format.label}..."
+                )
+            }
+            val result = withContext(Dispatchers.IO) {
                 try {
-                    val out = context.contentResolver.openOutputStream(uri) ?: return@withContext false
-                    out.use { stream -> engine.renderToWav(_uiState.value, stream) }
-                    true
+                    val (left, right, sr) = engine.renderStereoPcm(_uiState.value)
+                    when (format) {
+                        ExportFormat.WAV -> {
+                            val out = context.contentResolver.openOutputStream(uri) ?: return@withContext false
+                            out.use { stream -> WavCodec.writeStereoWav(stream, left, right, sr) }
+                            true
+                        }
+                        ExportFormat.M4A -> {
+                            val tmp = File(context.cacheDir, "export_master_${System.currentTimeMillis()}.m4a")
+                            try {
+                                val encoded = WavCodec.writeStereoM4a(tmp, left, right, sr, 256_000)
+                                if (!encoded) return@withContext false
+                                val out = context.contentResolver.openOutputStream(uri) ?: return@withContext false
+                                tmp.inputStream().use { inp -> out.use { stream -> inp.copyTo(stream) } }
+                                true
+                            } finally {
+                                tmp.delete()
+                            }
+                        }
+                        ExportFormat.MP3 -> {
+                            val out = context.contentResolver.openOutputStream(uri) ?: return@withContext false
+                            out.use { stream -> WavCodec.writeStereoMp3IfSupported(stream, left, right, sr, 192_000) }
+                        }
+                    }
                 } catch (_: Throwable) { false }
             }
             _uiState.update {
                 it.copy(
                     isExporting = false,
-                    statusMessage = if (ok) "Master WAV exported successfully" else "Export failed"
+                    statusMessage = if (result) "Master ${format.label} exported successfully" else "${format.label} export failed"
                 )
             }
         }

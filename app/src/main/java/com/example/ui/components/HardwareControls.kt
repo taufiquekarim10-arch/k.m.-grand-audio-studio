@@ -24,8 +24,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.example.ui.theme.*
 import kotlin.math.*
 
@@ -51,6 +54,7 @@ fun RotaryKnob(
     val currentValue by rememberUpdatedState(value)
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val norm = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    var isDragging by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -58,6 +62,38 @@ fun RotaryKnob(
             .padding(horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (isDragging) {
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(0, -135),
+                properties = PopupProperties(focusable = false, clippingEnabled = false)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xEE181818))
+                        .border(1.5.dp, accentColor, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(label.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                    Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val r = size.minDimension / 2f
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val arcR = r - 4.dp.toPx()
+                            val tl = Offset(center.x - arcR, center.y - arcR)
+                            val sz = Size(arcR * 2f, arcR * 2f)
+                            drawArc(Color(0xFF333333), 135f, 270f, false, tl, sz, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                            val vs = if (bipolar) 270f else 135f
+                            val vw = if (bipolar) (norm - 0.5f) * 270f else norm * 270f
+                            drawArc(accentColor, vs, vw, false, tl, sz, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                        }
+                        Text(valueText, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    }
+                }
+            }
+        }
         if (!showValueInside) {
             Text(
                 text = label,
@@ -76,7 +112,11 @@ fun RotaryKnob(
                     detectTapGestures(onDoubleTap = { currentOnValueChange(defaultValue) })
                 }
                 .pointerInput(valueRange) {
-                    detectDragGestures { change, dragAmount ->
+                    detectDragGestures(
+                        onDragStart = { isDragging = true },
+                        onDragEnd = { isDragging = false },
+                        onDragCancel = { isDragging = false }
+                    ) { change, dragAmount ->
                         change.consume()
                         val delta = -dragAmount.y / 140f
                         val nextNorm = (((currentValue - valueRange.start) / span) + delta).coerceIn(0f, 1f)
@@ -322,25 +362,41 @@ fun VerticalHardwareFader(
     modifier: Modifier = Modifier
 ) {
     val currentOnChange by rememberUpdatedState(onValueChange)
+    val currentNorm by rememberUpdatedState(((value - valueRange.start) / (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)).coerceIn(0f, 1f))
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
-    val norm = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val norm = currentNorm
+    var thumbGrabbed by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
-            .widthIn(min = 50.dp)
+            .widthIn(min = 48.dp)
             .pointerInput(valueRange) {
-                detectTapGestures { offset ->
-                    val usableH = (size.height - 38.dp.toPx()).coerceAtLeast(1f)
-                    val n = 1f - ((offset.y - 19.dp.toPx()) / usableH).coerceIn(0f, 1f)
-                    currentOnChange(valueRange.start + n * span)
-                }
-            }
-            .pointerInput(valueRange) {
-                detectDragGestures { change, _ ->
-                    change.consume()
-                    val usableH = (size.height - 38.dp.toPx()).coerceAtLeast(1f)
-                    val n = 1f - ((change.position.y - 19.dp.toPx()) / usableH).coerceIn(0f, 1f)
-                    currentOnChange(valueRange.start + n * span)
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitPointerEvent().changes.firstOrNull { it.pressed && !it.previousPressed } ?: continue
+                        val topPad = 19.dp.toPx()
+                        val usableH = (size.height - 38.dp.toPx()).coerceAtLeast(1f)
+                        val thumbY = topPad + (1f - currentNorm) * usableH
+                        val hitThumb = kotlin.math.abs(down.position.y - thumbY) <= 32.dp.toPx()
+                        if (!hitThumb) {
+                            // Let parent verticalScroll handle the swipe without accidentally changing volume!
+                            continue
+                        }
+                        thumbGrabbed = true
+                        down.consume()
+                        val pointerId = down.id
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (!change.pressed) {
+                                break
+                            }
+                            change.consume()
+                            val n = 1f - ((change.position.y - topPad) / usableH).coerceIn(0f, 1f)
+                            currentOnChange(valueRange.start + n * span)
+                        }
+                        thumbGrabbed = false
+                    }
                 }
             }
     ) {

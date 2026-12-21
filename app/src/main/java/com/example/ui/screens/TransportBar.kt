@@ -51,7 +51,9 @@ fun StudioTopToolbar(
     onImport: () -> Unit,
     onAddTrack: () -> Unit,
     onNewProject: () -> Unit,
+    onOpenHub: () -> Unit,
     onToggleMetronome: () -> Unit,
+    onToggleRecClick: () -> Unit,
     onToggleLoop: () -> Unit,
     onOpenSettings: () -> Unit,
     onBpmDelta: (Int) -> Unit,
@@ -68,6 +70,7 @@ fun StudioTopToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
+        ToolbarSquareButton("Hub", Icons.Filled.Home, false, "btn_hub", onClick = onOpenHub)
         // Consistent Primary Studio Tabs (Audio Evolution matte dark + amber active highlight)
         StudioTab.entries.forEach { tab ->
             val icon = when (tab) {
@@ -98,7 +101,14 @@ fun StudioTopToolbar(
         }
 
         ToolbarSquareButton("CLK", Icons.Filled.AvTimer, state.metronomeEnabled, "btn_clk", onClick = onToggleMetronome)
-        ToolbarSquareButton("Loop", Icons.Filled.Repeat, state.audioSettings.autoLoop, "btn_loop", onClick = onToggleLoop)
+        ToolbarSquareButton(
+            if (state.audioSettings.metronomeInRecord) "REC CLK ON" else "REC CLK OFF",
+            if (state.audioSettings.metronomeInRecord) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+            state.audioSettings.metronomeInRecord,
+            "btn_rec_clk",
+            onClick = onToggleRecClick
+        )
+        ToolbarSquareButton("Loop", Icons.Filled.Repeat, state.loopEnabled, "btn_loop", onClick = onToggleLoop)
         ToolbarSquareButton("Setup", Icons.Filled.Settings, state.settingsOpen, "btn_setup", onClick = onOpenSettings)
 
         // Clean compact BPM stepper

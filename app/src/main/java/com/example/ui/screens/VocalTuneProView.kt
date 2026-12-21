@@ -45,6 +45,7 @@ fun VocalTuneProView(
     onOpenFxGrid: () -> Unit,
     onSelectFx: (FxType) -> Unit,
     onTogglePlay: () -> Unit,
+    onAutoDetectKey: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -182,6 +183,25 @@ fun VocalTuneProView(
                             val vals = MusicalScale.entries
                             val next = vals[(vals.indexOf(p.scale) + 1) % vals.size]
                             onUpdateFx { it.copy(grandTune = p.copy(scale = next, enabledNotes = next.intervals)) }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(AccentGreen.copy(alpha = 0.22f))
+                                .border(1.dp, AccentGreen, RoundedCornerShape(4.dp))
+                                .clickable(onClick = onAutoDetectKey)
+                                .padding(horizontal = 8.dp)
+                                .testTag("auto_key_detect_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "AUTO KEY",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AccentGreen,
+                                maxLines = 1
+                            )
                         }
                     }
 

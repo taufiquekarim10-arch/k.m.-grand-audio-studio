@@ -43,6 +43,12 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
     private val rv2Lp = BiquadFilter()
     private val rv2Pair = FloatArray(2)
 
+    // Vocal Harmonizer 2 (up to 6 pitch-shifted voices w/ fine tune, delay, pan & formant tilt)
+    private val vh2Buf = FloatArray(8192)
+    private var vh2WriteIdx = 0
+    private val vh2Phase = FloatArray(6)
+    private val vh2Tilt = FloatArray(6)
+
     // Stereo Width micro-Haas delay
     private val swBuf = FloatArray(2048)
     private var swIdx = 0
@@ -348,9 +354,60 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
                 r = tanh(r * boost)
             }
 
+            // 13. Vocal Harmonizer 2 (multi-voice stereo pitch-shifted harmony engine)
+            if (fx.vocalHarmonizer2.enabled && fx.vocalHarmonizer2.voices.isNotEmpty()) {
+                val hp = fx.vocalHarmonizer2
+                val mono = (l + r) * 0.5f
+                vh2Buf[vh2WriteIdx] = mono
+                val dryGain = DspMath.dbToLin(hp.dryDb.coerceIn(-24f, 12f))
+                val wetGain = DspMath.dbToLin(hp.wetDb.coerceIn(-24f, 12f))
+                val anySolo = hp.voices.any { it.solo }
+                var sumL = 0f
+                var sumR = 0f
+                val grainLen = 1024f
+                val vCount = min(hp.voices.size, 6)
+                for (vi in 0 until vCount) {
+                    val v = hp.voices[vi]
+                    if (v.muted || (anySolo && !v.solo)) continue
+                    val semi = v.intervalSemitones + (v.fineTuneCents / 100f)
+                    val ratio = 2.0.pow(semi / 12.0).toFloat()
+                    var ph = vh2Phase[vi] + (1f - ratio)
+                    while (ph < 0f) ph += grainLen
+                    while (ph >= grainLen) ph -= grainLen
+                    vh2Phase[vi] = ph
+                    val ph2 = (ph + grainLen * 0.5f) % grainLen
+                    val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * ph / grainLen)
+                    val w2 = 1f - w1
+                    val dOff = (v.delayMs * 0.001f * sr).coerceIn(0f, 5000f)
+                    val g1 = readVh2(vh2WriteIdx, dOff + ph)
+                    val g2 = readVh2(vh2WriteIdx, dOff + ph2)
+                    var vs = g1 * w1 + g2 * w2
+                    // Simple formant brightness tilt (100% = neutral)
+                    val tiltAmt = ((v.formantPct - 100f) / 60f).coerceIn(-0.6f, 0.8f)
+                    vh2Tilt[vi] += 0.25f * (vs - vh2Tilt[vi])
+                    vs = vs + (vs - vh2Tilt[vi]) * tiltAmt
+                    val vGain = DspMath.dbToLin(v.gainDb.coerceIn(-24f, 9f))
+                    val pAng = ((v.pan * hp.spread).coerceIn(-1f, 1f) + 1f) * 0.25f * PI.toFloat()
+                    sumL += vs * vGain * cos(pAng) * 1.414f
+                    sumR += vs * vGain * sin(pAng) * 1.414f
+                }
+                vh2WriteIdx = (vh2WriteIdx + 1) and 8191
+                l = l * dryGain + sumL * wetGain * 0.65f
+                r = r * dryGain + sumR * wetGain * 0.65f
+            }
+
             inL[i] = l
             inR[i] = r
         }
+    }
+
+    private fun readVh2(writeIdx: Int, delay: Float): Float {
+        var r = writeIdx - delay
+        while (r < 0f) r += 8192f
+        val i0 = r.toInt() and 8191
+        val i1 = (i0 + 1) and 8191
+        val frac = r - floor(r)
+        return vh2Buf[i0] * (1f - frac) + vh2Buf[i1] * frac
     }
 
     private fun readCircular(buf: FloatArray, writeIdx: Int, delay: Float): Float {
@@ -390,7 +447,7 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
         vintBufL.fill(0f); vintBufR.fill(0f)
         hBufL.fill(0f); hBufR.fill(0f)
         stBufL.fill(0f); stBufR.fill(0f)
-        swBuf.fill(0f); okWiderBuf.fill(0f)
+        swBuf.fill(0f); okWiderBuf.fill(0f); vh2Buf.fill(0f)
         rv2Core.reset()
         philFilter.reset(); hHp.reset(); hLp.reset(); rv2Hp.reset(); rv2Lp.reset(); stHp.reset(); stLp.reset()
     }
@@ -457,5 +514,29 @@ object ClipAudioTools {
             out[i] = tanh(samples[i] * gain)
         }
         return out
+    }
+
+    fun transposeClip(samples: FloatArray, semitones: Int): FloatArray {
+        if (samples.isEmpty() || semitones == 0) return samples
+        val ratio = 2.0.pow(semitones / 12.0).toFloat()
+        val out = FloatArray(samples.size)
+        val grain = 1024f
+        var ph = 0f
+        for (i in samples.indices) {
+            ph = (ph + (1f - ratio)) % grain
+            if (ph < 0f) ph += grain
+            val ph2 = (ph + grain * 0.5f) % grain
+            val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * ph / grain)
+            val w2 = 1f - w1
+            val r1 = (i - ph).toInt().coerceIn(0, samples.size - 1)
+            val r2 = (i - ph2).toInt().coerceIn(0, samples.size - 1)
+            out[i] = samples[r1] * w1 + samples[r2] * w2
+        }
+        return out
+    }
+
+    fun reverseClip(samples: FloatArray): FloatArray {
+        if (samples.isEmpty()) return samples
+        return FloatArray(samples.size) { i -> samples[samples.size - 1 - i] }
     }
 }

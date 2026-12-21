@@ -106,6 +106,10 @@ fun FxModuleEditorContent(
             p = chain.harmonizer,
             onChange = { next -> onUpdateFx { it.copy(harmonizer = next) } }
         )
+        FxType.VOCAL_HARMONIZER_2 -> VocalHarmonizer2Editor(
+            p = chain.vocalHarmonizer2,
+            onChange = { next -> onUpdateFx { it.copy(vocalHarmonizer2 = next) } }
+        )
         FxType.TUNE_EQ -> TuneEqEditor(
             p = chain.tuneEq,
             onChange = { next -> onUpdateFx { it.copy(tuneEq = next) } }

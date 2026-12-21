@@ -81,6 +81,183 @@ object WavCodec {
     }
 
     /**
+     * Real stereo AAC-LC (.m4a) export using Android's built-in MediaCodec + MediaMuxer.
+     * Works natively on Android 7–15 with zero extra dependencies.
+     */
+    fun writeStereoM4a(
+        tempFile: java.io.File,
+        left: FloatArray,
+        right: FloatArray,
+        sampleRate: Int = SAMPLE_RATE,
+        bitRate: Int = 256_000
+    ): Boolean {
+        val frames = min(left.size, right.size)
+        if (frames <= 0) return false
+        var codec: MediaCodec? = null
+        var muxer: android.media.MediaMuxer? = null
+        return try {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 2).apply {
+                setInteger(MediaFormat.KEY_AAC_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+            }
+            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+
+            muxer = android.media.MediaMuxer(tempFile.absolutePath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val info = MediaCodec.BufferInfo()
+            var trackIndex = -1
+            var muxerStarted = false
+            var inputFrame = 0
+            var inputDone = false
+            var outputDone = false
+            val maxSamplesPerBuf = 1024
+
+            while (!outputDone) {
+                if (!inputDone) {
+                    val inIdx = codec.dequeueInputBuffer(10_000)
+                    if (inIdx >= 0) {
+                        val buf = codec.getInputBuffer(inIdx)!!
+                        buf.clear()
+                        if (inputFrame >= frames) {
+                            codec.queueInputBuffer(inIdx, 0, 0, (inputFrame * 1_000_000L) / sampleRate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            val maxCapFrames = (buf.remaining() / 4).coerceAtMost(maxSamplesPerBuf)
+                            val count = min(maxCapFrames, frames - inputFrame)
+                            buf.order(ByteOrder.LITTLE_ENDIAN)
+                            for (i in 0 until count) {
+                                val l = (left[inputFrame + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                                val r = (right[inputFrame + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                                buf.putShort(l)
+                                buf.putShort(r)
+                            }
+                            val ptsUs = (inputFrame * 1_000_000L) / sampleRate
+                            codec.queueInputBuffer(inIdx, 0, count * 4, ptsUs, 0)
+                            inputFrame += count
+                        }
+                    }
+                }
+
+                val outIdx = codec.dequeueOutputBuffer(info, 10_000)
+                when {
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        if (!muxerStarted) {
+                            trackIndex = muxer.addTrack(codec.outputFormat)
+                            muxer.start()
+                            muxerStarted = true
+                        }
+                    }
+                    outIdx >= 0 -> {
+                        val outBuf = codec.getOutputBuffer(outIdx)
+                        if (outBuf != null && info.size > 0 && muxerStarted && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                            outBuf.position(info.offset)
+                            outBuf.limit(info.offset + info.size)
+                            muxer.writeSampleData(trackIndex, outBuf, info)
+                        }
+                        codec.releaseOutputBuffer(outIdx, false)
+                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            outputDone = true
+                        }
+                    }
+                    outIdx == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone -> break
+                }
+            }
+            muxerStarted && tempFile.exists() && tempFile.length() > 100
+        } catch (_: Throwable) {
+            false
+        } finally {
+            try { codec?.stop(); codec?.release() } catch (_: Throwable) {}
+            try { muxer?.stop(); muxer?.release() } catch (_: Throwable) {}
+        }
+    }
+
+    /**
+     * Checks if the current Android device provides a real hardware/software MP3 encoder.
+     */
+    fun isMp3EncoderAvailable(): Boolean = try {
+        val list = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+        list.codecInfos.any { ci ->
+            ci.isEncoder && ci.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_AUDIO_MPEG, ignoreCase = true) }
+        }
+    } catch (_: Throwable) { false }
+
+    /**
+     * Encodes real MP3 if the device exposes an MPEG encoder via MediaCodec.
+     * Never silently writes fake WAV bytes under an .mp3 name.
+     */
+    fun writeStereoMp3IfSupported(
+        out: OutputStream,
+        left: FloatArray,
+        right: FloatArray,
+        sampleRate: Int = SAMPLE_RATE,
+        bitRate: Int = 192_000
+    ): Boolean {
+        if (!isMp3EncoderAvailable()) return false
+        val frames = min(left.size, right.size)
+        if (frames <= 0) return false
+        var codec: MediaCodec? = null
+        return try {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_MPEG, sampleRate, 2).apply {
+                setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
+            }
+            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_MPEG)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+
+            val info = MediaCodec.BufferInfo()
+            var inputFrame = 0
+            var inputDone = false
+            var outputDone = false
+            val maxSamplesPerBuf = 1152
+
+            while (!outputDone) {
+                if (!inputDone) {
+                    val inIdx = codec.dequeueInputBuffer(10_000)
+                    if (inIdx >= 0) {
+                        val buf = codec.getInputBuffer(inIdx)!!
+                        buf.clear()
+                        if (inputFrame >= frames) {
+                            codec.queueInputBuffer(inIdx, 0, 0, (inputFrame * 1_000_000L) / sampleRate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            val count = min((buf.remaining() / 4).coerceAtMost(maxSamplesPerBuf), frames - inputFrame)
+                            buf.order(ByteOrder.LITTLE_ENDIAN)
+                            for (i in 0 until count) {
+                                val l = (left[inputFrame + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                                val r = (right[inputFrame + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                                buf.putShort(l); buf.putShort(r)
+                            }
+                            codec.queueInputBuffer(inIdx, 0, count * 4, (inputFrame * 1_000_000L) / sampleRate, 0)
+                            inputFrame += count
+                        }
+                    }
+                }
+                val outIdx = codec.dequeueOutputBuffer(info, 10_000)
+                if (outIdx >= 0) {
+                    val outBuf = codec.getOutputBuffer(outIdx)
+                    if (outBuf != null && info.size > 0) {
+                        outBuf.position(info.offset)
+                        outBuf.limit(info.offset + info.size)
+                        val chunk = ByteArray(info.size)
+                        outBuf.get(chunk)
+                        out.write(chunk)
+                    }
+                    codec.releaseOutputBuffer(outIdx, false)
+                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+                } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone) break
+            }
+            out.flush()
+            true
+        } catch (_: Throwable) {
+            false
+        } finally {
+            try { codec?.stop(); codec?.release() } catch (_: Throwable) {}
+        }
+    }
+
+    /**
      * Decodes any Android-supported audio file (WAV, MP3, M4A, AAC, OGG) via MediaExtractor + MediaCodec
      * down to mono FloatArray for DAW clips (capped at 60 seconds to keep RAM nimble on mobile).
      */

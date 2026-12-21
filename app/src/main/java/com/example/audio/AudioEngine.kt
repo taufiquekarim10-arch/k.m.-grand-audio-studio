@@ -264,6 +264,13 @@ class AudioEngine {
             builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
         }
         val track = builder.build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings.lowLatencyMode) {
+            try {
+                val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                val burst = am?.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.coerceIn(64, 512) ?: 192
+                track.setBufferSizeInFrames((burst * 2).coerceAtMost(track.bufferCapacityInFrames))
+            } catch (_: Throwable) {}
+        }
         applyPreferredOutputDevice(track, settings.outputDeviceId)
         return track
     }
@@ -326,7 +333,9 @@ class AudioEngine {
         } catch (_: Throwable) {}
 
         val sr = activeSampleRate
-        val blockSize = activeBlockSize
+        val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val nativeBurst = am?.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.coerceIn(64, 512) ?: 192
+        val blockSize = if (startSettings.lowLatencyMode) min(activeBlockSize, (nativeBurst * 2).coerceAtLeast(128)) else activeBlockSize
 
         val minBuf = AudioTrack.getMinBufferSize(
             sr,
@@ -472,6 +481,30 @@ class AudioEngine {
                     micFloat.fill(0f)
                 }
 
+                // TRUE ZERO-LATENCY FAST PATH: direct monitor only (not playing, bypass FX ON)
+                if (!state.isPlaying && !state.isRecording && (anyTrackMonitor || state.isMonitoring) && io.directMonitorBypassFx && pulseSamplesLeft == 0) {
+                    val monTrack = state.tracks.firstOrNull { it.monitor } ?: state.tracks.firstOrNull { it.armed }
+                    val monVol = (monTrack?.volume ?: 0.9f).coerceIn(0f, 1.2f)
+                    for (i in 0 until blockSize) {
+                        val s = (micFloat[i] * monVol).coerceIn(-1f, 1f)
+                        val pcm = (s * 32767f).roundToInt().toShort()
+                        outPcm[i * 2] = pcm
+                        outPcm[i * 2 + 1] = pcm
+                    }
+                    track.write(outPcm, 0, blockSize * 2)
+                    reusableTrackPeaks.clear()
+                    if (monTrack != null) reusableTrackPeaks[monTrack.id] = (inputPeak * monVol).coerceIn(0f, 1.2f)
+                    metersRef.set(
+                        MeterSnapshot(
+                            trackPeaks = HashMap(reusableTrackPeaks),
+                            masterPeakL = (inputPeak * monVol).coerceIn(0f, 1f),
+                            masterPeakR = (inputPeak * monVol).coerceIn(0f, 1f),
+                            inputPeak = inputPeak
+                        )
+                    )
+                    continue
+                }
+
                 mixL.fill(0f); mixR.fill(0f)
                 revInL.fill(0f); revInR.fill(0f)
                 dlyInL.fill(0f); dlyInR.fill(0f)
@@ -483,6 +516,7 @@ class AudioEngine {
 
                 val anySolo = state.tracks.any { it.solo }
                 val playing = state.isPlaying
+                val blockTimeSec = currentPlayheadSample.toDouble() / sr
 
                 for (tr in state.tracks) {
                     val audible = !tr.muted && (!anySolo || tr.solo)
@@ -495,7 +529,7 @@ class AudioEngine {
                     // Per-track live monitoring OR armed recording monitoring
                     val shouldMonitor = io.softwareMonitoring && (tr.monitor || (state.isMonitoring && tr.armed) || (state.isRecording && tr.armed))
                     val proc = trackProcessors.getOrPut(tr.id) { TrackDspProcessor(sr) }
-                    val bypassFxForDirectMon = io.directMonitorBypassFx && shouldMonitor && !playing
+                    val bypassFxForDirectMon = io.directMonitorBypassFx && shouldMonitor
                     if (shouldMonitor && audible && !bypassFxForDirectMon) {
                         for (i in 0 until blockSize) {
                             tL[i] += micFloat[i]
@@ -524,10 +558,12 @@ class AudioEngine {
                         }
                     }
 
-                    val angle = ((tr.pan.coerceIn(-1f, 1f) + 1f) * 0.25f) * PI.toFloat()
+                    val autoPan = evaluateAutomation(tr.panPoints, blockTimeSec, tr.pan).coerceIn(-1f, 1f)
+                    val autoVol = evaluateAutomation(tr.volumePoints, blockTimeSec, tr.volume).coerceIn(0f, 1.3f)
+                    val angle = ((autoPan + 1f) * 0.25f) * PI.toFloat()
                     val panL = cos(angle) * 1.414f
                     val panR = sin(angle) * 1.414f
-                    val gain = if (audible) tr.volume else 0f
+                    val gain = if (audible) autoVol else 0f
 
                     var pk = 0f
                     for (i in 0 until blockSize) {
@@ -634,15 +670,14 @@ class AudioEngine {
 
                 if (playing) {
                     currentPlayheadSample += blockSize
-                    var maxEndSec = 8.0
-                    for (tr in state.tracks) {
-                        for (c in tr.clips) {
-                            if (c.endSec > maxEndSec) maxEndSec = c.endSec
+                    val curSec = currentPlayheadSample.toDouble() / sr
+                    if (!state.isRecording && (state.loopEnabled || io.autoLoop)) {
+                        val lStart = state.loopStartSec.coerceAtLeast(0.0)
+                        val lEnd = state.loopEndSec.coerceAtLeast(lStart + 0.5)
+                        if (curSec >= lEnd) {
+                            currentPlayheadSample = (lStart * sr).toLong()
+                            lastMetronomeBeat = -1
                         }
-                    }
-                    if (!state.isRecording && io.autoLoop && currentPlayheadSample.toDouble() / sr > maxEndSec + 0.5) {
-                        currentPlayheadSample = 0L
-                        lastMetronomeBeat = -1
                     }
                 }
             }
@@ -650,6 +685,23 @@ class AudioEngine {
             try { track.stop(); track.release() } catch (_: Throwable) {}
             try { recorder?.stop(); recorder?.release() } catch (_: Throwable) {}
         }
+    }
+
+    private fun evaluateAutomation(points: List<AutomationPoint>, timeSec: Double, fallback: Float): Float {
+        if (points.isEmpty()) return fallback
+        if (points.size == 1) return points.first().value
+        if (timeSec <= points.first().timeSec) return points.first().value
+        if (timeSec >= points.last().timeSec) return points.last().value
+        for (i in 0 until points.size - 1) {
+            val a = points[i]
+            val b = points[i + 1]
+            if (timeSec in a.timeSec..b.timeSec) {
+                val span = (b.timeSec - a.timeSec).coerceAtLeast(0.0001)
+                val t = ((timeSec - a.timeSec) / span).toFloat()
+                return a.value + (b.value - a.value) * t
+            }
+        }
+        return fallback
     }
 
     private fun mixTrackClipsInto(
@@ -670,11 +722,24 @@ class AudioEngine {
             val from = max(startSample, clipStart)
             val to = min(startSample + count, clipEnd)
             val src = clip.samples
+            val clipLenSamples = (clipEnd - clipStart).coerceAtLeast(1L)
+            val fadeInSamp = (clip.fadeInSec * srD).toLong().coerceAtLeast(0L)
+            val fadeOutSamp = (clip.fadeOutSec * srD).toLong().coerceAtLeast(0L)
+            val clipGain = clip.gain.coerceIn(0f, 2.5f)
             for (s in from until to) {
-                val srcIdx = (s - clipStart + offsetSamples).toInt()
+                val rel = s - clipStart
+                val rawIdx = (rel + offsetSamples).toInt()
+                val srcIdx = if (clip.reversed) (src.size - 1 - rawIdx) else rawIdx
                 if (srcIdx in src.indices) {
+                    var env = clipGain
+                    if (fadeInSamp > 0L && rel < fadeInSamp) {
+                        env *= (rel.toFloat() / fadeInSamp.toFloat()).coerceIn(0f, 1f)
+                    }
+                    if (fadeOutSamp > 0L && rel > clipLenSamples - fadeOutSamp) {
+                        env *= ((clipLenSamples - rel).toFloat() / fadeOutSamp.toFloat()).coerceIn(0f, 1f)
+                    }
                     val outIdx = (s - startSample).toInt()
-                    val v = src[srcIdx]
+                    val v = src[srcIdx] * env
                     outL[outIdx] += v
                     outR[outIdx] += v
                 }
@@ -684,9 +749,9 @@ class AudioEngine {
 
     /**
      * Offline bounce/render of the entire studio session through all active FX & Mastering Suite
-     * into a real stereo 16-bit PCM WAV stream at the active studio sample rate.
+     * into stereo FloatArrays (reused by WAV, M4A AAC-LC, and MP3 export paths).
      */
-    fun renderToWav(state: StudioUiState, outStream: OutputStream) {
+    fun renderStereoPcm(state: StudioUiState): Triple<FloatArray, FloatArray, Int> {
         val sr = activeSampleRate
         val bs = 1024
         val durationSec = (state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec } ?: 8.0)
@@ -762,6 +827,11 @@ class AudioEngine {
             pos += n
         }
 
+        return Triple(left, right, sr)
+    }
+
+    fun renderToWav(state: StudioUiState, outStream: OutputStream) {
+        val (left, right, sr) = renderStereoPcm(state)
         WavCodec.writeStereoWav(outStream, left, right, sr)
     }
 }

@@ -924,3 +924,219 @@ internal fun OneKnobBigEditor(
         }
     }
 }
+
+// 8. VOCAL HARMONIZER 2 (exact recreation of user's Screenshot_20261222-011046.png)
+@Composable
+internal fun VocalHarmonizer2Editor(
+    p: VocalHarmonizer2Params,
+    onChange: (VocalHarmonizer2Params) -> Unit
+) {
+    var selVoiceIdx by remember { mutableIntStateOf(0) }
+    val safeIdx = selVoiceIdx.coerceIn(0, (p.voices.size - 1).coerceAtLeast(0))
+    val selVoice = p.voices.getOrNull(safeIdx)
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF1F2227))
+            .border(1.dp, Color(0xFF3E434D), RoundedCornerShape(4.dp))
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Left: Voice chips + visual orange vertical Pan/Gain voice stage with M/S toggles
+        Column(
+            modifier = Modifier
+                .weight(1.2f)
+                .fillMaxHeight()
+                .background(Color(0xFF252830), RoundedCornerShape(4.dp))
+                .border(1.dp, Color(0xFF454B57), RoundedCornerShape(4.dp))
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Voices", fontSize = 10.sp, color = TextSecondary, fontWeight = FontWeight.Bold)
+                p.voices.forEachIndexed { idx, v ->
+                    val isSel = idx == safeIdx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (isSel) Color(0xFFEB8A35) else Color(0xFF2F333B))
+                            .border(1.dp, if (isSel) Color(0xFFFFCA8A) else Color(0xFF5D6472), RoundedCornerShape(4.dp))
+                            .clickable { selVoiceIdx = idx }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(v.label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (isSel) ChassisDeep else TextPrimary)
+                    }
+                }
+                if (p.voices.size < 6) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
+                            .clickable {
+                                val presets = listOf(3, 4, 7, -5, -12, 12)
+                                val nextSemi = presets[p.voices.size % presets.size]
+                                val nextPan = if (p.voices.size % 2 == 0) -0.55f else 0.55f
+                                onChange(p.copy(voices = p.voices + HarmonizerVoice(intervalSemitones = nextSemi, pan = nextPan)))
+                                selVoiceIdx = p.voices.size
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("+", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Visual voice stage: orange vertical bars positioned by Pan & Gain!
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .background(Color(0xFF1D2026), RoundedCornerShape(3.dp))
+                    .border(1.dp, Color(0xFF393E47), RoundedCornerShape(3.dp))
+            ) {
+                val stageW = maxWidth
+                val stageH = maxHeight
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val midX = size.width / 2f
+                    drawLine(Color(0xFF454B57), Offset(midX, 0f), Offset(midX, size.height), 1.dp.toPx())
+                    listOf(0.15f, 0.40f, 0.65f, 0.85f).forEach { frac ->
+                        drawLine(Color(0xFF31353E), Offset(0f, size.height * frac), Offset(size.width, size.height * frac), 1.dp.toPx())
+                    }
+                }
+                Text("+6", fontSize = 8.sp, color = TextMuted, modifier = Modifier.padding(4.dp))
+                Text("0", fontSize = 8.sp, color = TextMuted, modifier = Modifier.align(Alignment.CenterStart).offset(y = (-14).dp).padding(start = 4.dp))
+                Text("-10", fontSize = 8.sp, color = TextMuted, modifier = Modifier.align(Alignment.BottomStart).offset(y = (-16).dp).padding(start = 4.dp))
+                Text("L", fontSize = 8.sp, color = TextMuted, modifier = Modifier.align(Alignment.BottomStart).padding(6.dp))
+                Text("Pan", fontSize = 8.sp, color = TextMuted, modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp))
+                Text("R", fontSize = 8.sp, color = TextMuted, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp))
+
+                p.voices.forEachIndexed { idx, v ->
+                    val isSel = idx == safeIdx
+                    val normX = ((v.pan + 1f) / 2f).coerceIn(0.08f, 0.92f)
+                    val normGain = ((v.gainDb + 18f) / 24f).coerceIn(0.18f, 0.88f)
+                    val xOff = (stageW * normX) - 20.dp
+                    val barH = stageH * normGain
+                    Column(
+                        modifier = Modifier
+                            .offset(x = xOff)
+                            .align(Alignment.BottomStart)
+                            .width(40.dp)
+                            .clickable { selVoiceIdx = idx },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(17.dp))
+                                .background(if (v.muted) Color(0xFF4B4B4B) else Color(0xFFEB8A35))
+                                .border(if (isSel) 2.dp else 1.dp, if (isSel) Color.White else Color.Transparent, RoundedCornerShape(17.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(v.label, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ChassisDeep)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(10.dp)
+                                .height((barH - 36.dp).coerceAtLeast(18.dp))
+                                .background(Color(0xFF8A5020))
+                        )
+                    }
+                }
+            }
+
+            // M / S for selected voice
+            if (selVoice != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ExtTogglePill("M", selVoice.muted, AccentRed) {
+                        onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(muted = !v.muted) else v }))
+                    }
+                    ExtTogglePill("S", selVoice.solo, AccentAmber) {
+                        onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(solo = !v.solo) else v }))
+                    }
+                    Text("Voice Pan ${(selVoice.pan * 100).toInt()}%", fontSize = 9.sp, color = TextSecondary)
+                }
+            }
+        }
+
+        // Right: Top blue Dry/Wet/Spread + Auto, Bottom orange Interval/Fine tune/Delay/Formant + Delete
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF252830), RoundedCornerShape(4.dp))
+                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ExtTogglePill(if (p.autoKey) "Auto Key: ON" else "Manual Key", p.autoKey, AccentCyan, Modifier.weight(1f)) {
+                        onChange(p.copy(autoKey = !p.autoKey))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    RotaryKnob("Dry", p.dryDb, -24f..12f, 0f, { onChange(p.copy(dryDb = it)) }, AccentCyan, 44.dp, String.format("%.1fdB", p.dryDb), bipolar = true)
+                    RotaryKnob("Wet", p.wetDb, -24f..12f, 0f, { onChange(p.copy(wetDb = it)) }, AccentCyan, 44.dp, String.format("%.1fdB", p.wetDb), bipolar = true)
+                    RotaryKnob("Spread", p.spread * 100f, 0f..100f, 65f, { onChange(p.copy(spread = it / 100f)) }, AccentCyan, 44.dp, "${(p.spread * 100).toInt()}%")
+                }
+            }
+
+            if (selVoice != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(Color(0xFF252830), RoundedCornerShape(4.dp))
+                        .border(1.dp, Color(0xFFEB8A35).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        RotaryKnob("Interval", selVoice.intervalSemitones.toFloat(), -12f..12f, 5f, { val semi = it.toInt(); onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(intervalSemitones = semi) else v })) }, Color(0xFFEB8A35), 42.dp, selVoice.label, bipolar = true)
+                        RotaryKnob("Fine", selVoice.fineTuneCents, -50f..50f, 0f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(fineTuneCents = it) else v })) }, Color(0xFFEB8A35), 42.dp, "${selVoice.fineTuneCents.toInt()}ct", bipolar = true)
+                        RotaryKnob("Gain", selVoice.gainDb, -18f..6f, -3f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(gainDb = it) else v })) }, Color(0xFFEB8A35), 42.dp, String.format("%.0fdB", selVoice.gainDb))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RotaryKnob("Delay", selVoice.delayMs, 0f..80f, 0f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(delayMs = it) else v })) }, Color(0xFFEB8A35), 42.dp, "${selVoice.delayMs.toInt()}ms")
+                        RotaryKnob("Formant", selVoice.formantPct, 50f..150f, 100f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(formantPct = it) else v })) }, Color(0xFFEB8A35), 42.dp, "${selVoice.formantPct.toInt()}%")
+                        RotaryKnob("Pan", selVoice.pan, -1f..1f, 0f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(pan = it) else v })) }, Color(0xFFEB8A35), 42.dp, "${(selVoice.pan * 100).toInt()}", bipolar = true)
+                        if (p.voices.size > 1) {
+                            ExtTogglePill("DEL", false, AccentRed) {
+                                onChange(p.copy(voices = p.voices.filterIndexed { i, _ -> i != safeIdx }))
+                                selVoiceIdx = 0
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

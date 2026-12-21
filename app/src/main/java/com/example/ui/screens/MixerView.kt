@@ -113,7 +113,7 @@ private fun AeConsoleChannelStrip(
 
     Column(
         modifier = Modifier
-            .width(122.dp)
+            .width(94.dp)
             .fillMaxHeight()
             .background(bgStrip)
             .border(width = 1.dp, color = if (isSelected) AccentAmber.copy(alpha = 0.7f) else Color(0xFF121212))

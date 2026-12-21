@@ -33,8 +33,34 @@ enum class MasterProfile(val label: String, val subtitle: String) {
     UNIVERSAL("Universal", "Balanced punch & clarity"),
     FIRE("Fire", "Deep bass & loud modern shine"),
     CLARITY("Clarity", "Crisp vocal air & separation"),
-    TAPE("Tape", "Warm analog glue & smooth highs")
+    TAPE("Tape", "Warm analog glue & smooth highs"),
+    GRAND_STUDIO("Grand Studio", "Flagship analog console mastering")
 }
+
+enum class ExportFormat(val label: String, val ext: String, val mime: String, val subtitle: String) {
+    WAV("WAV", "wav", "audio/wav", "Lossless 16-bit PCM Studio Master"),
+    M4A("M4A (AAC)", "m4a", "audio/mp4", "High-quality 256 kbps AAC for streaming"),
+    MP3("MP3", "mp3", "audio/mpeg", "Universal sharing format (if supported)")
+}
+
+enum class AutomationMode(val label: String) {
+    OFF("Auto: Off"),
+    VOLUME("Volume"),
+    PAN("Pan")
+}
+
+data class AutomationPoint(
+    val timeSec: Double,
+    val value: Float // 0..1.2 for volume, -1..1 for pan
+)
+
+data class ProjectSummary(
+    val id: String,
+    val name: String,
+    val bpm: Int,
+    val trackCount: Int,
+    val updatedAtMs: Long
+)
 
 enum class CountInBars(val bars: Int, val label: String) {
     OFF(0, "Off"),
@@ -57,11 +83,11 @@ data class AudioIoSettings(
     val lowLatencyMode: Boolean = true,
     val inputGainDb: Float = 0f,
     val softwareMonitoring: Boolean = true,
-    val directMonitorBypassFx: Boolean = false,
-    val latencyOffsetMs: Float = 32f,
-    val countInBars: CountInBars = CountInBars.ONE,
-    val metronomeInRecord: Boolean = true,
-    val metronomeVolume: Float = 0.28f,
+    val directMonitorBypassFx: Boolean = true,
+    val latencyOffsetMs: Float = 24f,
+    val countInBars: CountInBars = CountInBars.OFF,
+    val metronomeInRecord: Boolean = false,
+    val metronomeVolume: Float = 0.24f,
     val autoLoop: Boolean = true,
     val snapToGrid: Boolean = true,
     val dcOffsetRemoval: Boolean = true,
@@ -73,7 +99,7 @@ data class AudioIoSettings(
 }
 
 enum class FxCategory(val label: String) {
-    ALL("All (41)"),
+    ALL("All (42)"),
     ONE_KNOB("One-Knob"),
     VOCAL("Vocal & Tune"),
     EQ_DYN("EQ & Dynamics"),
@@ -87,9 +113,10 @@ enum class FxType(
     val category: FxCategory,
     val accentHex: Long
 ) {
-    // Vocal & Tune (6)
+    // Vocal & Tune (7)
     GRAND_TUNE("VOCAL TUNE PRO", "Vocal PRO", FxCategory.VOCAL, 0xFFF5A65B),
     VOCAL_HARMONIZER("Vocal Harmonizer", "Harmonizer", FxCategory.VOCAL, 0xFFEFA04A),
+    VOCAL_HARMONIZER_2("Vocal Harmonizer 2", "Harmonizer 2", FxCategory.VOCAL, 0xFF38BDF8),
     TUNE_EQ("Tune EQ", "Tune EQ", FxCategory.VOCAL, 0xFFF0B46E),
     VOCAL_ENHANCER("Vocal Enhancer", "Enhancer", FxCategory.VOCAL, 0xFF39E55A),
     DE_ESSER("De-Esser", "De-Esser", FxCategory.VOCAL, 0xFFFFB74D),
@@ -117,7 +144,7 @@ enum class FxType(
     PHASER("Phaser", "Phaser", FxCategory.MOD_SPACE, 0xFF93C5FD),
     TREMOLO("Tremolo", "Tremolo", FxCategory.MOD_SPACE, 0xFFFCD34D),
 
-    // Amp & Creative (4) + Vintage + 5 Pictured Pro FX + 7 BandLab One-Knob FX
+    // Amp & Creative + Vintage + 5 Pictured Pro FX + 7 BandLab One-Knob FX
     GUITAR_AMP("Guitar Amp / Drive", "Amp Sim", FxCategory.AMP_CREATIVE, 0xFFEF4444),
     SATURATOR("Tape Saturator", "Saturator", FxCategory.AMP_CREATIVE, 0xFFF97316),
     TELEPHONE("Telephone FX", "Telephone", FxCategory.AMP_CREATIVE, 0xFFEAB308),
@@ -192,6 +219,38 @@ data class HarmonizerParams(
     val interval2: Float = 7f,
     val spread: Float = 0.65f,
     val mix: Float = 0.35f
+)
+
+data class HarmonizerVoice(
+    val id: String = UUID.randomUUID().toString(),
+    val intervalSemitones: Int = 5,
+    val fineTuneCents: Float = 0f,
+    val delayMs: Float = 0f,
+    val formantPct: Float = 100f,
+    val gainDb: Float = -3f,
+    val pan: Float = 0f, // -1..1
+    val muted: Boolean = false,
+    val solo: Boolean = false
+) {
+    val label: String
+        get() = when {
+            intervalSemitones == 12 -> "+Oct"
+            intervalSemitones == -12 -> "-Oct"
+            intervalSemitones > 0 -> "+$intervalSemitones"
+            else -> "$intervalSemitones"
+        }
+}
+
+data class VocalHarmonizer2Params(
+    val enabled: Boolean = false,
+    val autoKey: Boolean = true,
+    val dryDb: Float = 0f,
+    val wetDb: Float = 0f,
+    val spread: Float = 0.65f,
+    val voices: List<HarmonizerVoice> = listOf(
+        HarmonizerVoice(id = "v1", intervalSemitones = 5, pan = -0.35f, gainDb = -3f, formantPct = 115f),
+        HarmonizerVoice(id = "v2", intervalSemitones = 12, pan = 0.35f, gainDb = -3f, formantPct = 105f)
+    )
 )
 
 data class TuneEqParams(
@@ -508,6 +567,7 @@ data class OneKnobParams(
 data class TrackFxChain(
     val grandTune: GrandTuneParams = GrandTuneParams(),
     val harmonizer: HarmonizerParams = HarmonizerParams(),
+    val vocalHarmonizer2: VocalHarmonizer2Params = VocalHarmonizer2Params(),
     val tuneEq: TuneEqParams = TuneEqParams(),
     val vocalEnhancer: VocalEnhancerParams = VocalEnhancerParams(),
     val deEsser: DeEsserParams = DeEsserParams(),
@@ -551,6 +611,7 @@ data class TrackFxChain(
     fun isEnabled(type: FxType): Boolean = when (type) {
         FxType.GRAND_TUNE -> grandTune.enabled
         FxType.VOCAL_HARMONIZER -> harmonizer.enabled
+        FxType.VOCAL_HARMONIZER_2 -> vocalHarmonizer2.enabled
         FxType.TUNE_EQ -> tuneEq.enabled
         FxType.VOCAL_ENHANCER -> vocalEnhancer.enabled
         FxType.DE_ESSER -> deEsser.enabled
@@ -617,7 +678,12 @@ data class AudioClip(
     val samples: FloatArray,
     val sampleRate: Int = 44100,
     val peaks: FloatArray,
-    val colorHex: Long
+    val colorHex: Long,
+    val gain: Float = 1.0f, // 0..2.0 linear fader on clip
+    val fadeInSec: Float = 0f,
+    val fadeOutSec: Float = 0f,
+    val transposeSemitones: Int = 0,
+    val reversed: Boolean = false
 ) {
     val endSec: Double get() = startSec + durationSec
 }
@@ -637,7 +703,9 @@ data class StudioTrack(
     val routing: RoutingBus = RoutingBus.MST,
     val clips: List<AudioClip> = emptyList(),
     val fx: TrackFxChain = TrackFxChain(),
-    val mixerPage: Int = 0 // 0=Fader/Pan, 1=Inserts+3BandEQ, 2=Routing+Sends
+    val mixerPage: Int = 0, // 0=Fader/Pan, 1=Inserts+3BandEQ, 2=Routing+Sends
+    val volumePoints: List<AutomationPoint> = emptyList(),
+    val panPoints: List<AutomationPoint> = emptyList()
 )
 
 data class MeterSnapshot(
@@ -705,7 +773,16 @@ data class StudioUiState(
     val isExporting: Boolean = false,
     val statusMessage: String? = null,
     val canUndo: Boolean = false,
-    val canRedo: Boolean = false
+    val canRedo: Boolean = false,
+    val showLauncherHub: Boolean = true,
+    val currentProjectId: String = "default_session",
+    val currentProjectName: String = "Untitled Session",
+    val recentProjects: List<ProjectSummary> = emptyList(),
+    val loopEnabled: Boolean = true,
+    val loopStartSec: Double = 0.0,
+    val loopEndSec: Double = 8.27,
+    val automationMode: AutomationMode = AutomationMode.OFF,
+    val showExportDialog: Boolean = false
 )
 
 // Audio Evolution Mobile iconic clip colors (Crimson drums, Magenta guitar, Violet piano, Royal Blue bass/vocal)
