@@ -1,0 +1,178 @@
+package com.example
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.StudioTab
+import com.example.ui.screens.*
+import com.example.ui.theme.*
+import com.example.viewmodel.StudioViewModel
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MyApplicationTheme {
+                GrandAudioStudioApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun GrandAudioStudioApp(viewModel: StudioViewModel = viewModel()) {
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.restartEngineWithMicPermission()
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { viewModel.importAudio(context, it) }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("audio/wav")
+    ) { uri ->
+        uri?.let { viewModel.exportMasterWav(context, it) }
+    }
+
+    // Start real-time audio engine on first launch
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        viewModel.startEngine(granted)
+    }
+
+    // Show status snackbar notifications
+    LaunchedEffect(state.statusMessage) {
+        state.statusMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+            viewModel.clearStatus()
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ChassisDeep),
+        containerColor = ChassisDeep,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            TransportBar(
+                state = state,
+                onRtz = viewModel::rtz,
+                onTogglePlay = viewModel::togglePlay,
+                onToggleRecord = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        if (!state.hasMicPermission) viewModel.restartEngineWithMicPermission()
+                        viewModel.toggleRecord()
+                    }
+                },
+                onToggleMonitor = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted && !state.isMonitoring) {
+                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        viewModel.toggleMonitor()
+                    }
+                },
+                onToggleMetronome = viewModel::toggleMetronome,
+                onBpmDelta = viewModel::adjustBpm,
+                onSelectTab = viewModel::selectTab
+            )
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Crossfade(
+                    targetState = state.activeTab,
+                    animationSpec = tween(160),
+                    label = "studio_tab_transition"
+                ) { tab ->
+                    when (tab) {
+                        StudioTab.ARRANGE -> ArrangeView(
+                            state = state,
+                            onSelectTrack = viewModel::selectTrack,
+                            onOpenTrackFx = viewModel::openTrackFx,
+                            onUpdateTrack = viewModel::updateTrack,
+                            onSelectClip = viewModel::selectClip,
+                            onMoveClip = viewModel::moveClip,
+                            onSeek = viewModel::seekTo,
+                            onSplit = viewModel::splitSelectedClip,
+                            onDup = viewModel::duplicateSelectedClip,
+                            onTrimLeft = viewModel::trimSelectedClipLeft,
+                            onTrimRight = viewModel::trimSelectedClipRight,
+                            onDeleteClip = viewModel::deleteSelectedClip,
+                            onZoomIn = viewModel::zoomIn,
+                            onZoomOut = viewModel::zoomOut,
+                            onAddTrack = viewModel::addTrack,
+                            onImportAudio = { importLauncher.launch(arrayOf("audio/*")) }
+                        )
+                        StudioTab.MIXER -> MixerView(
+                            state = state,
+                            onSelectTrack = viewModel::selectTrack,
+                            onOpenTrackFx = viewModel::openTrackFx,
+                            onUpdateTrack = viewModel::updateTrack,
+                            onCycleRouting = viewModel::cycleRouting,
+                            onUpdateMaster = viewModel::updateMaster
+                        )
+                        StudioTab.FX -> FxRackView(
+                            state = state,
+                            onSelectTrack = viewModel::selectTrack,
+                            onSelectCategory = viewModel::selectFxCategory,
+                            onSelectFx = viewModel::selectFx,
+                            onSetPanelMode = viewModel::setFxPanelMode,
+                            onToggleFxEnabled = viewModel::toggleFxEnabled,
+                            onUpdateFx = viewModel::updateSelectedTrackFx,
+                            onUpdateSendReverb = viewModel::updateSendReverb,
+                            onUpdateSendDelay = viewModel::updateSendDelay
+                        )
+                        StudioTab.MASTER -> MasterView(
+                            state = state,
+                            onUpdateMaster = viewModel::updateMaster,
+                            onExportWav = { exportLauncher.launch("grand_audio_master.wav") }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

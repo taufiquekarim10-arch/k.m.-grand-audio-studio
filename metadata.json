@@ -1,0 +1,6 @@
+{
+  "name": "Grand Audio",
+  "description": "Mobile multitrack DAW studio with Arrange timeline, hardware console mixer, 23 insert FX including Grand Tune and PEQ-2, send reverb/delay, and mastering suite with WAV export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
