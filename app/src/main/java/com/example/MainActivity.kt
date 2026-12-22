@@ -120,7 +120,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
 
     if (showSplash) {
         StudioSplashView(
-            versionName = "3.2",
+            versionName = "3.4",
             onFinished = { showSplash = false }
         )
         return

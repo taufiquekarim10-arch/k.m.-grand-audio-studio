@@ -87,16 +87,29 @@ fun MixerView(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            state.tracks.forEach { track ->
-                GoldConsoleChannelStrip(
-                    track = track,
-                    isSelected = track.id == state.selectedTrackId,
-                    peakLevel = state.meters.trackPeaks[track.id] ?: 0f,
-                    onSelect = { onSelectTrack(track.id) },
-                    onOpenFx = { onOpenTrackFx(track.id) },
-                    onToggleMonitor = { onToggleMonitor(track.id) },
-                    onUpdate = { transform -> onUpdateTrack(track.id, transform) }
-                )
+            if (state.tracks.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxHeight().widthIn(min = 240.dp).padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No tracks yet — tap ADD in Arrange to create your first channel.",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+            } else {
+                state.tracks.forEach { track ->
+                    GoldConsoleChannelStrip(
+                        track = track,
+                        isSelected = track.id == state.selectedTrackId,
+                        peakLevel = state.meters.trackPeaks[track.id] ?: 0f,
+                        onSelect = { onSelectTrack(track.id) },
+                        onOpenFx = { onOpenTrackFx(track.id) },
+                        onToggleMonitor = { onToggleMonitor(track.id) },
+                        onUpdate = { transform -> onUpdateTrack(track.id, transform) }
+                    )
+                }
             }
         }
 

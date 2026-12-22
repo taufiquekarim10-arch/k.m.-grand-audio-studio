@@ -554,6 +554,7 @@ fun VerticalHardwareFader(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1.2f,
     onValueChange: (Float) -> Unit,
     accentColor: Color = AccentAmber,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val currentOnChange by rememberUpdatedState(onValueChange)
@@ -564,15 +565,15 @@ fun VerticalHardwareFader(
 
     Box(
         modifier = modifier
-            .widthIn(min = 48.dp)
+            .widthIn(min = if (compact) 34.dp else 48.dp)
             .pointerInput(valueRange) {
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitPointerEvent().changes.firstOrNull { it.pressed && !it.previousPressed } ?: continue
-                        val topPad = 19.dp.toPx()
-                        val usableH = (size.height - 38.dp.toPx()).coerceAtLeast(1f)
+                        val topPad = 17.dp.toPx()
+                        val usableH = (size.height - 34.dp.toPx()).coerceAtLeast(1f)
                         val thumbY = topPad + (1f - currentNorm) * usableH
-                        val hitThumb = kotlin.math.abs(down.position.y - thumbY) <= 32.dp.toPx()
+                        val hitThumb = kotlin.math.abs(down.position.y - thumbY) <= (if (compact) 26.dp else 32.dp).toPx()
                         if (!hitThumb) {
                             // Let parent verticalScroll handle the swipe without accidentally changing volume!
                             continue
@@ -596,31 +597,33 @@ fun VerticalHardwareFader(
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width * 0.44f
-            val topPad = 19.dp.toPx()
-            val botPad = 19.dp.toPx()
+            val cx = if (compact) size.width * 0.40f else size.width * 0.44f
+            val topPad = 17.dp.toPx()
+            val botPad = 17.dp.toPx()
             val trackH = (size.height - topPad - botPad).coerceAtLeast(10f)
 
             // Recessed dark groove
             drawRoundRect(
                 color = Color(0xFF101010),
-                topLeft = Offset(cx - 2.5.dp.toPx(), topPad),
-                size = Size(5.dp.toPx(), trackH),
+                topLeft = Offset(cx - 2.2.dp.toPx(), topPad),
+                size = Size(4.4.dp.toPx(), trackH),
                 cornerRadius = CornerRadius(2.dp.toPx())
             )
 
-            // Tick marks matching Audio Evolution mixer (6, 0, -6, -12, -24, -inf)
+            // Tick marks matching Audio Evolution / Cubasis mixer (6, 0, -6, -12, -24, -inf)
+            val tickOuter = if (compact) 11.dp.toPx() else 15.dp.toPx()
+            val tickInner = if (compact) 5.5.dp.toPx() else 8.dp.toPx()
             for (i in 0..5) {
                 val ty = topPad + (i / 5f) * trackH
                 val col = if (i == 1) AccentAmber else TextMuted
-                drawLine(col, Offset(cx - 16.dp.toPx(), ty), Offset(cx - 8.dp.toPx(), ty), 1.dp.toPx())
-                drawLine(col, Offset(cx + 8.dp.toPx(), ty), Offset(cx + 15.dp.toPx(), ty), 1.dp.toPx())
+                drawLine(col, Offset(cx - tickOuter, ty), Offset(cx - tickInner, ty), 1.dp.toPx())
+                drawLine(col, Offset(cx + tickInner, ty), Offset(cx + tickOuter, ty), 1.dp.toPx())
             }
 
-            // Metallic 3D ribbed silver fader cap (matching Image 5!)
+            // Metallic 3D ribbed silver fader cap
             val thumbY = topPad + (1f - norm) * trackH
-            val capW = 28.dp.toPx()
-            val capH = 34.dp.toPx()
+            val capW = if (compact) 21.dp.toPx() else 28.dp.toPx()
+            val capH = if (compact) 28.dp.toPx() else 34.dp.toPx()
             val capTop = thumbY - capH / 2f
             // Drop shadow
             drawRoundRect(
@@ -644,18 +647,18 @@ fun VerticalHardwareFader(
                 color = Color(0xFF222222),
                 start = Offset(cx - capW / 2f + 1.dp.toPx(), thumbY),
                 end = Offset(cx + capW / 2f - 1.dp.toPx(), thumbY),
-                strokeWidth = 3.dp.toPx()
+                strokeWidth = 2.6.dp.toPx()
             )
             drawLine(
                 color = Color(0xFF555555),
-                start = Offset(cx - capW / 2f + 2.dp.toPx(), capTop + 6.dp.toPx()),
-                end = Offset(cx + capW / 2f - 2.dp.toPx(), capTop + 6.dp.toPx()),
+                start = Offset(cx - capW / 2f + 2.dp.toPx(), capTop + 5.dp.toPx()),
+                end = Offset(cx + capW / 2f - 2.dp.toPx(), capTop + 5.dp.toPx()),
                 strokeWidth = 1.dp.toPx()
             )
             drawLine(
                 color = Color(0xFF555555),
-                start = Offset(cx - capW / 2f + 2.dp.toPx(), capTop + capH - 6.dp.toPx()),
-                end = Offset(cx + capW / 2f - 2.dp.toPx(), capTop + capH - 6.dp.toPx()),
+                start = Offset(cx - capW / 2f + 2.dp.toPx(), capTop + capH - 5.dp.toPx()),
+                end = Offset(cx + capW / 2f - 2.dp.toPx(), capTop + capH - 5.dp.toPx()),
                 strokeWidth = 1.dp.toPx()
             )
         }
@@ -664,12 +667,12 @@ fun VerticalHardwareFader(
             modifier = Modifier
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
-                .padding(vertical = 12.dp, horizontal = 1.dp),
+                .padding(vertical = 10.dp, horizontal = if (compact) 0.dp else 1.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.Start
         ) {
-            listOf("6", "0", "-6", "-12", "-24", "-inf").forEach { lbl ->
-                Text(lbl, style = MaterialTheme.typography.labelSmall, fontSize = 7.sp, color = TextMuted)
+            listOf("6", "0", "-6", "-12", "-24", "-∞").forEach { lbl ->
+                Text(lbl, style = MaterialTheme.typography.labelSmall, fontSize = if (compact) 6.sp else 7.sp, color = TextMuted)
             }
         }
     }

@@ -41,7 +41,9 @@ class AudioEngine {
     @Volatile
     private var activeUnderruns: Int = 0
     @Volatile
-    private var activeLowLatency: Boolean = true
+    private var activeLowLatency: Boolean = false
+    @Volatile
+    private var activeHeavyMonitorFx: Boolean = false
 
     private val running = AtomicBoolean(false)
     private val playTestPulseFlag = AtomicBoolean(false)
@@ -126,7 +128,8 @@ class AudioEngine {
         val sr = activeSampleRate
         val burst = queryNativeBurst()
         val extOut = isHeadphonesOrExternalOut()
-        val mode = if (activeLowLatency) "FastMixer Low-Latency (PCM16)" else "Studio Normal Mixer (PCM16)"
+        val mode = if (activeLowLatency) "FastMixer (Experimental PCM16)" else "Studio Normal Mixer (PCM16 Zero-Crackle)"
+        val monPath = if (activeHeavyMonitorFx) "Heavy FX Active (Denoiser / Tune adds latency)" else "n-Track Live Monitor (Low Latency)"
         val outRoute = if (extOut) "Headphones / External Audio" else "Built-in Speaker (Safety Guard ON)"
         val estMs = if (activeBufferFrames > 0) (activeBufferFrames * 1000f) / sr else (activeBlockSize * 1000f) / sr
         return buildString {
@@ -134,6 +137,7 @@ class AudioEngine {
             appendLine("Block Size: $activeBlockSize smp (Burst: $burst)")
             appendLine("Track Buffer: ${if (activeBufferFrames > 0) "$activeBufferFrames frames" else "Auto"}")
             appendLine("Est. Out Latency: ${String.format("%.1f", estMs)} ms")
+            appendLine("Monitor Path: $monPath")
             appendLine("Engine Mode: $mode")
             appendLine("Output Route: $outRoute")
             appendLine("Underruns: $activeUnderruns")
@@ -365,9 +369,9 @@ class AudioEngine {
         val track = builder.build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings.lowLatencyMode) {
             try {
-                // FastMixer PCM16 sweet-spot: 4x native burst (~10-16ms) stays clean & ultra-responsive!
+                // Safer FastMixer PCM16 floor (6x burst, min 1024 frames) to prevent burst truncation crackle
                 val burst = queryNativeBurst()
-                val targetFrames = max(burst * 4, 512).coerceAtMost(track.bufferCapacityInFrames)
+                val targetFrames = max(burst * 6, 1024).coerceAtMost(track.bufferCapacityInFrames)
                 track.setBufferSizeInFrames(targetFrames)
             } catch (_: Throwable) {}
         }
@@ -441,7 +445,7 @@ class AudioEngine {
         val minRec = AudioRecord.getMinBufferSize(
             sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(readChunk * 4)
-        val recBufBytes = (minRec * 2).coerceAtLeast(4096)
+        val recBufBytes = (minRec * 3).coerceAtLeast(12288)
         var recorder: AudioRecord? = createBestAudioRecord(sr, recBufBytes, startSettings) ?: return
         val recBuf = ShortArray(readChunk)
         var started = false
@@ -578,22 +582,13 @@ class AudioEngine {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         } catch (_: Throwable) {}
 
-        val nativeBurst = queryNativeBurst()
-        val blockSize = if (startSettings.lowLatencyMode) {
-            max(nativeBurst, 256).coerceAtMost(activeBlockSize.coerceAtLeast(256))
-        } else {
-            activeBlockSize.coerceIn(256, 2048)
-        }
+        val blockSize = activeBlockSize.coerceIn(256, 2048)
 
-        // Rock-solid 16-bit stereo PCM at 1x HAL-guaranteed min buffer (cuts latency ~3x vs 3x min16, zero crackle!)
+        // Rock-solid 16-bit stereo PCM buffer matched to hardware native sample rate (zero crackle on Android 13)
         val min16 = AudioTrack.getMinBufferSize(
             sr, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(blockSize * 4)
-        val bufferBytes = if (startSettings.lowLatencyMode) {
-            max(min16, blockSize * 4 * 3)
-        } else {
-            max(min16, blockSize * 4 * 4)
-        }
+        val bufferBytes = max(min16, blockSize * 4 * 4)
         val track = createStudioAudioTrack(
             sr, AudioFormat.CHANNEL_OUT_STEREO, bufferBytes, useFloat = false, settings = startSettings
         )
@@ -672,7 +667,8 @@ class AudioEngine {
                 }
 
                 if (!trackPlaying) {
-                    // Pre-roll 1 clean block of silence before track.play() — fast wake with zero pop/underrun!
+                    // Pre-roll 2 clean blocks of silence before track.play() so DMA never wakes dry!
+                    writePcmChecked(track, silencePcm, silencePcm.size)
                     writePcmChecked(track, silencePcm, silencePcm.size)
                     try { track.play() } catch (_: Throwable) {}
                     trackPlaying = true
@@ -682,20 +678,23 @@ class AudioEngine {
                 activeLowLatency = io.lowLatencyMode
                 activeBufferFrames = track.bufferSizeInFrames
 
-                // Self-healing underrun guard for FastMixer PCM16 on Android 13
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && io.lowLatencyMode && ++underrunCheckTick >= 30) {
+                // Track underruns cleanly & self-heal if user manually enabled experimental FastMixer
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ++underrunCheckTick >= 30) {
                     underrunCheckTick = 0
                     val ur = track.underrunCount
                     activeUnderruns = ur
-                    if (ur > lastUnderrunCount) {
+                    if (io.lowLatencyMode && ur > lastUnderrunCount) {
                         lastUnderrunCount = ur
                         val cap = track.bufferCapacityInFrames
                         val cur = track.bufferSizeInFrames
+                        val nativeBurst = queryNativeBurst()
                         if (cur < cap) {
                             val next = (cur + nativeBurst * 2).coerceAtMost(cap)
                             try { track.setBufferSizeInFrames(next) } catch (_: Throwable) {}
                             activeBufferFrames = track.bufferSizeInFrames
                         }
+                    } else {
+                        lastUnderrunCount = ur
                     }
                 }
 
@@ -713,6 +712,17 @@ class AudioEngine {
                     spkLpfPrevY = 0f
                 }
 
+                // Detect n-Track-style heavy/lookahead FX on monitored tracks (Denoisers, De-Reverb, Pitch/Harmony)
+                val heavyMonFx = state.tracks.any { tr ->
+                    val monitored = tr.monitor || (state.isMonitoring && tr.armed) || (state.isRecording && tr.armed)
+                    monitored && (
+                        tr.fx.denoiser.enabled || tr.fx.grandDenoiser.enabled || tr.fx.deReverb.enabled ||
+                            tr.fx.grandTune.enabled || tr.fx.vocalTuneLite.enabled ||
+                            tr.fx.harmonizer.enabled || tr.fx.vocalHarmonizer2.enabled || tr.fx.grandHarmonizer.enabled
+                        )
+                }
+                activeHeavyMonitorFx = heavyMonFx
+
                 // Pull continuous samples smoothly from the lock-free SPSC mic ring buffer
                 var inputPeak = 0f
                 if (needMicInput && micActiveFlag.get()) {
@@ -720,18 +730,26 @@ class AudioEngine {
                     val w = ringWriteIdx.get()
                     var avail = (w - r) and ringMask
 
-                    // Tight jitter prefill (5.3ms max) before starting drain
-                    val primeTarget = min(blockSize, 256)
+                    // n-Track style prime: fast 256-sample prefill for light/dry FX, extra cushion for heavy FX
+                    val primeTarget = if (!heavyMonFx) min(blockSize, 256) else blockSize
                     if (!micPrimed && avail >= primeTarget) {
                         micPrimed = true
                     }
 
-                    // Keep live monitor tight so lag never accumulates over time
-                    val maxLag = if (!state.isRecording) blockSize * 2 else blockSize * 6
+                    // Generous jitter headroom + 64-sample crossfade on drift trim (eliminates hard-jump crackling!)
+                    val maxLag = when {
+                        state.isRecording -> max(blockSize * 8, 4096)
+                        heavyMonFx -> max(blockSize * 6, 3072)
+                        else -> max(blockSize * 4, 2048)
+                    }
+                    var trimCrossfade = false
+                    var oldR = r
                     if (micPrimed && avail > maxLag) {
-                        r = (w - blockSize) and ringMask
-                        ringReadIdx.set(r)
-                        avail = blockSize
+                        oldR = r
+                        val targetLag = if (heavyMonFx) blockSize * 2 else min(blockSize * 2, 1024)
+                        r = (w - targetLag) and ringMask
+                        avail = targetLag
+                        trimCrossfade = true
                     }
 
                     // Acoustic Safety Guard when monitoring over built-in phone speaker (no headphones)
@@ -739,12 +757,20 @@ class AudioEngine {
                     for (i in 0 until blockSize) {
                         var s: Float
                         if (micPrimed && avail > 0) {
-                            s = micRing[r]
+                            val newS = micRing[r]
+                            s = if (trimCrossfade && i < 64) {
+                                val fade = i / 64f
+                                val oldS = micRing[(oldR + i) and ringMask]
+                                oldS * (1f - fade) + newS * fade
+                            } else {
+                                newS
+                            }
                             r = (r + 1) and ringMask
                             avail--
                             lastSmoothMic = s
                         } else {
-                            lastSmoothMic *= 0.90f
+                            // Gentle taper prevents buzzing chop on a transient 1-2ms capture stall
+                            lastSmoothMic *= 0.965f
                             if (abs(lastSmoothMic) < 1e-4f) lastSmoothMic = 0f
                             s = lastSmoothMic
                         }

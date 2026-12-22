@@ -148,6 +148,7 @@ object ProjectStorage {
                 put("latencyOffsetMs", state.audioSettings.latencyOffsetMs.toDouble())
                 put("lowLatencyMode", state.audioSettings.lowLatencyMode)
                 put("bufferSize", state.audioSettings.bufferSize)
+                put("audioEngineVersion", 33)
                 put("masterGain", state.master.gain.toDouble())
                 put("master", FxStateCodec.encodeMaster(state.master))
                 put("sendReverb", FxStateCodec.encodeReverb(state.sendReverb))
@@ -273,7 +274,6 @@ object ProjectStorage {
                     )
                 )
             }
-            if (tracks.isEmpty()) return null
             val profile = runCatching { MasterProfile.valueOf(obj.optString("masterProfile", "UNIVERSAL")) }
                 .getOrDefault(MasterProfile.UNIVERSAL)
             val savedMaster = if (obj.has("master")) FxStateCodec.decodeMaster(obj.optJSONObject("master"))
@@ -285,6 +285,14 @@ object ProjectStorage {
             val savedSelFx = runCatching { FxType.valueOf(obj.optString("selectedFx", FxType.COMPRESSOR.name)) }
                 .getOrDefault(FxType.COMPRESSOR)
 
+            val savedEngineVer = obj.optInt("audioEngineVersion", 0)
+            val migratedLowLatency = if (savedEngineVer < 33) false else obj.optBoolean("lowLatencyMode", false)
+            val migratedBuffer = if (savedEngineVer < 33) {
+                obj.optInt("bufferSize", 512).coerceIn(512, 2048)
+            } else {
+                obj.optInt("bufferSize", 512).coerceIn(256, 2048)
+            }
+
             setLastProjectId(context, id)
             LoadedProject(
                 id = id,
@@ -294,7 +302,7 @@ object ProjectStorage {
                 loopEnabled = obj.optBoolean("loopEnabled", true),
                 loopStartSec = obj.optDouble("loopStartSec", 0.0).coerceAtLeast(0.0),
                 loopEndSec = obj.optDouble("loopEndSec", 8.0).coerceAtLeast(1.0),
-                selectedTrackId = obj.optString("selectedTrackId", tracks.first().id),
+                selectedTrackId = obj.optString("selectedTrackId", tracks.firstOrNull()?.id.orEmpty()),
                 metronomeEnabled = obj.optBoolean("metronomeEnabled", false),
                 metronomeInRecord = obj.optBoolean("metronomeInRecord", false),
                 directMonitorBypassFx = obj.optBoolean("directMonitorBypassFx", false),
@@ -304,8 +312,8 @@ object ProjectStorage {
                 sendReverb = savedSendRev,
                 sendDelay = savedSendDly,
                 selectedFx = savedSelFx,
-                lowLatencyMode = obj.optBoolean("lowLatencyMode", true),
-                bufferSize = obj.optInt("bufferSize", 256).coerceIn(256, 2048),
+                lowLatencyMode = migratedLowLatency,
+                bufferSize = migratedBuffer,
                 masterProfile = profile,
                 tracks = tracks
             )

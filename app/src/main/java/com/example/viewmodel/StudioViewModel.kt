@@ -167,7 +167,7 @@ class StudioViewModel : ViewModel() {
                 loopStartSec = loaded.loopStartSec,
                 loopEndSec = loaded.loopEndSec,
                 tracks = loaded.tracks,
-                selectedTrackId = loaded.selectedTrackId.takeIf { id -> loaded.tracks.any { it.id == id } } ?: loaded.tracks.first().id,
+                selectedTrackId = loaded.selectedTrackId.takeIf { id -> loaded.tracks.any { it.id == id } } ?: loaded.tracks.firstOrNull()?.id.orEmpty(),
                 selectedClipId = loaded.tracks.firstOrNull { it.clips.isNotEmpty() }?.clips?.firstOrNull()?.id,
                 metronomeEnabled = loaded.metronomeEnabled,
                 selectedFx = loaded.selectedFx,
@@ -259,15 +259,7 @@ class StudioViewModel : ViewModel() {
         engine.seekTo(0.0)
         val newId = UUID.randomUUID().toString()
         val tracks = if (name == "New Project") {
-            listOf(
-                StudioTrack(
-                    name = "Vocal 1",
-                    colorHex = TRACK_PALETTE[0],
-                    volume = 0.80f,
-                    armed = true,
-                    routing = RoutingBus.MST
-                )
-            )
+            emptyList()
         } else {
             listOf(
                 StudioTrack(
@@ -292,14 +284,14 @@ class StudioViewModel : ViewModel() {
                 currentProjectName = name,
                 bpm = bpm.coerceIn(50, 220),
                 tracks = tracks,
-                selectedTrackId = tracks.first().id,
+                selectedTrackId = tracks.firstOrNull()?.id.orEmpty(),
                 selectedClipId = null,
                 playheadSec = 0.0,
                 isPlaying = false,
                 isRecording = false,
                 countInBeatsRemaining = 0,
                 showLauncherHub = false,
-                statusMessage = "Started: $name ($bpm BPM)"
+                statusMessage = if (tracks.isEmpty()) "New empty project ($bpm BPM) — tap ADD to create a track" else "Started: $name ($bpm BPM)"
             )
         }
         autoSaveNow()
@@ -486,6 +478,19 @@ class StudioViewModel : ViewModel() {
                 )
             }
         } else {
+            // Auto-create an armed vocal track if recording is started on an empty 0-track project
+            if (current.tracks.isEmpty()) {
+                val recTrack = StudioTrack(
+                    name = "Vocal 1",
+                    colorHex = TRACK_PALETTE[0],
+                    volume = 0.80f,
+                    armed = true,
+                    routing = RoutingBus.MST
+                )
+                pushState(recordUndo = true) { st ->
+                    st.copy(tracks = listOf(recTrack), selectedTrackId = recTrack.id)
+                }
+            }
             val bars = current.audioSettings.countInBars.bars
             if (bars <= 0) {
                 pushState { it.copy(isRecording = true, isPlaying = true) }
@@ -630,12 +635,9 @@ class StudioViewModel : ViewModel() {
     }
 
     fun deleteTrack(trackId: String) = pushState(recordUndo = true) { st ->
-        if (st.tracks.size <= 1) {
-            return@pushState st.copy(statusMessage = "At least 1 channel is required")
-        }
         val target = st.tracks.find { it.id == trackId } ?: return@pushState st
         val remaining = st.tracks.filterNot { it.id == trackId }
-        val nextSel = if (st.selectedTrackId == trackId) remaining.first().id else st.selectedTrackId
+        val nextSel = if (st.selectedTrackId == trackId) remaining.firstOrNull()?.id.orEmpty() else st.selectedTrackId
         val nextClip = if (target.clips.any { it.id == st.selectedClipId }) null else st.selectedClipId
         st.copy(
             tracks = remaining,
@@ -993,11 +995,13 @@ class StudioViewModel : ViewModel() {
                 return@launch
             }
             val (pcm, sr) = decodedPair
-            val targetId = _uiState.value.selectedTrackId
-            val color = _uiState.value.tracks.find { it.id == targetId }?.colorHex ?: TRACK_PALETTE[0]
+            val clipName = result.second.substringBeforeLast(".")
+            val curState = _uiState.value
+            val existingTargetId = curState.selectedTrackId.takeIf { id -> curState.tracks.any { it.id == id } }
+            val color = curState.tracks.find { it.id == existingTargetId }?.colorHex ?: TRACK_PALETTE[0]
             val clip = AudioClip(
-                name = result.second.substringBeforeLast("."),
-                startSec = _uiState.value.playheadSec,
+                name = clipName,
+                startSec = curState.playheadSec,
                 durationSec = pcm.size.toDouble() / sr.toDouble(),
                 samples = pcm,
                 sampleRate = sr,
@@ -1005,11 +1009,27 @@ class StudioViewModel : ViewModel() {
                 colorHex = color
             )
             pushState(recordUndo = true) { st ->
-                st.copy(
-                    tracks = st.tracks.map { tr -> if (tr.id == targetId) tr.copy(clips = tr.clips + clip) else tr },
-                    selectedClipId = clip.id,
-                    statusMessage = "Imported ${clip.name}"
-                )
+                if (st.tracks.isEmpty() || existingTargetId == null) {
+                    val newTrack = StudioTrack(
+                        name = clipName.take(16).ifBlank { "Audio 1" },
+                        colorHex = color,
+                        volume = 0.80f,
+                        routing = RoutingBus.MST,
+                        clips = listOf(clip)
+                    )
+                    st.copy(
+                        tracks = st.tracks + newTrack,
+                        selectedTrackId = newTrack.id,
+                        selectedClipId = clip.id,
+                        statusMessage = "Imported ${clip.name}"
+                    )
+                } else {
+                    st.copy(
+                        tracks = st.tracks.map { tr -> if (tr.id == existingTargetId) tr.copy(clips = tr.clips + clip) else tr },
+                        selectedClipId = clip.id,
+                        statusMessage = "Imported ${clip.name}"
+                    )
+                }
             }
         }
     }
