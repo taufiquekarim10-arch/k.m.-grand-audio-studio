@@ -209,6 +209,25 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
     var lastPitchHz: Float = 0f; private set
 
     fun processBlock(inL: FloatArray, inR: FloatArray, count: Int, fx: TrackFxChain) {
+        val anyCore = fx.gateExpander.enabled || fx.denoiser.enabled || fx.deReverb.enabled ||
+            fx.grandTune.enabled || fx.harmonizer.enabled || fx.tuneEq.enabled ||
+            fx.vocalEnhancer.enabled || fx.deEsser.enabled || fx.vocalLeveler.enabled ||
+            fx.guitarAmp.enabled || fx.eq3Band.enabled || fx.peq2.enabled || fx.eq4Band.enabled ||
+            fx.dynamicEq.enabled || fx.compressor.enabled || fx.multibandComp.enabled ||
+            fx.oneKnobPunchy.enabled || fx.saturator.enabled || fx.tremolo.enabled ||
+            fx.chorus.enabled || fx.chorusEnsemble.enabled || fx.flanger.enabled ||
+            fx.phaser.enabled || fx.pingPongDelay.enabled || fx.stereoReverb.enabled ||
+            fx.telephone.enabled || fx.underwater.enabled || fx.limiter.enabled
+
+        if (!anyCore) {
+            lastPitchNote = -1
+            lastPitchHz = 0f
+            extendedFx.processBlock(inL, inR, count, fx)
+            lastGrDb = 0f
+            lastMbGr = Triple(0f, 0f, 0f)
+            return
+        }
+
         var maxGr = 0f
         var maxMbL = 0f
         var maxMbM = 0f
@@ -227,7 +246,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
         val limThresh = if (fx.limiter.enabled) DspMath.dbToLin(fx.limiter.thresholdDb) else 1f
         val limDrive = if (fx.limiter.enabled) (limCeil / limThresh.coerceAtLeast(0.08f)).coerceIn(1f, 4f) else 1f
 
-        val pitchWin = 2048f // Smooth 46ms window eliminates buzz/crackling on vocals
+        val pitchWin = 2048f // Smooth 43-46ms window eliminates buzz/crackling on vocals
         val pitchHalf = 1024f
 
         for (i in 0 until count) {
@@ -282,7 +301,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
             // 4. VOCAL TUNE PRO (smooth 2048-sample Hann window + light pitch detection)
             if (fx.grandTune.enabled) {
                 val gt = fx.grandTune
-                if (++samplesSinceDetect >= 1024) {
+                if (++samplesSinceDetect >= 2048) {
                     samplesSinceDetect = 0
                     val detected = estimatePitchHz()
                     cachedPitchHz = detected
@@ -581,14 +600,24 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                 l *= limEnv; r *= limEnv
             }
 
-            // Smooth tanh safety limiter removes hard digital crackling
-            inL[i] = if (l.isFinite()) tanh(l) else 0f
-            inR[i] = if (r.isFinite()) tanh(r) else 0f
+            // Transparent soft safety limiter: zero distortion below 0.85, smooth peaks above
+            inL[i] = transparentLimit(l, 1.0f)
+            inR[i] = transparentLimit(r, 1.0f)
         }
 
         extendedFx.processBlock(inL, inR, count, fx)
         lastGrDb = maxGr
         lastMbGr = Triple(maxMbL, maxMbM, maxMbH)
+    }
+
+    private fun transparentLimit(x: Float, ceiling: Float): Float {
+        if (!x.isFinite()) return 0f
+        val knee = ceiling * 0.85f
+        val a = abs(x)
+        if (a <= knee) return x
+        val range = (ceiling - knee).coerceAtLeast(0.05f)
+        val out = knee + range * tanh((a - knee) / range)
+        return if (x >= 0f) out else -out
     }
 
     private inline fun applySimpleCompEnv(absSample: Float, currentEnv: Float, threshDb: Float, ratio: Float, updateEnv: (Float) -> Unit): Float {
@@ -694,7 +723,10 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
 class MasterDspProcessor(private val sampleRate: Int = 44100) {
     private val eq = Array(4) { BiquadFilter() }
     private var limEnv = 1f
-    private var ctrl = 0
+    private var lastEqLow = Float.NaN
+    private var lastEqLowMid = Float.NaN
+    private var lastEqHighMid = Float.NaN
+    private var lastEqHigh = Float.NaN
 
     var peakL = 0f; private set
     var peakR = 0f; private set
@@ -704,31 +736,57 @@ class MasterDspProcessor(private val sampleRate: Int = 44100) {
     var correlation = 0f; private set
 
     fun processBlock(lBuf: FloatArray, rBuf: FloatArray, count: Int, p: MasterParams) {
-        if (ctrl++ % 4 == 0) {
+        val useEq = abs(p.eqLowDb) >= 0.05f || abs(p.eqLowMidDb) >= 0.05f ||
+            abs(p.eqHighMidDb) >= 0.05f || abs(p.eqHighDb) >= 0.05f
+        if (useEq && (p.eqLowDb != lastEqLow || p.eqLowMidDb != lastEqLowMid ||
+                p.eqHighMidDb != lastEqHighMid || p.eqHighDb != lastEqHigh)
+        ) {
             eq[0].configure(FilterType.LOW_SHELF, 110f, p.eqLowDb, 0.8f, sampleRate)
             eq[1].configure(FilterType.PEAK, 420f, p.eqLowMidDb, 1.1f, sampleRate)
             eq[2].configure(FilterType.PEAK, 2400f, p.eqHighMidDb, 1.2f, sampleRate)
             eq[3].configure(FilterType.HIGH_SHELF, 8500f, p.eqHighDb, 0.8f, sampleRate)
+            lastEqLow = p.eqLowDb
+            lastEqLowMid = p.eqLowMidDb
+            lastEqHighMid = p.eqHighMidDb
+            lastEqHigh = p.eqHighDb
         }
 
-        val ceil = DspMath.dbToLin(p.limiterCeilingDb)
-        val thresh = DspMath.dbToLin(p.limiterThresholdDb)
-        val driveGain = (ceil / thresh.coerceAtLeast(0.16f)).coerceIn(1f, 2.8f)
-        val rel = 1f - exp(-1f / (sampleRate * (p.limiterReleaseMs.coerceAtLeast(15f) / 1000f)))
+        val ceil = DspMath.dbToLin(p.limiterCeilingDb.coerceIn(-6f, -0.1f))
+        val thresh = DspMath.dbToLin(p.limiterThresholdDb.coerceIn(-18f, 0f))
+        // Transparent makeup: gentle boost only when threshold is below ceiling, never slams into tanh!
+        val driveGain = if (p.limiterThresholdDb < p.limiterCeilingDb - 0.5f) {
+            (ceil / thresh.coerceAtLeast(0.25f)).coerceIn(1f, 1.6f)
+        } else 1f
+        val rel = 1f - exp(-1f / (sampleRate * (p.limiterReleaseMs.coerceAtLeast(25f) / 1000f)))
+        val width = p.stereoWidth.coerceIn(0f, 1.8f)
+        val useMs = abs(width - 1f) > 0.02f
+        val masterGain = p.gain.coerceIn(0f, 1.5f)
 
         var pkL = 0f; var pkR = 0f; var sqL = 0f; var sqR = 0f; var corrNum = 0f; var minLim = 1f
 
         for (i in 0 until count) {
-            var l = lBuf[i] * p.gain; var r = rBuf[i] * p.gain
-            for (b in 0 until 4) { l = eq[b].processLeft(l); r = eq[b].processRight(r) }
-            val mid = (l + r) * 0.5f
-            val side = (l - r) * 0.5f * p.stereoWidth.coerceIn(0f, 1.8f)
-            l = (mid + side) * driveGain; r = (mid - side) * driveGain
+            var l = lBuf[i] * masterGain
+            var r = rBuf[i] * masterGain
+            if (useEq) {
+                for (b in 0 until 4) {
+                    l = eq[b].processLeft(l)
+                    r = eq[b].processRight(r)
+                }
+            }
+            if (useMs) {
+                val mid = (l + r) * 0.5f
+                val side = (l - r) * 0.5f * width
+                l = mid + side
+                r = mid - side
+            }
+            l *= driveGain
+            r *= driveGain
             val peak = max(abs(l), abs(r))
             val targetG = if (peak > ceil) ceil / peak else 1f
             limEnv = if (targetG < limEnv) targetG else limEnv + rel * (targetG - limEnv)
             if (limEnv < minLim) minLim = limEnv
-            l = tanh(l * limEnv) * ceil; r = tanh(r * limEnv) * ceil
+            l = transparentMasterLimit(l * limEnv, ceil)
+            r = transparentMasterLimit(r * limEnv, ceil)
             lBuf[i] = l; rBuf[i] = r
             val al = abs(l); val ar = abs(r)
             if (al > pkL) pkL = al; if (ar > pkR) pkR = ar
@@ -742,5 +800,22 @@ class MasterDspProcessor(private val sampleRate: Int = 44100) {
         correlation = (corrNum / sqrt(sqL * sqR).coerceAtLeast(1e-7f)).coerceIn(-1f, 1f)
     }
 
-    fun reset() { eq.forEach { it.reset() }; limEnv = 1f }
+    private fun transparentMasterLimit(x: Float, ceil: Float): Float {
+        if (!x.isFinite()) return 0f
+        val knee = ceil * 0.85f
+        val a = abs(x)
+        if (a <= knee) return x
+        val range = (ceil - knee).coerceAtLeast(0.04f)
+        val out = knee + range * tanh((a - knee) / range)
+        return if (x >= 0f) out else -out
+    }
+
+    fun reset() {
+        eq.forEach { it.reset() }
+        limEnv = 1f
+        lastEqLow = Float.NaN
+        lastEqLowMid = Float.NaN
+        lastEqHighMid = Float.NaN
+        lastEqHigh = Float.NaN
+    }
 }

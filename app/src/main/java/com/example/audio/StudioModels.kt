@@ -24,9 +24,9 @@ enum class RoutingBus(val label: String) {
 }
 
 enum class AudioSourceMode(val label: String, val subtitle: String) {
-    UNPROCESSED("Raw Studio", "Zero AGC/NS (Android 13 best)"),
+    MIC("Standard Mic", "Cleanest on Android 13 phones (Recommended)"),
     VOICE_REC("Clean Voice", "Bypass echo/noise coloring"),
-    MIC("Standard Mic", "Universal device compatibility")
+    UNPROCESSED("Raw Studio", "For USB audio interfaces & supported phones")
 }
 
 enum class MasterProfile(val label: String, val subtitle: String) {
@@ -77,10 +77,10 @@ data class AudioDeviceOption(
 data class AudioIoSettings(
     val inputDeviceId: Int = -1,
     val outputDeviceId: Int = -1,
-    val audioSource: AudioSourceMode = AudioSourceMode.UNPROCESSED,
-    val sampleRate: Int = 44100,
-    val bufferSize: Int = 256,
-    val lowLatencyMode: Boolean = true,
+    val audioSource: AudioSourceMode = AudioSourceMode.MIC,
+    val sampleRate: Int = 48000,
+    val bufferSize: Int = 512,
+    val lowLatencyMode: Boolean = false,
     val inputGainDb: Float = 0f,
     val softwareMonitoring: Boolean = true,
     val directMonitorBypassFx: Boolean = true,

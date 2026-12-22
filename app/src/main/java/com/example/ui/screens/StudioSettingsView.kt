@@ -247,7 +247,7 @@ private fun AudioIoTab(
     SettingsCard("AUDIO ENGINE & LATENCY (ANDROID 13 OPTIMIZED)") {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Buffer Size (Lower = Faster Response)", fontSize = 9.5.sp, color = TextMuted)
+                Text("Buffer Size (512-1024 = Cleanest Zero-Crackle)", fontSize = 9.5.sp, color = TextMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     listOf(256, 512, 1024, 2048).forEach { bs ->
                         OptionChip("$bs", io.bufferSize == bs) {
@@ -268,7 +268,7 @@ private fun AudioIoTab(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text("Capture Source (Mic Processing)", fontSize = 9.5.sp, color = TextMuted)
+        Text("Capture Source (Use Standard Mic if crackling)", fontSize = 9.5.sp, color = TextMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AudioSourceMode.entries.forEach { mode ->
                 OptionChip(mode.label, io.audioSource == mode) {
@@ -277,7 +277,7 @@ private fun AudioIoTab(
             }
         }
         Spacer(Modifier.height(4.dp))
-        ToggleRow("Low-Latency Performance Mode", "Uses Android PERFORMANCE_MODE_LOW_LATENCY", io.lowLatencyMode) {
+        ToggleRow("Low-Latency Performance Mode", "OFF = Clean Studio PCM (best for Android 13 stability)", io.lowLatencyMode) {
             onUpdate(true) { it.copy(lowLatencyMode = !it.lowLatencyMode) }
         }
         ToggleRow("Software Input Monitoring", "Hear live vocal FX while armed or MON is ON", io.softwareMonitoring) {

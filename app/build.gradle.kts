@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.grandaudiostudio.kzmpxq"
     minSdk = 24
     targetSdk = 37
-    versionCode = 10
-    versionName = "2.9"
+    versionCode = 11
+    versionName = "3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

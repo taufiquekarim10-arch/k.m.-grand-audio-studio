@@ -304,8 +304,8 @@ object ProjectStorage {
                 sendReverb = savedSendRev,
                 sendDelay = savedSendDly,
                 selectedFx = savedSelFx,
-                lowLatencyMode = obj.optBoolean("lowLatencyMode", true),
-                bufferSize = obj.optInt("bufferSize", 256).coerceIn(256, 1024),
+                lowLatencyMode = obj.optBoolean("lowLatencyMode", false),
+                bufferSize = obj.optInt("bufferSize", 512).coerceIn(256, 2048),
                 masterProfile = profile,
                 tracks = tracks
             )

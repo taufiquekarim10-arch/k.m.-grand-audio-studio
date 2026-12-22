@@ -116,6 +116,7 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
     private var btIdx = 0
     private var btPhase = 0f
     private var btEstRatio = 1f
+    private var btSmoothRatio = 1f
     private var btDetectCnt = 0
 
     fun processBlock(inL: FloatArray, inR: FloatArray, count: Int, fx: TrackFxChain) {
@@ -255,11 +256,12 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 btBuf[btIdx] = m
                 btIdx = (btIdx + 1) and 4095
                 btDetectCnt++
-                if (btDetectCnt >= 512) {
+                if (btDetectCnt >= 2048) {
                     btDetectCnt = 0
                     btEstRatio = detectQuickSnapRatio(btBuf, btIdx, sampleRate, fx.vocalTuneLite.rootNote, fx.vocalTuneLite.scale)
                 }
-                btPhase = (btPhase + (1f - btEstRatio)) % 1024f
+                btSmoothRatio += 0.008f * (btEstRatio - btSmoothRatio)
+                btPhase = (btPhase + (1f - btSmoothRatio)) % 1024f
                 if (btPhase < 0f) btPhase += 1024f
                 val p2 = (btPhase + 512f) % 1024f
                 val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * btPhase / 1024f)
@@ -416,15 +418,8 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 gdDuckEnv += (if (dryAbs > gdDuckEnv) 0.08f else 0.002f) * (dryAbs - gdDuckEnv)
                 gdModPhase += (2.0 * PI * p.modRateHz.coerceIn(0.05f, 5f)) / sampleRate
                 val modOff = sin(gdModPhase).toFloat() * (p.modDepth.coerceIn(0f, 1f) * 48f)
-                var rIdxL = gdIdx - gdSampL - modOff.toInt()
-                while (rIdxL < 0) rIdxL += gdMax
-                rIdxL %= gdMax
-                var rIdxR = gdIdx - gdSampR + modOff.toInt()
-                while (rIdxR < 0) rIdxR += gdMax
-                rIdxR %= gdMax
-
-                var dL = gdHp.processLeft(gdBufL[rIdxL])
-                var dR = gdHp.processRight(gdBufR[rIdxR])
+                var dL = gdHp.processLeft(readDelayInterp(gdBufL, gdIdx, gdSampL + modOff, gdMax))
+                var dR = gdHp.processRight(readDelayInterp(gdBufR, gdIdx, gdSampR - modOff, gdMax))
                 dL = gdLp.processLeft(dL)
                 dR = gdLp.processRight(dR)
                 if (p.diffusion > 0.01f) {
@@ -476,10 +471,13 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                     val i0 = rPos.toInt() % buf.size
                     val i1 = (i0 + 1) % buf.size
                     val frac = rPos - floor(rPos)
-                    val v = buf[i0] * (1f - frac) + buf[i1] * frac
-                    grLpState[k] += (1f - grDamp) * (v - grLpState[k])
-                    grOutTap[k] = grLpState[k]
-                    sumAll += grOutTap[k]
+                    val rawV = buf[i0] * (1f - frac) + buf[i1] * frac
+                    val v = if (rawV.isFinite()) rawV else 0f
+                    var lp = grLpState[k] + (1f - grDamp) * (v - grLpState[k])
+                    if (!lp.isFinite() || abs(lp) < 1e-18f) lp = 0f
+                    grLpState[k] = lp
+                    grOutTap[k] = lp
+                    sumAll += lp
                 }
 
                 // Shimmer octave-up halo fed gently into FDN feedback!
@@ -535,15 +533,35 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 glEnv += (if (targetG < glEnv) 0.55f else glRel) * (targetG - glEnv)
                 val grDb = -DspMath.linToDb(glEnv.coerceIn(0.05f, 1f))
                 if (grDb > maxGr) maxGr = grDb
-                l = tanh((pl * glEnv) / glCeil.coerceAtLeast(0.1f)) * glCeil
-                r = tanh((pr * glEnv) / glCeil.coerceAtLeast(0.1f)) * glCeil
+                l = transparentGrandLimit(pl * glEnv, glCeil)
+                r = transparentGrandLimit(pr * glEnv, glCeil)
             }
 
-            inL[i] = l.coerceIn(-1.4f, 1.4f)
-            inR[i] = r.coerceIn(-1.4f, 1.4f)
+            inL[i] = if (l.isFinite()) l.coerceIn(-1.4f, 1.4f) else 0f
+            inR[i] = if (r.isFinite()) r.coerceIn(-1.4f, 1.4f) else 0f
         }
 
         lastGrandGrDb = maxGr
+    }
+
+    private fun transparentGrandLimit(x: Float, ceil: Float): Float {
+        if (!x.isFinite()) return 0f
+        val knee = ceil * 0.85f
+        val a = abs(x)
+        if (a <= knee) return x
+        val range = (ceil - knee).coerceAtLeast(0.04f)
+        val out = knee + range * tanh((a - knee) / range)
+        return if (x >= 0f) out else -out
+    }
+
+    private fun readDelayInterp(buf: FloatArray, writeIdx: Int, delay: Float, maxLen: Int): Float {
+        var r = writeIdx - delay
+        while (r < 0f) r += maxLen
+        while (r >= maxLen) r -= maxLen
+        val i0 = r.toInt()
+        val i1 = if (i0 + 1 >= maxLen) 0 else i0 + 1
+        val frac = r - i0
+        return buf[i0] * (1f - frac) + buf[i1] * frac
     }
 
     private fun readBuf4k(buf: FloatArray, writeIdx: Int, delay: Float): Float {
@@ -571,14 +589,14 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
         var bestLag = 0
         var bestCorr = 0f
         var energy = 0f
-        for (i in 0 until win) {
+        for (i in 0 until win step 4) {
             val s = buf[(writeIdx - win + i) and 4095]
             energy += s * s
         }
         if (energy < 0.01f) return 1f
-        for (lag in minLag..maxLag step 2) {
+        for (lag in minLag..maxLag step 4) {
             var corr = 0f
-            for (i in 0 until win - lag step 2) {
+            for (i in 0 until win - lag step 4) {
                 val a = buf[(writeIdx - win + i) and 4095]
                 val b = buf[(writeIdx - win + i + lag) and 4095]
                 corr += a * b
