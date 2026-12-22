@@ -54,11 +54,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
     val context = LocalContext.current
-    val prefs = remember(context) {
-        context.getSharedPreferences("best_classic_prefs", android.content.Context.MODE_PRIVATE)
-    }
     var showSplash by remember { mutableStateOf(true) }
-    var showOnboarding by remember { mutableStateOf(!prefs.getBoolean("onboarding_done", false)) }
+    var showOnboarding by remember { mutableStateOf(true) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showNewProjectDialog by remember { mutableStateOf(false) }
@@ -133,13 +130,12 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         StudioOnboardingView(
             totalFxCount = com.example.audio.FxType.entries.size,
             onSkip = {
-                prefs.edit().putBoolean("onboarding_done", true).apply()
                 showOnboarding = false
+                viewModel.openHub()
             },
-            onStartWithTemplate = { tplName, bpm ->
-                prefs.edit().putBoolean("onboarding_done", true).apply()
+            onStartWithTemplate = { _, _ ->
                 showOnboarding = false
-                viewModel.createNewProjectWithTemplate(tplName, bpm)
+                viewModel.openHub()
             }
         )
         return

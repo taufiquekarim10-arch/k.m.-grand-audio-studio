@@ -10,8 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -51,6 +53,7 @@ import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 
 private val SplashBg = Color(0xFF0D1017)
+private val OnbRightBg = Color(0xFF0F131E)
 private val GoldGradient = Brush.horizontalGradient(
     listOf(Color(0xFFC49A52), Color(0xFFF3D9A6), Color(0xFFD5AB64))
 )
@@ -62,6 +65,7 @@ private val GoldButtonGradient = Brush.horizontalGradient(
  * Official launch splash screen matching the user's design:
  * Glowing vinyl + crown + gold musical waves, serif title, PRO crown badge,
  * italic slate-blue tagline, live animated gold progress bar, and version footer.
+ * Responsive for compact phone landscape heights so nothing ever clips.
  */
 @Composable
 fun StudioSplashView(
@@ -83,18 +87,20 @@ fun StudioSplashView(
         onFinished()
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(SplashBg)
             .clickable(onClick = onFinished)
             .testTag("studio_splash_view")
     ) {
+        val compact = maxHeight < 400.dp
+
         // Top hero artwork: vinyl + crown + golden musical waves with soft bottom fade
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.62f)
+                .fillMaxHeight(if (compact) 0.54f else 0.62f)
                 .align(Alignment.TopCenter)
         ) {
             Image(
@@ -106,33 +112,33 @@ fun StudioSplashView(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(84.dp)
+                    .height(64.dp)
                     .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(listOf(Color.Transparent, SplashBg))
-                    )
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, SplashBg)))
             )
         }
 
-        // Bottom crisp typography + animated gold loading bar
+        // Bottom crisp typography + animated gold loading bar (safeDrawing inset aware)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp, start = 24.dp, end = 24.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(bottom = if (compact) 8.dp else 14.dp, start = 20.dp, end = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = "BEST CLASSIC MUSIC",
                 fontFamily = PlayfairDisplayFont,
-                fontSize = 30.sp,
+                fontSize = if (compact) 23.sp else 30.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.6.sp,
+                letterSpacing = if (compact) 2.sp else 2.6.sp,
                 color = AccentGoldBright,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
 
             // PRO badge with delicate crown icon flanked by tapering gold hairlines
             Row(
@@ -141,58 +147,54 @@ fun StudioSplashView(
             ) {
                 Box(
                     Modifier
-                        .width(64.dp)
+                        .width(if (compact) 48.dp else 64.dp)
                         .height(1.dp)
-                        .background(
-                            Brush.horizontalGradient(listOf(Color.Transparent, AccentAmber))
-                        )
+                        .background(Brush.horizontalGradient(listOf(Color.Transparent, AccentAmber)))
                 )
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFF131722))
                         .border(1.dp, AccentAmber, RoundedCornerShape(50))
-                        .padding(horizontal = 18.dp, vertical = 3.dp),
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    CrownGlyph(color = AccentGoldBright, modifier = Modifier.size(15.dp))
+                    CrownGlyph(color = AccentGoldBright, modifier = Modifier.size(13.dp))
                     Text(
                         text = "PRO",
                         fontFamily = PlayfairDisplayFont,
-                        fontSize = 14.sp,
-                        letterSpacing = 3.sp,
+                        fontSize = if (compact) 12.sp else 14.sp,
+                        letterSpacing = 2.8.sp,
                         color = AccentGoldBright,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Box(
                     Modifier
-                        .width(64.dp)
+                        .width(if (compact) 48.dp else 64.dp)
                         .height(1.dp)
-                        .background(
-                            Brush.horizontalGradient(listOf(AccentAmber, Color.Transparent))
-                        )
+                        .background(Brush.horizontalGradient(listOf(AccentAmber, Color.Transparent)))
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
 
             Text(
                 text = "Elegant Music. Timeless Creation.",
-                fontSize = 12.5.sp,
+                fontSize = if (compact) 11.sp else 12.5.sp,
                 fontStyle = FontStyle.Italic,
                 color = Color(0xFF7CA9E8),
-                letterSpacing = 0.6.sp
+                letterSpacing = 0.5.sp
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (compact) 9.dp else 16.dp))
 
             // Animated gold progress bar
             Box(
                 modifier = Modifier
-                    .width(260.dp)
-                    .height(7.dp)
+                    .width(if (compact) 220.dp else 260.dp)
+                    .height(6.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color(0xFF141822))
                     .border(1.dp, AccentAmberSoft.copy(alpha = 0.7f), RoundedCornerShape(50))
@@ -207,17 +209,16 @@ fun StudioSplashView(
                 )
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "Loading Studio...",
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 color = TextSecondary,
                 letterSpacing = 0.4.sp
             )
-            Spacer(Modifier.height(6.dp))
             Text(
                 text = "v$versionName",
-                fontSize = 9.sp,
+                fontSize = 8.5.sp,
                 color = TextMuted
             )
         }
@@ -260,10 +261,9 @@ private val OnboardingTemplates = listOf(
 )
 
 /**
- * 3-Page Onboarding experience styled directly from the user's mockups:
- * Page 1: Record Your Classic
- * Page 2: Mix With Pro Effects
- * Page 3: Start With Templates
+ * 3-Page Onboarding experience styled directly from the user's mockups.
+ * Bottom action buttons (Next / Back / Skip / START CREATING + dots) are ALWAYS pinned
+ * visibly inside safeDrawing insets so they NEVER clip off-screen on compact phones or large fonts.
  */
 @Composable
 fun StudioOnboardingView(
@@ -275,16 +275,13 @@ fun StudioOnboardingView(
     var page by remember { mutableIntStateOf(0) }
     var selectedTemplate by remember { mutableStateOf(OnboardingTemplates.first()) }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF0C1018), Color(0xFF131826), Color(0xFF0E121B))
-                )
-            )
+            .background(OnbRightBg)
             .testTag("studio_onboarding_view")
     ) {
+        val compact = maxHeight < 420.dp
         Crossfade(
             targetState = page,
             animationSpec = tween(220),
@@ -292,18 +289,22 @@ fun StudioOnboardingView(
         ) { idx ->
             when (idx) {
                 0 -> OnboardingPageOne(
+                    compact = compact,
                     onNext = { page = 1 },
                     onSkip = onSkip
                 )
                 1 -> OnboardingPageTwo(
+                    compact = compact,
                     totalFxCount = totalFxCount,
                     onBack = { page = 0 },
                     onNext = { page = 2 },
                     onSkip = onSkip
                 )
                 else -> OnboardingPageThree(
+                    compact = compact,
                     selected = selectedTemplate,
                     onSelect = { selectedTemplate = it },
+                    onBack = { page = 1 },
                     onSkip = onSkip,
                     onStart = { onStartWithTemplate(selectedTemplate.title, selectedTemplate.bpm) }
                 )
@@ -313,58 +314,62 @@ fun StudioOnboardingView(
 }
 
 @Composable
-private fun OnboardingBrandMark(modifier: Modifier = Modifier) {
+private fun OnboardingBrandMark(compact: Boolean, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Image(
             painter = painterResource(R.drawable.ic_brand_icon),
             contentDescription = "Brand Logo",
             modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .border(0.75.dp, AccentAmberSoft, RoundedCornerShape(6.dp))
+                .size(if (compact) 22.dp else 26.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .border(0.75.dp, AccentAmberSoft, RoundedCornerShape(5.dp))
         )
         Text(
-            text = "Best Classic Music ",
+            text = "Best Classic Music",
             fontFamily = PlayfairDisplayFont,
-            fontSize = 13.sp,
-            color = TextPrimary
+            fontSize = if (compact) 11.sp else 13.sp,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = "Pro",
             fontFamily = PlayfairDisplayFont,
-            fontSize = 13.sp,
+            fontSize = if (compact) 11.sp else 13.sp,
             color = AccentAmber,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
         )
     }
 }
 
 @Composable
-private fun OnboardingStepBadge(text: String) {
+private fun OnboardingStepBadge(text: String, compact: Boolean) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(Color(0xFF141925))
-            .border(1.dp, AccentAmberSoft.copy(alpha = 0.7f), RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .border(1.dp, AccentAmberSoft.copy(alpha = 0.72f), RoundedCornerShape(50))
+            .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = if (compact) 2.dp else 4.dp)
     ) {
         Text(
             text = text,
-            fontSize = 9.5.sp,
-            letterSpacing = 1.6.sp,
+            fontSize = if (compact) 8.5.sp else 9.5.sp,
+            letterSpacing = 1.2.sp,
             color = AccentGoldBright,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
         )
     }
 }
 
 @Composable
 private fun GoldCurveUnderline(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.height(8.dp).fillMaxWidth(0.68f)) {
+    Canvas(modifier = modifier.height(6.dp).fillMaxWidth(0.65f)) {
         val p = Path().apply {
             moveTo(0f, size.height * 0.7f)
             quadraticTo(size.width * 0.45f, -size.height * 0.3f, size.width, size.height * 0.65f)
@@ -372,7 +377,7 @@ private fun GoldCurveUnderline(modifier: Modifier = Modifier) {
         drawPath(
             path = p,
             brush = Brush.horizontalGradient(listOf(AccentAmber, AccentGoldBright, Color.Transparent)),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
         )
     }
 }
@@ -383,33 +388,35 @@ private fun GoldPillButton(
     showArrow: Boolean = true,
     onClick: () -> Unit,
     testTag: String,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
-            .height(42.dp)
+            .height(if (compact) 36.dp else 42.dp)
             .clip(RoundedCornerShape(50))
             .background(GoldButtonGradient)
             .border(1.dp, Color(0xFFFFE5B8), RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = if (compact) 18.dp else 22.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = label,
-            fontSize = 13.sp,
+            fontSize = if (compact) 12.sp else 13.sp,
             fontWeight = FontWeight.Bold,
             color = Color(0xFF151820),
-            letterSpacing = 0.5.sp
+            letterSpacing = 0.4.sp,
+            maxLines = 1
         )
         if (showArrow) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
                 tint = Color(0xFF151820),
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(if (compact) 14.dp else 16.dp)
             )
         }
     }
@@ -417,34 +424,35 @@ private fun GoldPillButton(
 
 @Composable
 private fun OnboardingDots(current: Int, total: Int = 3, showCounter: Boolean = true) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         for (i in 0 until total) {
             val active = i == current
             Box(
                 modifier = Modifier
-                    .width(if (active) 22.dp else 7.dp)
-                    .height(7.dp)
+                    .width(if (active) 20.dp else 6.dp)
+                    .height(6.dp)
                     .clip(RoundedCornerShape(50))
                     .background(if (active) AccentGoldBright else Color(0xFF394154))
             )
         }
         if (showCounter) {
-            Spacer(Modifier.width(6.dp))
-            Text("${current + 1} of $total", fontSize = 10.sp, color = TextSecondary)
+            Spacer(Modifier.width(5.dp))
+            Text("${current + 1} of $total", fontSize = 9.5.sp, color = TextSecondary, maxLines = 1)
         }
     }
 }
 
 @Composable
 private fun OnboardingPageOne(
+    compact: Boolean,
     onNext: () -> Unit,
     onSkip: () -> Unit
 ) {
     Row(modifier = Modifier.fillMaxSize()) {
-        // Left hero visual (user's exact multitrack DAW + mic + piano graphic)
+        // Left hero visual with seamless feathered fade into OnbRightBg
         Box(
             modifier = Modifier
-                .weight(0.54f)
+                .weight(0.52f)
                 .fillMaxHeight()
         ) {
             Image(
@@ -456,57 +464,78 @@ private fun OnboardingPageOne(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(56.dp)
+                    .width(68.dp)
                     .align(Alignment.CenterEnd)
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF0E121B))))
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, OnbRightBg)))
             )
         }
 
-        // Right content column
+        // Right column: pinned top brand mark, scrollable copy, PINNED bottom Next/Skip/Dots
         Column(
             modifier = Modifier
-                .weight(0.46f)
+                .weight(0.48f)
                 .fillMaxHeight()
-                .padding(horizontal = 24.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .background(OnbRightBg)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
+                .padding(horizontal = if (compact) 14.dp else 22.dp, vertical = if (compact) 10.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
         ) {
-            OnboardingBrandMark(modifier = Modifier.align(Alignment.End))
+            OnboardingBrandMark(compact = compact, modifier = Modifier.align(Alignment.End))
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OnboardingStepBadge("• 01  RECORD & CREATE")
-                Spacer(Modifier.height(4.dp))
+            // Middle content (scrolls gracefully on extreme font scales — never pushes Next off-screen!)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center
+            ) {
+                OnboardingStepBadge("• 01  RECORD & CREATE", compact = compact)
+                Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
                 Text(
                     text = "Record Your",
                     fontFamily = PlayfairDisplayFont,
-                    fontSize = 32.sp,
+                    fontSize = if (compact) 23.sp else 30.sp,
                     color = TextPrimary,
-                    lineHeight = 36.sp
+                    lineHeight = if (compact) 26.sp else 34.sp
                 )
                 Text(
                     text = "Classic",
                     fontFamily = PlayfairDisplayFont,
                     fontStyle = FontStyle.Italic,
-                    fontSize = 34.sp,
+                    fontSize = if (compact) 25.sp else 32.sp,
                     color = AccentAmber,
-                    lineHeight = 36.sp
+                    lineHeight = if (compact) 27.sp else 34.sp
                 )
                 GoldCurveUnderline()
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(if (compact) 5.dp else 8.dp))
                 Text(
                     text = "Record vocals, instruments and beats in multitrack studio with unlimited tracks.",
-                    fontSize = 12.sp,
+                    fontSize = if (compact) 11.sp else 12.sp,
                     color = TextSecondary,
-                    lineHeight = 17.sp
+                    lineHeight = if (compact) 15.sp else 17.sp
                 )
-                Spacer(Modifier.height(10.dp))
+            }
+
+            // ALWAYS-VISIBLE pinned bottom action row: Next -> | Skip + Dots
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
+            ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    GoldPillButton("Next", onClick = onNext, testTag = "onb_next_1")
+                    GoldPillButton(
+                        label = "Next",
+                        onClick = onNext,
+                        testTag = "onb_next_1",
+                        compact = compact
+                    )
                     Text(
                         text = "Skip",
-                        fontSize = 12.5.sp,
+                        fontSize = if (compact) 11.5.sp else 12.5.sp,
                         color = TextSecondary,
                         textDecoration = TextDecoration.Underline,
                         modifier = Modifier
@@ -516,15 +545,15 @@ private fun OnboardingPageOne(
                             .testTag("onb_skip_1")
                     )
                 }
+                OnboardingDots(current = 0)
             }
-
-            OnboardingDots(current = 0)
         }
     }
 }
 
 @Composable
 private fun OnboardingPageTwo(
+    compact: Boolean,
     totalFxCount: Int,
     onBack: () -> Unit,
     onNext: () -> Unit,
@@ -533,7 +562,7 @@ private fun OnboardingPageTwo(
     Row(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
-                .weight(0.50f)
+                .weight(0.49f)
                 .fillMaxHeight()
         ) {
             Image(
@@ -545,51 +574,62 @@ private fun OnboardingPageTwo(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(56.dp)
+                    .width(68.dp)
                     .align(Alignment.CenterEnd)
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF0E121B))))
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, OnbRightBg)))
             )
         }
 
         Column(
             modifier = Modifier
-                .weight(0.50f)
+                .weight(0.51f)
                 .fillMaxHeight()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .background(OnbRightBg)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
+                .padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 8.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
         ) {
-            OnboardingBrandMark(modifier = Modifier.align(Alignment.End))
+            OnboardingBrandMark(compact = compact, modifier = Modifier.align(Alignment.End))
 
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                OnboardingStepBadge("02 — MIX LIKE A PRO")
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center
+            ) {
+                OnboardingStepBadge("02 — MIX LIKE A PRO", compact = compact)
+                Spacer(Modifier.height(if (compact) 3.dp else 6.dp))
                 Text(
                     text = "Mix With",
                     fontFamily = PlayfairDisplayFont,
-                    fontSize = 27.sp,
+                    fontSize = if (compact) 21.sp else 27.sp,
                     color = TextPrimary,
-                    lineHeight = 29.sp
+                    lineHeight = if (compact) 23.sp else 29.sp
                 )
                 Text(
                     text = "Pro Effects",
                     fontFamily = PlayfairDisplayFont,
                     fontStyle = FontStyle.Italic,
-                    fontSize = 28.sp,
+                    fontSize = if (compact) 22.sp else 28.sp,
                     color = AccentAmber,
-                    lineHeight = 30.sp
+                    lineHeight = if (compact) 24.sp else 30.sp
                 )
                 Text(
                     text = "$totalFxCount pro effects — Grand Tune Pro, Grand Reverb, EQ Pro, Compressor",
-                    fontSize = 10.5.sp,
-                    color = TextSecondary
+                    fontSize = if (compact) 9.5.sp else 10.5.sp,
+                    color = TextSecondary,
+                    lineHeight = 13.sp
                 )
 
-                Spacer(Modifier.height(4.dp))
-                FxHighlightRow(Icons.Filled.Mic, "Grand Tune Pro", "Perfect pitch & auto key detection", Color(0xFF6BA6FF))
-                FxHighlightRow(Icons.Filled.GraphicEq, "Grand Reverb", "Lush 8-line concert hall & shimmer", AccentAmber)
-                FxHighlightRow(Icons.Filled.Equalizer, "Grand EQ Pro", "Precision control for every frequency", Color(0xFF6BA6FF))
-                FxHighlightRow(Icons.Filled.Speed, "Grand Compressor", "Punchy, polished and balanced mixes", AccentAmber)
+                Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                FxHighlightRow(Icons.Filled.Mic, "Grand Tune Pro", "Perfect pitch & auto key detection", Color(0xFF6BA6FF), compact)
+                FxHighlightRow(Icons.Filled.GraphicEq, "Grand Reverb", "Lush 8-line concert hall & shimmer", AccentAmber, compact)
+                FxHighlightRow(Icons.Filled.Equalizer, "Grand EQ Pro", "Precision control for every frequency", Color(0xFF6BA6FF), compact)
+                FxHighlightRow(Icons.Filled.Speed, "Grand Compressor", "Punchy, polished and balanced mixes", AccentAmber, compact)
             }
 
+            // ALWAYS-VISIBLE pinned bottom row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -598,30 +638,31 @@ private fun OnboardingPageTwo(
                 OnboardingDots(current = 1, showCounter = false)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clickable(onClick = onBack)
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
                             .testTag("onb_back_2"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextSecondary, modifier = Modifier.size(15.dp))
-                        Text("Back", fontSize = 12.sp, color = TextSecondary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                        Text("Back", fontSize = if (compact) 11.sp else 12.sp, color = TextSecondary)
                     }
-                    GoldPillButton("Next", onClick = onNext, testTag = "onb_next_2", modifier = Modifier.height(38.dp))
+                    GoldPillButton("Next", onClick = onNext, testTag = "onb_next_2", compact = compact)
                     Text(
                         text = "Skip",
-                        fontSize = 11.5.sp,
+                        fontSize = if (compact) 10.5.sp else 11.5.sp,
                         color = TextSecondary,
                         textDecoration = TextDecoration.Underline,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clickable(onClick = onSkip)
                             .padding(horizontal = 4.dp)
+                            .testTag("onb_skip_2")
                     )
                 }
             }
@@ -630,43 +671,47 @@ private fun OnboardingPageTwo(
 }
 
 @Composable
-private fun FxHighlightRow(icon: ImageVector, title: String, subtitle: String, tint: Color) {
+private fun FxHighlightRow(icon: ImageVector, title: String, subtitle: String, tint: Color, compact: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = if (compact) 1.5.dp else 2.5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(30.dp)
+                .size(if (compact) 25.dp else 30.dp)
                 .clip(CircleShape)
                 .background(Color(0xFF171C28))
                 .border(1.dp, tint.copy(alpha = 0.7f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = title, tint = tint, modifier = Modifier.size(15.dp))
+            Icon(icon, contentDescription = title, tint = tint, modifier = Modifier.size(if (compact) 13.dp else 15.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
-            Text(subtitle, fontSize = 9.5.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = if (compact) 10.5.sp else 11.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
+            Text(subtitle, fontSize = if (compact) 8.5.sp else 9.5.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Filled.Check, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(15.dp))
+        Icon(Icons.Filled.Check, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(14.dp))
     }
 }
 
 @Composable
 private fun OnboardingPageThree(
+    compact: Boolean,
     selected: OnboardingTemplate,
     onSelect: (OnboardingTemplate) -> Unit,
+    onBack: () -> Unit,
     onSkip: () -> Unit,
     onStart: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .background(OnbRightBg)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 8.dp else 12.dp)
     ) {
         // Top header bar
         Row(
@@ -674,101 +719,124 @@ private fun OnboardingPageThree(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OnboardingBrandMark()
+            OnboardingBrandMark(compact = compact)
             Row(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clickable(onClick = onSkip)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .testTag("onb_skip_3"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Skip", fontSize = 12.sp, color = TextSecondary)
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Skip", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                Row(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onBack)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .testTag("onb_back_3"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                    Text("Back", fontSize = 11.sp, color = TextSecondary)
+                }
+                Row(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onSkip)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .testTag("onb_skip_3"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text("Skip", fontSize = 11.5.sp, color = TextSecondary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Skip", tint = TextSecondary, modifier = Modifier.size(13.dp))
+                }
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
 
         Row(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Left 2x2 Template Photography Cards
             Column(
-                modifier = Modifier.weight(0.52f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.weight(0.53f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
             ) {
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
                 ) {
-                    TemplatePhotoCard(OnboardingTemplates[0], selected.id == "vocal", { onSelect(OnboardingTemplates[0]) }, Modifier.weight(1f).fillMaxHeight())
-                    TemplatePhotoCard(OnboardingTemplates[1], selected.id == "bongo", { onSelect(OnboardingTemplates[1]) }, Modifier.weight(1f).fillMaxHeight())
+                    TemplatePhotoCard(OnboardingTemplates[0], selected.id == "vocal", compact, { onSelect(OnboardingTemplates[0]) }, Modifier.weight(1f).fillMaxHeight())
+                    TemplatePhotoCard(OnboardingTemplates[1], selected.id == "bongo", compact, { onSelect(OnboardingTemplates[1]) }, Modifier.weight(1f).fillMaxHeight())
                 }
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
                 ) {
-                    TemplatePhotoCard(OnboardingTemplates[2], selected.id == "trap", { onSelect(OnboardingTemplates[2]) }, Modifier.weight(1f).fillMaxHeight())
-                    TemplatePhotoCard(OnboardingTemplates[3], selected.id == "acoustic", { onSelect(OnboardingTemplates[3]) }, Modifier.weight(1f).fillMaxHeight())
+                    TemplatePhotoCard(OnboardingTemplates[2], selected.id == "trap", compact, { onSelect(OnboardingTemplates[2]) }, Modifier.weight(1f).fillMaxHeight())
+                    TemplatePhotoCard(OnboardingTemplates[3], selected.id == "acoustic", compact, { onSelect(OnboardingTemplates[3]) }, Modifier.weight(1f).fillMaxHeight())
                 }
             }
 
-            // Right copy + Start Creating CTA
+            // Right copy (scrollable) + PINNED Start Creating CTA
             Column(
-                modifier = Modifier.weight(0.48f).fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceEvenly
+                modifier = Modifier.weight(0.47f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OnboardingStepBadge("03  |  START FAST")
-                    Spacer(Modifier.height(2.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    OnboardingStepBadge("03  |  START FAST", compact = compact)
+                    Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
                     Text(
                         text = "Start With",
                         fontFamily = PlayfairDisplayFont,
-                        fontSize = 30.sp,
+                        fontSize = if (compact) 22.sp else 29.sp,
                         color = TextPrimary,
-                        lineHeight = 32.sp
+                        lineHeight = if (compact) 24.sp else 32.sp
                     )
                     Text(
                         text = "Templates",
                         fontFamily = PlayfairDisplayFont,
                         fontStyle = FontStyle.Italic,
-                        fontSize = 32.sp,
+                        fontSize = if (compact) 24.sp else 31.sp,
                         color = AccentAmber,
-                        lineHeight = 34.sp
+                        lineHeight = if (compact) 26.sp else 33.sp
                     )
                     GoldCurveUnderline()
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
                     Text(
                         text = "Choose Vocal Booth, Bongo Afrobeat, Trap or Live Acoustic and start creating in seconds.",
-                        fontSize = 11.5.sp,
+                        fontSize = if (compact) 10.sp else 11.5.sp,
                         color = TextSecondary,
-                        lineHeight = 16.sp
+                        lineHeight = if (compact) 14.sp else 16.sp
                     )
+                    Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        TemplateBenefit(Icons.Filled.Bolt, "Instant Setup")
+                        TemplateBenefit(Icons.Filled.AccessTime, "Ready to Use")
+                        TemplateBenefit(Icons.Filled.Tune, "Customizable")
+                    }
                 }
 
-                // 3 feature badges
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    TemplateBenefit(Icons.Filled.Bolt, "Instant Setup")
-                    TemplateBenefit(Icons.Filled.AccessTime, "Ready to Use")
-                    TemplateBenefit(Icons.Filled.Tune, "Customizable")
-                }
-
+                // ALWAYS-VISIBLE Start Creating button + dots
                 Column(
                     horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
                 ) {
                     GoldPillButton(
                         label = "START CREATING",
                         onClick = onStart,
                         testTag = "onb_start_creating",
-                        modifier = Modifier.height(44.dp)
+                        compact = compact
                     )
                     OnboardingDots(current = 2)
                 }
@@ -781,17 +849,18 @@ private fun OnboardingPageThree(
 private fun TemplatePhotoCard(
     template: OnboardingTemplate,
     isSelected: Boolean,
+    compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(Color(0xFF151924))
             .border(
                 width = if (isSelected) 1.8.dp else 1.dp,
                 color = if (isSelected) AccentGoldBright else Color(0xFF2D3548),
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(9.dp)
             )
             .clickable(onClick = onClick)
             .testTag("onb_tpl_${template.id}")
@@ -807,13 +876,13 @@ private fun TemplatePhotoCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(20.dp)
+                        .padding(5.dp)
+                        .size(18.dp)
                         .clip(CircleShape)
                         .background(AccentGoldBright),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color(0xFF151820), modifier = Modifier.size(13.dp))
+                    Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color(0xFF151820), modifier = Modifier.size(12.dp))
                 }
             }
         }
@@ -821,7 +890,7 @@ private fun TemplatePhotoCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF141822))
-                .padding(horizontal = 9.dp, vertical = 6.dp),
+                .padding(horizontal = 7.dp, vertical = if (compact) 4.dp else 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -829,14 +898,15 @@ private fun TemplatePhotoCard(
                 Text(
                     template.title,
                     fontFamily = PlayfairDisplayFont,
-                    fontSize = 12.sp,
+                    fontSize = if (compact) 10.5.sp else 12.sp,
                     color = if (isSelected) AccentGoldBright else TextPrimary,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     template.subtitle,
-                    fontSize = 8.sp,
+                    fontSize = if (compact) 7.5.sp else 8.sp,
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -844,7 +914,7 @@ private fun TemplatePhotoCard(
             }
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
                     .border(1.dp, if (isSelected) AccentGoldBright else Color(0xFF454E63), CircleShape),
                 contentAlignment = Alignment.Center
@@ -853,7 +923,7 @@ private fun TemplatePhotoCard(
                     Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
                     tint = if (isSelected) AccentGoldBright else TextSecondary,
-                    modifier = Modifier.size(11.dp)
+                    modifier = Modifier.size(10.dp)
                 )
             }
         }
@@ -862,8 +932,8 @@ private fun TemplatePhotoCard(
 
 @Composable
 private fun TemplateBenefit(icon: ImageVector, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Icon(icon, contentDescription = label, tint = AccentAmber, modifier = Modifier.size(18.dp))
-        Text(label, fontSize = 9.sp, color = TextSecondary)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Icon(icon, contentDescription = label, tint = AccentAmber, modifier = Modifier.size(16.dp))
+        Text(label, fontSize = 8.5.sp, color = TextSecondary, maxLines = 1)
     }
 }
