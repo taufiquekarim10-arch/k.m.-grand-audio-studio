@@ -46,6 +46,56 @@ fun FxModuleEditorContent(
             onChange = { next -> onUpdateFx { it.copy(grandTune = next) } },
             onOpenTunePro = onOpenTunePro
         )
+        FxType.VOCAL_TUNE_LITE -> VocalTuneLiteEditor(
+            p = chain.vocalTuneLite,
+            onChange = { next -> onUpdateFx { it.copy(vocalTuneLite = next) } }
+        )
+        FxType.GRAND_REVERB -> GrandReverbEditor(
+            p = chain.grandReverb,
+            onChange = { next -> onUpdateFx { it.copy(grandReverb = next) } }
+        )
+        FxType.GRAND_DELAY -> GrandDelayEditor(
+            p = chain.grandDelay,
+            onChange = { next -> onUpdateFx { it.copy(grandDelay = next) } }
+        )
+        FxType.GRAND_COMPRESSOR -> GrandCompressorEditor(
+            p = chain.grandCompressor,
+            liveGrDb = grDb,
+            onChange = { next -> onUpdateFx { it.copy(grandCompressor = next) } }
+        )
+        FxType.GRAND_EQ -> GrandEqEditor(
+            p = chain.grandEq,
+            onChange = { next -> onUpdateFx { it.copy(grandEq = next) } }
+        )
+        FxType.GRAND_LIMITER -> GrandLimiterEditor(
+            p = chain.grandLimiter,
+            liveGrDb = grDb,
+            onChange = { next -> onUpdateFx { it.copy(grandLimiter = next) } }
+        )
+        FxType.GRAND_SATURATOR -> GrandSaturatorEditor(
+            p = chain.grandSaturator,
+            onChange = { next -> onUpdateFx { it.copy(grandSaturator = next) } }
+        )
+        FxType.GRAND_CHORUS -> GrandChorusEditor(
+            p = chain.grandChorus,
+            onChange = { next -> onUpdateFx { it.copy(grandChorus = next) } }
+        )
+        FxType.GRAND_DE_ESSER -> GrandDeEsserEditor(
+            p = chain.grandDeEsser,
+            onChange = { next -> onUpdateFx { it.copy(grandDeEsser = next) } }
+        )
+        FxType.GRAND_GATE -> GrandGateEditor(
+            p = chain.grandGate,
+            onChange = { next -> onUpdateFx { it.copy(grandGate = next) } }
+        )
+        FxType.GRAND_DENOISER -> GrandDenoiserEditor(
+            p = chain.grandDenoiser,
+            onChange = { next -> onUpdateFx { it.copy(grandDenoiser = next) } }
+        )
+        FxType.GRAND_HARMONIZER -> GrandHarmonizerEditor(
+            p = chain.grandHarmonizer,
+            onChange = { next -> onUpdateFx { it.copy(grandHarmonizer = next) } }
+        )
         FxType.COMPRESSOR -> CompressorEditor(
             p = chain.compressor,
             liveGrDb = grDb,

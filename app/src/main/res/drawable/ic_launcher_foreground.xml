@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_classic_music_pro_1797875199104"
+        android:drawable="@drawable/ic_brand_icon"
         android:gravity="center" />
 </layer-list>

@@ -122,17 +122,8 @@ object ProjectStorage {
                     put("clips", clipsArr)
                     put("volumePoints", volPts)
                     put("panPoints", panPts)
-                    // Persist key FX flags & vocal tune key/scale cleanly
-                    put("gtEnabled", tr.fx.grandTune.enabled)
-                    put("gtRoot", tr.fx.grandTune.rootNote)
-                    put("gtScale", tr.fx.grandTune.scale.name)
-                    put("gtRetune", tr.fx.grandTune.retuneTimeMs.toDouble())
-                    put("gtAmount", tr.fx.grandTune.retuneAmount.toDouble())
-                    put("compEnabled", tr.fx.compressor.enabled)
-                    put("eqEnabled", tr.fx.peq2.enabled)
-                    put("revEnabled", tr.fx.stereoReverb.enabled)
-                    put("dlyEnabled", tr.fx.pingPongDelay.enabled)
-                    put("h2Enabled", tr.fx.vocalHarmonizer2.enabled)
+                    // Persist 100% of ALL FX enabled states & parameters via ProGuard-safe FxStateCodec
+                    put("fxChain", FxStateCodec.encodeTrackFx(tr.fx))
                 })
             }
 
@@ -150,11 +141,17 @@ object ProjectStorage {
                 put("loopStartSec", state.loopStartSec)
                 put("loopEndSec", state.loopEndSec)
                 put("selectedTrackId", state.selectedTrackId)
+                put("selectedFx", state.selectedFx.name)
                 put("metronomeEnabled", state.metronomeEnabled)
                 put("metronomeInRecord", state.audioSettings.metronomeInRecord)
                 put("directMonitorBypassFx", state.audioSettings.directMonitorBypassFx)
                 put("latencyOffsetMs", state.audioSettings.latencyOffsetMs.toDouble())
+                put("lowLatencyMode", state.audioSettings.lowLatencyMode)
+                put("bufferSize", state.audioSettings.bufferSize)
                 put("masterGain", state.master.gain.toDouble())
+                put("master", FxStateCodec.encodeMaster(state.master))
+                put("sendReverb", FxStateCodec.encodeReverb(state.sendReverb))
+                put("sendDelay", FxStateCodec.encodeDelay(state.sendDelay))
                 put("masterProfile", state.activeMasterProfile.name)
                 put("updatedAtMs", System.currentTimeMillis())
                 put("tracks", tracksArr)
@@ -179,6 +176,12 @@ object ProjectStorage {
         val directMonitorBypassFx: Boolean,
         val latencyOffsetMs: Float,
         val masterGain: Float,
+        val master: MasterParams,
+        val sendReverb: StereoReverbParams,
+        val sendDelay: PingPongDelayParams,
+        val selectedFx: FxType,
+        val lowLatencyMode: Boolean,
+        val bufferSize: Int,
         val masterProfile: MasterProfile,
         val tracks: List<StudioTrack>
     )
@@ -247,27 +250,40 @@ object ProjectStorage {
                         clips = clips,
                         volumePoints = volPts,
                         panPoints = panPts,
-                        fx = TrackFxChain(
-                            grandTune = GrandTuneParams(
-                                enabled = tj.optBoolean("gtEnabled", false),
-                                rootNote = tj.optInt("gtRoot", 7).coerceIn(0, 11),
-                                scale = gtScale,
-                                retuneTimeMs = tj.optDouble("gtRetune", 25.0).toFloat(),
-                                retuneAmount = tj.optDouble("gtAmount", 1.0).toFloat(),
-                                enabledNotes = gtScale.intervals
-                            ),
-                            compressor = CompressorParams(enabled = tj.optBoolean("compEnabled", false)),
-                            peq2 = Peq2Params(enabled = tj.optBoolean("eqEnabled", false)),
-                            stereoReverb = StereoReverbParams(enabled = tj.optBoolean("revEnabled", false)),
-                            pingPongDelay = PingPongDelayParams(enabled = tj.optBoolean("dlyEnabled", false)),
-                            vocalHarmonizer2 = VocalHarmonizer2Params(enabled = tj.optBoolean("h2Enabled", false))
-                        )
+                        fx = if (tj.has("fxChain")) {
+                            FxStateCodec.decodeTrackFx(tj.optJSONObject("fxChain"))
+                        } else {
+                            // Backward-compatible migration for older saved projects
+                            TrackFxChain(
+                                grandTune = GrandTuneParams(
+                                    enabled = tj.optBoolean("gtEnabled", false),
+                                    rootNote = tj.optInt("gtRoot", 7).coerceIn(0, 11),
+                                    scale = gtScale,
+                                    retuneTimeMs = tj.optDouble("gtRetune", 25.0).toFloat(),
+                                    retuneAmount = tj.optDouble("gtAmount", 1.0).toFloat(),
+                                    enabledNotes = gtScale.intervals
+                                ),
+                                compressor = CompressorParams(enabled = tj.optBoolean("compEnabled", false)),
+                                peq2 = Peq2Params(enabled = tj.optBoolean("eqEnabled", false)),
+                                stereoReverb = StereoReverbParams(enabled = tj.optBoolean("revEnabled", false)),
+                                pingPongDelay = PingPongDelayParams(enabled = tj.optBoolean("dlyEnabled", false)),
+                                vocalHarmonizer2 = VocalHarmonizer2Params(enabled = tj.optBoolean("h2Enabled", false))
+                            )
+                        }
                     )
                 )
             }
             if (tracks.isEmpty()) return null
             val profile = runCatching { MasterProfile.valueOf(obj.optString("masterProfile", "UNIVERSAL")) }
                 .getOrDefault(MasterProfile.UNIVERSAL)
+            val savedMaster = if (obj.has("master")) FxStateCodec.decodeMaster(obj.optJSONObject("master"))
+                else MasterParams(gain = obj.optDouble("masterGain", 0.85).toFloat())
+            val savedSendRev = if (obj.has("sendReverb")) FxStateCodec.decodeReverb(obj.optJSONObject("sendReverb"))
+                else StereoReverbParams(enabled = true, roomSize = 0.65f, mix = 1.0f)
+            val savedSendDly = if (obj.has("sendDelay")) FxStateCodec.decodeDelay(obj.optJSONObject("sendDelay"))
+                else PingPongDelayParams(enabled = true, timeMs = 375f, feedback = 0.44f, mix = 1.0f)
+            val savedSelFx = runCatching { FxType.valueOf(obj.optString("selectedFx", FxType.COMPRESSOR.name)) }
+                .getOrDefault(FxType.COMPRESSOR)
 
             setLastProjectId(context, id)
             LoadedProject(
@@ -283,7 +299,13 @@ object ProjectStorage {
                 metronomeInRecord = obj.optBoolean("metronomeInRecord", false),
                 directMonitorBypassFx = obj.optBoolean("directMonitorBypassFx", true),
                 latencyOffsetMs = obj.optDouble("latencyOffsetMs", 24.0).toFloat(),
-                masterGain = obj.optDouble("masterGain", 0.85).toFloat(),
+                masterGain = savedMaster.gain,
+                master = savedMaster,
+                sendReverb = savedSendRev,
+                sendDelay = savedSendDly,
+                selectedFx = savedSelFx,
+                lowLatencyMode = obj.optBoolean("lowLatencyMode", true),
+                bufferSize = obj.optInt("bufferSize", 256).coerceIn(256, 1024),
                 masterProfile = profile,
                 tracks = tracks
             )

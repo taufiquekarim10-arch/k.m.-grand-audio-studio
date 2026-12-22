@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+val PlayfairDisplayFont = FontFamily(Font(R.font.playfair_display, FontWeight.Normal))
 val SpaceGroteskFont = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
 val InterFont = FontFamily(Font(R.font.inter, FontWeight.Normal))
 val JetBrainsMonoFont = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))

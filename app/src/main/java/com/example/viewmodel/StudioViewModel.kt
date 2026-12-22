@@ -170,13 +170,18 @@ class StudioViewModel : ViewModel() {
                 selectedTrackId = loaded.selectedTrackId.takeIf { id -> loaded.tracks.any { it.id == id } } ?: loaded.tracks.first().id,
                 selectedClipId = loaded.tracks.firstOrNull { it.clips.isNotEmpty() }?.clips?.firstOrNull()?.id,
                 metronomeEnabled = loaded.metronomeEnabled,
+                selectedFx = loaded.selectedFx,
                 audioSettings = st.audioSettings.copy(
                     metronomeInRecord = loaded.metronomeInRecord,
                     directMonitorBypassFx = loaded.directMonitorBypassFx,
                     latencyOffsetMs = loaded.latencyOffsetMs,
+                    lowLatencyMode = loaded.lowLatencyMode,
+                    bufferSize = loaded.bufferSize,
                     autoLoop = loaded.loopEnabled
                 ),
-                master = st.master.copy(gain = loaded.masterGain),
+                master = loaded.master,
+                sendReverb = loaded.sendReverb,
+                sendDelay = loaded.sendDelay,
                 activeMasterProfile = loaded.masterProfile,
                 recentProjects = projects,
                 showLauncherHub = if (hideHub) false else st.showLauncherHub,
@@ -639,15 +644,30 @@ class StudioViewModel : ViewModel() {
         })
     }
 
-    fun toggleFxEnabled(type: FxType, trackId: String? = null) = pushState { st ->
-        val target = trackId ?: st.selectedTrackId
-        st.copy(tracks = st.tracks.map { tr ->
-            if (tr.id != target) tr else tr.copy(fx = toggleInChain(tr.fx, type))
-        })
+    fun toggleFxEnabled(type: FxType, trackId: String? = null) {
+        pushState { st ->
+            val target = trackId ?: st.selectedTrackId
+            st.copy(tracks = st.tracks.map { tr ->
+                if (tr.id != target) tr else tr.copy(fx = toggleInChain(tr.fx, type))
+            })
+        }
+        autoSaveNow()
     }
 
     private fun toggleInChain(fx: TrackFxChain, type: FxType): TrackFxChain = when (type) {
         FxType.GRAND_TUNE -> fx.copy(grandTune = fx.grandTune.copy(enabled = !fx.grandTune.enabled))
+        FxType.VOCAL_TUNE_LITE -> fx.copy(vocalTuneLite = fx.vocalTuneLite.copy(enabled = !fx.vocalTuneLite.enabled))
+        FxType.GRAND_REVERB -> fx.copy(grandReverb = fx.grandReverb.copy(enabled = !fx.grandReverb.enabled))
+        FxType.GRAND_DELAY -> fx.copy(grandDelay = fx.grandDelay.copy(enabled = !fx.grandDelay.enabled))
+        FxType.GRAND_COMPRESSOR -> fx.copy(grandCompressor = fx.grandCompressor.copy(enabled = !fx.grandCompressor.enabled))
+        FxType.GRAND_EQ -> fx.copy(grandEq = fx.grandEq.copy(enabled = !fx.grandEq.enabled))
+        FxType.GRAND_LIMITER -> fx.copy(grandLimiter = fx.grandLimiter.copy(enabled = !fx.grandLimiter.enabled))
+        FxType.GRAND_SATURATOR -> fx.copy(grandSaturator = fx.grandSaturator.copy(enabled = !fx.grandSaturator.enabled))
+        FxType.GRAND_CHORUS -> fx.copy(grandChorus = fx.grandChorus.copy(enabled = !fx.grandChorus.enabled))
+        FxType.GRAND_DE_ESSER -> fx.copy(grandDeEsser = fx.grandDeEsser.copy(enabled = !fx.grandDeEsser.enabled))
+        FxType.GRAND_GATE -> fx.copy(grandGate = fx.grandGate.copy(enabled = !fx.grandGate.enabled))
+        FxType.GRAND_DENOISER -> fx.copy(grandDenoiser = fx.grandDenoiser.copy(enabled = !fx.grandDenoiser.enabled))
+        FxType.GRAND_HARMONIZER -> fx.copy(grandHarmonizer = fx.grandHarmonizer.copy(enabled = !fx.grandHarmonizer.enabled))
         FxType.VOCAL_HARMONIZER -> fx.copy(harmonizer = fx.harmonizer.copy(enabled = !fx.harmonizer.enabled))
         FxType.VOCAL_HARMONIZER_2 -> fx.copy(vocalHarmonizer2 = fx.vocalHarmonizer2.copy(enabled = !fx.vocalHarmonizer2.enabled))
         FxType.TUNE_EQ -> fx.copy(tuneEq = fx.tuneEq.copy(enabled = !fx.tuneEq.enabled))

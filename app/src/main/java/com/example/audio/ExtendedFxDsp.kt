@@ -80,10 +80,15 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
     private var okPumpPhase = 0.0
 
     private var ctrlCounter = 0
+    private val grandFx = GrandFxProcessor(sampleRate)
 
     fun processBlock(inL: FloatArray, inR: FloatArray, count: Int, fx: TrackFxChain) {
+        // Always execute Grand Pro FX first/separately when any Grand module is enabled
+        grandFx.processBlock(inL, inR, count, fx)
+
         val anyEnabled = fx.vintage.enabled || fx.hDelay.enabled || fx.lovePhilter.enabled ||
             fx.reeverb2.enabled || fx.stereoWidth.enabled || fx.stealthDelay.enabled ||
+            fx.vocalHarmonizer2.enabled ||
             fx.okDriver.enabled || fx.okFilter.enabled || fx.okLouder.enabled ||
             fx.okBrighter.enabled || fx.okWider.enabled || fx.okSmoother.enabled || fx.okPumper.enabled
         if (!anyEnabled) return
@@ -449,6 +454,7 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
         stBufL.fill(0f); stBufR.fill(0f)
         swBuf.fill(0f); okWiderBuf.fill(0f); vh2Buf.fill(0f)
         rv2Core.reset()
+        grandFx.reset()
         philFilter.reset(); hHp.reset(); hLp.reset(); rv2Hp.reset(); rv2Lp.reset(); stHp.reset(); stLp.reset()
     }
 }

@@ -268,7 +268,9 @@ class AudioEngine {
             try {
                 val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                 val burst = am?.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.coerceIn(64, 512) ?: 192
-                track.setBufferSizeInFrames((burst * 2).coerceAtMost(track.bufferCapacityInFrames))
+                // Use 3x native burst (or at least 384 frames) so Android 13 HALs stay ultra-responsive WITHOUT crackling/distortion
+                val safeFrames = max(burst * 3, 384).coerceAtMost(track.bufferCapacityInFrames)
+                track.setBufferSizeInFrames(safeFrames)
             } catch (_: Throwable) {}
         }
         applyPreferredOutputDevice(track, settings.outputDeviceId)
@@ -335,7 +337,12 @@ class AudioEngine {
         val sr = activeSampleRate
         val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val nativeBurst = am?.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.coerceIn(64, 512) ?: 192
-        val blockSize = if (startSettings.lowLatencyMode) min(activeBlockSize, (nativeBurst * 2).coerceAtLeast(128)) else activeBlockSize
+        // Safe low-latency block size: aligned smoothly to >= 256 so Kotlin DSP never underruns into buzz/distortion
+        val blockSize = if (startSettings.lowLatencyMode) {
+            max(nativeBurst, 256).coerceAtMost(activeBlockSize.coerceAtLeast(256))
+        } else {
+            activeBlockSize.coerceIn(256, 1024)
+        }
 
         val minBuf = AudioTrack.getMinBufferSize(
             sr,
@@ -344,9 +351,9 @@ class AudioEngine {
         ).coerceAtLeast(blockSize * 4)
 
         val bufBytes = if (startSettings.lowLatencyMode) {
-            minBuf.coerceAtLeast(blockSize * 4)
+            max(minBuf, blockSize * 4 * 3) // Capacity of 3 blocks stereo PCM16 for adaptive underrun headroom
         } else {
-            (minBuf * 2).coerceAtLeast(blockSize * 6)
+            (minBuf * 2).coerceAtLeast(blockSize * 4 * 4)
         }
         val track = createLowLatencyTrack(
             sr = sr,
@@ -356,16 +363,26 @@ class AudioEngine {
         )
 
         var recorder: AudioRecord? = null
-        val recBuf = ShortArray(blockSize)
-        val drainBuf = ShortArray(blockSize)
+        val recBuf = ShortArray(blockSize * 2)
         val micFloat = FloatArray(blockSize)
+
+        // Continuous ring buffer prevents READ_NON_BLOCKING zero-chop distortion AND caps monitor lag!
+        val ringCap = 8192
+        val micRing = FloatArray(ringCap)
+        var ringWrite = 0
+        var ringRead = 0
+        var ringCount = 0
+        var lastMicSample = 0f
+        var monFade = 0f
+        var lastUnderruns = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) track.underrunCount else 0
+        var currentTrackFrames = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) track.bufferSizeInFrames else blockSize * 3
 
         if (allowMic) {
             try {
                 val minRec = AudioRecord.getMinBufferSize(
                     sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
                 ).coerceAtLeast(blockSize * 2)
-                val recBufBytes = if (startSettings.lowLatencyMode) minRec else minRec * 2
+                val recBufBytes = (minRec * 2).coerceAtLeast(blockSize * 4)
                 recorder = createBestAudioRecord(sr, recBufBytes, startSettings)
                 recorder?.startRecording()
             } catch (_: Throwable) {
@@ -417,27 +434,46 @@ class AudioEngine {
                 }
                 wasIdle = false
 
-                // Flush stale buffered AudioRecord samples the instant Monitor/Rec turns ON -> zero backlog delay!
-                if (recorder != null && needMicInput && !prevNeedMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    var flushed = 0
-                    while (flushed < 8) {
-                        val n = recorder.read(drainBuf, 0, blockSize, AudioRecord.READ_NON_BLOCKING)
-                        if (n <= 0) break
-                        flushed++
+                // Auto-tune AudioTrack buffer upward gently if the device experiences real underruns -> zero buzz/distortion!
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && io.lowLatencyMode) {
+                    val ur = track.underrunCount
+                    if (ur > lastUnderruns) {
+                        lastUnderruns = ur
+                        val cap = track.bufferCapacityInFrames
+                        if (currentTrackFrames < cap) {
+                            currentTrackFrames = (currentTrackFrames + nativeBurst).coerceAtMost(cap)
+                            try { track.setBufferSizeInFrames(currentTrackFrames) } catch (_: Throwable) {}
+                        }
+                    }
+                }
+
+                // Flush stale buffered AudioRecord samples ONCE the instant Monitor/Rec turns ON -> minimal latency!
+                if (recorder != null && needMicInput && !prevNeedMic) {
+                    ringWrite = 0; ringRead = 0; ringCount = 0; monFade = 0f
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        var flushed = 0
+                        while (flushed < 12) {
+                            val n = recorder.read(recBuf, 0, recBuf.size, AudioRecord.READ_NON_BLOCKING)
+                            if (n <= 0) break
+                            flushed++
+                        }
                     }
                 }
                 prevNeedMic = needMicInput
 
-                // Read live microphone with real Input Gain, DC offset removal & soft-clip protection
+                // Read live microphone into continuous ring buffer (NO hard zero chopping!)
                 var inputPeak = 0f
-                val inGainLin = DspMath.dbToLin(io.inputGainDb.coerceIn(-12f, 18f))
+                val inGainLin = DspMath.dbToLin(io.inputGainDb.coerceIn(-12f, 12f))
                 if (recorder != null && needMicInput) {
-                    val read = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && (anyTrackMonitor || state.isMonitoring) && !state.isRecording) {
-                        recorder.read(recBuf, 0, blockSize, AudioRecord.READ_NON_BLOCKING)
-                    } else {
-                        recorder.read(recBuf, 0, blockSize)
-                    }
-                    if (read > 0) {
+                    // Drain ALL ready mic frames into ring buffer using non-blocking read (prevents lag pileup)
+                    var pulls = 0
+                    while (pulls < 4) {
+                        val read = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            recorder.read(recBuf, 0, recBuf.size, AudioRecord.READ_NON_BLOCKING)
+                        } else {
+                            if (pulls == 0 && ringCount < blockSize) recorder.read(recBuf, 0, blockSize) else 0
+                        }
+                        if (read <= 0) break
                         for (i in 0 until read) {
                             var f = (recBuf[i] / 32768f) * inGainLin
                             if (io.dcOffsetRemoval) {
@@ -449,12 +485,14 @@ class AudioEngine {
                             if (io.softClipProtection) {
                                 f = tanh(f)
                             }
-                            micFloat[i] = f
-                            val a = abs(f)
-                            if (a > inputPeak) inputPeak = a
+                            micRing[ringWrite] = f
+                            ringWrite = (ringWrite + 1) and (ringCap - 1)
+                            if (ringCount < ringCap) {
+                                ringCount++
+                            } else {
+                                ringRead = (ringRead + 1) and (ringCap - 1)
+                            }
                         }
-                        if (read < blockSize) micFloat.fill(0f, read, blockSize)
-
                         if (state.isRecording) {
                             synchronized(recordSamplesLock) {
                                 if (recordingTrackId == null) {
@@ -469,24 +507,56 @@ class AudioEngine {
                                 }
                                 val writable = min(read, recordingBuffer.size - recordingLen)
                                 if (writable > 0) {
-                                    System.arraycopy(micFloat, 0, recordingBuffer, recordingLen, writable)
+                                    for (k in 0 until writable) {
+                                        val idx = (ringWrite - read + k + ringCap) and (ringCap - 1)
+                                        recordingBuffer[recordingLen + k] = micRing[idx]
+                                    }
                                     recordingLen += writable
                                 }
                             }
                         }
-                    } else {
-                        micFloat.fill(0f)
+                        pulls++
+                    }
+
+                    // Strict monitor lag cap: if more than 2 blocks accumulate while monitoring, skip ahead to newest audio!
+                    val maxLag = if (!state.isRecording) blockSize * 2 else blockSize * 4
+                    if (ringCount > maxLag) {
+                        val drop = ringCount - blockSize
+                        ringRead = (ringRead + drop) and (ringCap - 1)
+                        ringCount = blockSize
+                    }
+
+                    // Pull continuous blockSize samples with smooth decay fallback (eliminates buzzing/chopping!)
+                    for (i in 0 until blockSize) {
+                        val s = if (ringCount > 0) {
+                            val v = micRing[ringRead]
+                            ringRead = (ringRead + 1) and (ringCap - 1)
+                            ringCount--
+                            lastMicSample = v
+                            v
+                        } else {
+                            lastMicSample *= 0.94f
+                            lastMicSample
+                        }
+                        // Smooth 128-sample de-click ramp when monitor engages
+                        if (monFade < 1f) monFade = (monFade + 1f / 128f).coerceAtMost(1f)
+                        val clean = s * monFade
+                        micFloat[i] = clean
+                        val a = abs(clean)
+                        if (a > inputPeak) inputPeak = a
                     }
                 } else {
                     micFloat.fill(0f)
+                    lastMicSample = 0f
+                    monFade = 0f
                 }
 
-                // TRUE ZERO-LATENCY FAST PATH: direct monitor only (not playing, bypass FX ON)
+                // TRUE LOW-LATENCY DIRECT MONITOR FAST PATH (not playing/recording, bypass FX ON)
                 if (!state.isPlaying && !state.isRecording && (anyTrackMonitor || state.isMonitoring) && io.directMonitorBypassFx && pulseSamplesLeft == 0) {
                     val monTrack = state.tracks.firstOrNull { it.monitor } ?: state.tracks.firstOrNull { it.armed }
-                    val monVol = (monTrack?.volume ?: 0.9f).coerceIn(0f, 1.2f)
+                    val monVol = (monTrack?.volume ?: 0.85f).coerceIn(0f, 1.15f)
                     for (i in 0 until blockSize) {
-                        val s = (micFloat[i] * monVol).coerceIn(-1f, 1f)
+                        val s = tanh(micFloat[i] * monVol)
                         val pcm = (s * 32767f).roundToInt().toShort()
                         outPcm[i * 2] = pcm
                         outPcm[i * 2 + 1] = pcm

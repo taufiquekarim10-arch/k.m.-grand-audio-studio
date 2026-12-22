@@ -99,7 +99,8 @@ data class AudioIoSettings(
 }
 
 enum class FxCategory(val label: String) {
-    ALL("All (42)"),
+    ALL("All (54)"),
+    GRAND("Grand Pro"),
     ONE_KNOB("One-Knob"),
     VOCAL("Vocal & Tune"),
     EQ_DYN("EQ & Dynamics"),
@@ -111,59 +112,75 @@ enum class FxType(
     val title: String,
     val shortName: String,
     val category: FxCategory,
-    val accentHex: Long
+    val accentHex: Long,
+    val isGrand: Boolean = false,
+    val subtitle: String = ""
 ) {
-    // Vocal & Tune (7)
-    GRAND_TUNE("VOCAL TUNE PRO", "Vocal PRO", FxCategory.VOCAL, 0xFFF5A65B),
-    VOCAL_HARMONIZER("Vocal Harmonizer", "Harmonizer", FxCategory.VOCAL, 0xFFEFA04A),
-    VOCAL_HARMONIZER_2("Vocal Harmonizer 2", "Harmonizer 2", FxCategory.VOCAL, 0xFF38BDF8),
-    TUNE_EQ("Tune EQ", "Tune EQ", FxCategory.VOCAL, 0xFFF0B46E),
-    VOCAL_ENHANCER("Vocal Enhancer", "Enhancer", FxCategory.VOCAL, 0xFF39E55A),
-    DE_ESSER("De-Esser", "De-Esser", FxCategory.VOCAL, 0xFFFFB74D),
-    VOCAL_LEVELER("Vocal Leveler", "Leveler", FxCategory.VOCAL, 0xFF64B5F6),
+    // --- Flagship Grand Pro Suite (12 doubled powerhouse FX) ---
+    GRAND_TUNE("GRAND TUNE PRO", "Grand Tune", FxCategory.GRAND, 0xFFF5A65B, true, "Pro pitch correction, scale lock & formant"),
+    GRAND_REVERB("GRAND REVERB", "Grand Reverb", FxCategory.GRAND, 0xFFFFB74D, true, "8-line FDN hall, shimmer halo, freeze & ducking"),
+    GRAND_DELAY("GRAND DELAY", "Grand Delay", FxCategory.GRAND, 0xFFFBBF24, true, "Dual L/R ping-pong, tape mod, drive & ducking"),
+    GRAND_COMPRESSOR("GRAND COMPRESSOR", "Grand Comp", FxCategory.GRAND, 0xFFFB923C, true, "Dual-stage FET/Opto, soft knee, SC HPF & parallel mix"),
+    GRAND_EQ("GRAND EQUALIZER", "Grand EQ", FxCategory.GRAND, 0xFF38BDF8, true, "5-band console EQ, tilt, warmth & M/S air"),
+    GRAND_LIMITER("GRAND LIMITER", "Grand Limiter", FxCategory.GRAND, 0xFFE0483E, true, "True-peak ceiling, soft clip & transient punch"),
+    GRAND_SATURATOR("GRAND SATURATOR", "Grand Sat", FxCategory.GRAND, 0xFFF97316, true, "Dual tube + tape harmonics, bias & tone"),
+    GRAND_CHORUS("GRAND CHORUS", "Grand Chorus", FxCategory.GRAND, 0xFFC084FC, true, "4-voice lush stereo dimension ensemble"),
+    GRAND_DE_ESSER("GRAND DE-ESSER", "Grand De-Esser", FxCategory.GRAND, 0xFFF0B46E, true, "Adaptive split-band sibilance control"),
+    GRAND_GATE("GRAND GATE", "Grand Gate", FxCategory.GRAND, 0xFF34D399, true, "Hysteresis vocal gate w/ hold, range & SC HPF"),
+    GRAND_DENOISER("GRAND DENOISER", "Grand Denoise", FxCategory.GRAND, 0xFF4ADE80, true, "Adaptive spectral noise floor & hiss guard"),
+    GRAND_HARMONIZER("GRAND HARMONIZER", "Grand Harmony", FxCategory.GRAND, 0xFFEFA04A, true, "4-voice stereo choir w/ formant & spread"),
 
-    // EQ & Dynamics (11)
-    PEQ_2("EQUALIZER", "EQ Pro", FxCategory.EQ_DYN, 0xFF3B82F6),
-    EQ_3BAND("3-Band Console EQ", "3-Band EQ", FxCategory.EQ_DYN, 0xFF60A5FA),
-    EQ_4BAND("4-Band EQ", "4-Band EQ", FxCategory.EQ_DYN, 0xFF38BDF8),
-    DYNAMIC_EQ("Dynamic EQ", "Dyn EQ", FxCategory.EQ_DYN, 0xFF818CF8),
-    COMPRESSOR("COMPRESSOR", "Compressor", FxCategory.EQ_DYN, 0xFFF5A65B),
-    MULTIBAND_COMP("MBC", "MBC 5-Band", FxCategory.EQ_DYN, 0xFFEFA04A),
-    ONE_KNOB_PUNCHY("One-Knob Punchy", "Punchy", FxCategory.EQ_DYN, 0xFFFB923C),
-    GATE_EXPANDER("Noise Gate / Expander", "Gate", FxCategory.EQ_DYN, 0xFF34D399),
-    LIMITER("Brickwall Limiter", "Limiter", FxCategory.EQ_DYN, 0xFFE0483E),
-    DENOISER("Denoiser", "Denoiser", FxCategory.EQ_DYN, 0xFF4ADE80),
-    DE_REVERB("De-Reverb", "De-Reverb", FxCategory.EQ_DYN, 0xFF2DD4BF),
+    // Vocal & Tune
+    VOCAL_TUNE_LITE("Vocal Tune", "Vocal Tune", FxCategory.VOCAL, 0xFFF0B46E, false, "Lightweight one-tap key snapper"),
+    VOCAL_HARMONIZER("Vocal Harmonizer", "Harmonizer", FxCategory.VOCAL, 0xFFEFA04A, false, "Dual-interval vocal harmony"),
+    VOCAL_HARMONIZER_2("Vocal Harmonizer 2", "Harmonizer 2", FxCategory.VOCAL, 0xFF38BDF8, false, "Multi-voice pan/gain stage harmonizer"),
+    TUNE_EQ("Tune EQ", "Tune EQ", FxCategory.VOCAL, 0xFFF0B46E, false, "3-band vocal sweetener"),
+    VOCAL_ENHANCER("Vocal Enhancer", "Enhancer", FxCategory.VOCAL, 0xFF39E55A, false, "Air & body vocal exciter"),
+    DE_ESSER("De-Esser", "De-Esser", FxCategory.VOCAL, 0xFFFFB74D, false, "Standard harsh S tamer"),
+    VOCAL_LEVELER("Vocal Leveler", "Leveler", FxCategory.VOCAL, 0xFF64B5F6, false, "Smooth vocal riding"),
 
-    // Space & Modulation (7)
-    STEREO_REVERB("REVERB", "Reverb", FxCategory.MOD_SPACE, 0xFFF5A65B),
-    PING_PONG_DELAY("Stereo Ping-Pong Delay", "Delay", FxCategory.MOD_SPACE, 0xFFFBBF24),
-    CHORUS("Chorus", "Chorus", FxCategory.MOD_SPACE, 0xFFC084FC),
-    CHORUS_ENSEMBLE("Chorus Ensemble", "Ensemble", FxCategory.MOD_SPACE, 0xFFA855F7),
-    FLANGER("Flanger", "Flanger", FxCategory.MOD_SPACE, 0xFFE879F9),
-    PHASER("Phaser", "Phaser", FxCategory.MOD_SPACE, 0xFF93C5FD),
-    TREMOLO("Tremolo", "Tremolo", FxCategory.MOD_SPACE, 0xFFFCD34D),
+    // EQ & Dynamics
+    PEQ_2("EQUALIZER", "EQ Pro", FxCategory.EQ_DYN, 0xFF3B82F6, false, "7-band parametric EQ"),
+    EQ_3BAND("3-Band Console EQ", "3-Band EQ", FxCategory.EQ_DYN, 0xFF60A5FA, false, "Classic low/mid/high desk EQ"),
+    EQ_4BAND("4-Band EQ", "4-Band EQ", FxCategory.EQ_DYN, 0xFF38BDF8, false, "4-band sculpting EQ"),
+    DYNAMIC_EQ("Dynamic EQ", "Dyn EQ", FxCategory.EQ_DYN, 0xFF818CF8, false, "Dynamic resonance tamer"),
+    COMPRESSOR("COMPRESSOR", "Compressor", FxCategory.EQ_DYN, 0xFFF5A65B, false, "Classic single-stage compressor"),
+    MULTIBAND_COMP("MBC", "MBC 5-Band", FxCategory.EQ_DYN, 0xFFEFA04A, false, "Multiband dynamics processor"),
+    ONE_KNOB_PUNCHY("One-Knob Punchy", "Punchy", FxCategory.EQ_DYN, 0xFFFB923C, false, "Instant transient punch"),
+    GATE_EXPANDER("Noise Gate / Expander", "Gate", FxCategory.EQ_DYN, 0xFF34D399, false, "Basic room noise gate"),
+    LIMITER("Brickwall Limiter", "Limiter", FxCategory.EQ_DYN, 0xFFE0483E, false, "Peak safety limiter"),
+    DENOISER("Denoiser", "Denoiser", FxCategory.EQ_DYN, 0xFF4ADE80, false, "Quick hiss remover"),
+    DE_REVERB("De-Reverb", "De-Reverb", FxCategory.EQ_DYN, 0xFF2DD4BF, false, "Room tail reducer"),
 
-    // Amp & Creative + Vintage + 5 Pictured Pro FX + 7 BandLab One-Knob FX
-    GUITAR_AMP("Guitar Amp / Drive", "Amp Sim", FxCategory.AMP_CREATIVE, 0xFFEF4444),
-    SATURATOR("Tape Saturator", "Saturator", FxCategory.AMP_CREATIVE, 0xFFF97316),
-    TELEPHONE("Telephone FX", "Telephone", FxCategory.AMP_CREATIVE, 0xFFEAB308),
-    UNDERWATER("Underwater FX", "Underwater", FxCategory.AMP_CREATIVE, 0xFF38BDF8),
-    VINTAGE_LOFI("Vintage Tape / Vinyl", "Vintage", FxCategory.AMP_CREATIVE, 0xFFD97706),
-    H_DELAY("H-Delay Analog", "H-Delay", FxCategory.MOD_SPACE, 0xFFF5A65B),
-    LOVE_PHILTER("Multi Philter", "Philter", FxCategory.AMP_CREATIVE, 0xFFEA8A3A),
-    REEVERB_2("Studio ReeVerb 2", "ReeVerb 2", FxCategory.MOD_SPACE, 0xFFF0B46E),
-    STEREO_WIDTH("Stereo Width", "StereoWidth", FxCategory.MOD_SPACE, 0xFF60A5FA),
-    STEALTH_DELAY("Stealth Delay", "Stealth Dly", FxCategory.MOD_SPACE, 0xFF39E55A),
+    // Space & Modulation
+    STEREO_REVERB("REVERB", "Reverb", FxCategory.MOD_SPACE, 0xFFF5A65B, false, "Standard stereo room reverb"),
+    PING_PONG_DELAY("Stereo Ping-Pong Delay", "Delay", FxCategory.MOD_SPACE, 0xFFFBBF24, false, "Classic ping-pong delay"),
+    CHORUS("Chorus", "Chorus", FxCategory.MOD_SPACE, 0xFFC084FC, false, "Standard stereo chorus"),
+    CHORUS_ENSEMBLE("Chorus Ensemble", "Ensemble", FxCategory.MOD_SPACE, 0xFFA855F7, false, "Rich multi-voice chorus"),
+    FLANGER("Flanger", "Flanger", FxCategory.MOD_SPACE, 0xFFE879F9, false, "Jet sweep modulation"),
+    PHASER("Phaser", "Phaser", FxCategory.MOD_SPACE, 0xFF93C5FD, false, "All-pass phase sweep"),
+    TREMOLO("Tremolo", "Tremolo", FxCategory.MOD_SPACE, 0xFFFCD34D, false, "Rhythmic volume pulse"),
+    H_DELAY("H-Delay Analog", "H-Delay", FxCategory.MOD_SPACE, 0xFFF5A65B, false, "Analog hybrid delay"),
+    REEVERB_2("Studio ReeVerb 2", "ReeVerb 2", FxCategory.MOD_SPACE, 0xFFF0B46E, false, "Sculpted H.Cut/L.Cut reverb"),
+    STEREO_WIDTH("Stereo Width", "StereoWidth", FxCategory.MOD_SPACE, 0xFF60A5FA, false, "3-band micro-Haas imager"),
+    STEALTH_DELAY("Stealth Delay", "Stealth Dly", FxCategory.MOD_SPACE, 0xFF39E55A, false, "Modulated M/S ducking delay"),
 
-    // One-Knob Suite (excluding Punchy which is above in EQ & Dynamics)
-    ONE_KNOB_DRIVER("One-Knob Driver", "Driver", FxCategory.ONE_KNOB, 0xFFF97316),
-    ONE_KNOB_FILTER("One-Knob Filter", "Filter", FxCategory.ONE_KNOB, 0xFFF5A65B),
-    ONE_KNOB_LOUDER("One-Knob Louder", "Louder", FxCategory.ONE_KNOB, 0xFFEF4444),
-    ONE_KNOB_BRIGHTER("One-Knob Brighter", "Brighter", FxCategory.ONE_KNOB, 0xFFFBBF24),
-    ONE_KNOB_WIDER("One-Knob Wider", "Wider", FxCategory.ONE_KNOB, 0xFF38BDF8),
-    ONE_KNOB_SMOOTHER("One-Knob Smoother", "Smoother", FxCategory.ONE_KNOB, 0xFF34D399),
-    ONE_KNOB_PUMPER("One-Knob Pumper", "Pumper", FxCategory.ONE_KNOB, 0xFFE879F9);
+    // Amp & Creative + Vintage
+    GUITAR_AMP("Guitar Amp / Drive", "Amp Sim", FxCategory.AMP_CREATIVE, 0xFFEF4444, false, "Warm amp crunch"),
+    SATURATOR("Tape Saturator", "Saturator", FxCategory.AMP_CREATIVE, 0xFFF97316, false, "Analog tape saturation"),
+    TELEPHONE("Telephone FX", "Telephone", FxCategory.AMP_CREATIVE, 0xFFEAB308, false, "Band-pass radio voice"),
+    UNDERWATER("Underwater FX", "Underwater", FxCategory.AMP_CREATIVE, 0xFF38BDF8, false, "Deep submerged filter"),
+    VINTAGE_LOFI("Vintage Tape / Vinyl", "Vintage", FxCategory.AMP_CREATIVE, 0xFFD97706, false, "Flutter & warm vinyl grit"),
+    LOVE_PHILTER("Multi Philter", "Philter", FxCategory.AMP_CREATIVE, 0xFFEA8A3A, false, "Pattern-controlled resonant filter"),
+
+    // One-Knob Suite
+    ONE_KNOB_DRIVER("One-Knob Driver", "Driver", FxCategory.ONE_KNOB, 0xFFF97316, false, "One-dial harmonic grit"),
+    ONE_KNOB_FILTER("One-Knob Filter", "Filter", FxCategory.ONE_KNOB, 0xFFF5A65B, false, "One-dial LP/HP sweep"),
+    ONE_KNOB_LOUDER("One-Knob Louder", "Louder", FxCategory.ONE_KNOB, 0xFFEF4444, false, "One-dial loudness boost"),
+    ONE_KNOB_BRIGHTER("One-Knob Brighter", "Brighter", FxCategory.ONE_KNOB, 0xFFFBBF24, false, "One-dial vocal air"),
+    ONE_KNOB_WIDER("One-Knob Wider", "Wider", FxCategory.ONE_KNOB, 0xFF38BDF8, false, "One-dial stereo spread"),
+    ONE_KNOB_SMOOTHER("One-Knob Smoother", "Smoother", FxCategory.ONE_KNOB, 0xFF34D399, false, "One-dial harshness tamer"),
+    ONE_KNOB_PUMPER("One-Knob Pumper", "Pumper", FxCategory.ONE_KNOB, 0xFFE879F9, false, "One-dial sidechain pump");
 
     val accentColor: Color get() = Color(accentHex)
 }
@@ -564,8 +581,146 @@ data class OneKnobParams(
     val amount: Float = 0.5f
 )
 
+// --- Flagship Grand Pro Suite Parameter Models ---
+data class VocalTuneLiteParams(
+    val enabled: Boolean = false,
+    val rootNote: Int = 7,
+    val scale: MusicalScale = MusicalScale.MAJOR,
+    val amount: Float = 0.72f
+)
+
+data class GrandReverbParams(
+    val enabled: Boolean = false,
+    val size: Float = 0.82f,
+    val decay: Float = 0.78f,
+    val preDelayMs: Float = 32f,
+    val damping: Float = 0.38f,
+    val shimmer: Float = 0.35f,
+    val modulation: Float = 0.45f,
+    val ducking: Float = 0.30f,
+    val width: Float = 1.35f,
+    val lowCutHz: Float = 150f,
+    val highCutHz: Float = 11500f,
+    val freeze: Boolean = false,
+    val mix: Float = 0.42f
+)
+
+data class GrandDelayParams(
+    val enabled: Boolean = false,
+    val timeLMs: Float = 375f,
+    val timeRMs: Float = 500f,
+    val feedback: Float = 0.52f,
+    val pingPong: Boolean = true,
+    val modDepth: Float = 0.32f,
+    val modRateHz: Float = 0.85f,
+    val drive: Float = 0.25f,
+    val diffusion: Float = 0.35f,
+    val ducking: Float = 0.38f,
+    val lowCutHz: Float = 160f,
+    val highCutHz: Float = 7800f,
+    val mix: Float = 0.38f
+)
+
+data class GrandCompressorParams(
+    val enabled: Boolean = false,
+    val thresholdDb: Float = -19f,
+    val ratio: Float = 4.5f,
+    val attackMs: Float = 8f,
+    val releaseMs: Float = 120f,
+    val kneeDb: Float = 6f,
+    val makeupDb: Float = 4f,
+    val scHpfAmt: Float = 0.55f,
+    val warmth: Float = 0.35f,
+    val mix: Float = 1.0f
+)
+
+data class GrandEqParams(
+    val enabled: Boolean = false,
+    val lowDb: Float = 0.5f,
+    val lowMidDb: Float = 0f,
+    val midDb: Float = 0f,
+    val highMidDb: Float = 0.8f,
+    val airDb: Float = 1.5f,
+    val tiltDb: Float = 0f,
+    val warmth: Float = 0.25f,
+    val sideWidth: Float = 0.20f
+)
+
+data class GrandLimiterParams(
+    val enabled: Boolean = false,
+    val thresholdDb: Float = -4.5f,
+    val ceilingDb: Float = -0.2f,
+    val releaseMs: Float = 70f,
+    val punch: Float = 0.35f
+)
+
+data class GrandSaturatorParams(
+    val enabled: Boolean = false,
+    val drive: Float = 0.42f,
+    val bias: Float = 0.08f,
+    val tapeGlue: Float = 0.45f,
+    val tone: Float = 0.65f,
+    val mix: Float = 0.75f
+)
+
+data class GrandChorusParams(
+    val enabled: Boolean = false,
+    val rateHz: Float = 0.65f,
+    val depth: Float = 0.62f,
+    val spread: Float = 0.85f,
+    val mix: Float = 0.45f
+)
+
+data class GrandDeEsserParams(
+    val enabled: Boolean = false,
+    val freqHz: Float = 6800f,
+    val thresholdDb: Float = -24f,
+    val amount: Float = 0.65f,
+    val smooth: Float = 0.60f
+)
+
+data class GrandGateParams(
+    val enabled: Boolean = false,
+    val thresholdDb: Float = -42f,
+    val hysteresisDb: Float = 5f,
+    val rangeDb: Float = -32f,
+    val attackMs: Float = 3f,
+    val holdMs: Float = 55f,
+    val releaseMs: Float = 180f
+)
+
+data class GrandDenoiserParams(
+    val enabled: Boolean = false,
+    val thresholdDb: Float = -44f,
+    val reduction: Float = 0.72f,
+    val hissGuard: Float = 0.55f
+)
+
+data class GrandHarmonizerParams(
+    val enabled: Boolean = false,
+    val voice1Semi: Int = 4,
+    val voice2Semi: Int = 7,
+    val voice3Semi: Int = -12,
+    val voice4Semi: Int = 12,
+    val formantShift: Float = 0.35f,
+    val spread: Float = 0.85f,
+    val mix: Float = 0.42f
+)
+
 data class TrackFxChain(
     val grandTune: GrandTuneParams = GrandTuneParams(),
+    val vocalTuneLite: VocalTuneLiteParams = VocalTuneLiteParams(),
+    val grandReverb: GrandReverbParams = GrandReverbParams(),
+    val grandDelay: GrandDelayParams = GrandDelayParams(),
+    val grandCompressor: GrandCompressorParams = GrandCompressorParams(),
+    val grandEq: GrandEqParams = GrandEqParams(),
+    val grandLimiter: GrandLimiterParams = GrandLimiterParams(),
+    val grandSaturator: GrandSaturatorParams = GrandSaturatorParams(),
+    val grandChorus: GrandChorusParams = GrandChorusParams(),
+    val grandDeEsser: GrandDeEsserParams = GrandDeEsserParams(),
+    val grandGate: GrandGateParams = GrandGateParams(),
+    val grandDenoiser: GrandDenoiserParams = GrandDenoiserParams(),
+    val grandHarmonizer: GrandHarmonizerParams = GrandHarmonizerParams(),
     val harmonizer: HarmonizerParams = HarmonizerParams(),
     val vocalHarmonizer2: VocalHarmonizer2Params = VocalHarmonizer2Params(),
     val tuneEq: TuneEqParams = TuneEqParams(),
@@ -610,6 +765,18 @@ data class TrackFxChain(
 ) {
     fun isEnabled(type: FxType): Boolean = when (type) {
         FxType.GRAND_TUNE -> grandTune.enabled
+        FxType.VOCAL_TUNE_LITE -> vocalTuneLite.enabled
+        FxType.GRAND_REVERB -> grandReverb.enabled
+        FxType.GRAND_DELAY -> grandDelay.enabled
+        FxType.GRAND_COMPRESSOR -> grandCompressor.enabled
+        FxType.GRAND_EQ -> grandEq.enabled
+        FxType.GRAND_LIMITER -> grandLimiter.enabled
+        FxType.GRAND_SATURATOR -> grandSaturator.enabled
+        FxType.GRAND_CHORUS -> grandChorus.enabled
+        FxType.GRAND_DE_ESSER -> grandDeEsser.enabled
+        FxType.GRAND_GATE -> grandGate.enabled
+        FxType.GRAND_DENOISER -> grandDenoiser.enabled
+        FxType.GRAND_HARMONIZER -> grandHarmonizer.enabled
         FxType.VOCAL_HARMONIZER -> harmonizer.enabled
         FxType.VOCAL_HARMONIZER_2 -> vocalHarmonizer2.enabled
         FxType.TUNE_EQ -> tuneEq.enabled

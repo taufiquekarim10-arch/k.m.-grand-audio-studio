@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -21,8 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -34,9 +34,13 @@ import com.example.ui.theme.*
 import kotlin.math.floor
 import kotlin.math.max
 
+private val GoldActiveBrush = Brush.verticalGradient(
+    listOf(Color(0xFFF0D39B), Color(0xFFC89D58))
+)
+
 /**
- * Clean, unified Audio Evolution Mobile Studio top toolbar (42dp).
- * Always displays clear navigation tabs + contextual tools — zero clutter.
+ * Luxury Midnight-Navy & Brushed-Gold Top Studio Toolbar (42dp).
+ * Active tabs glow in champagne gold matching the user's official console mockup.
  */
 @Composable
 fun StudioTopToolbar(
@@ -63,15 +67,14 @@ fun StudioTopToolbar(
         modifier = modifier
             .fillMaxWidth()
             .height(42.dp)
-            .background(Color(0xFF1F1F1F))
-            .border(width = 1.dp, color = BevelDark)
+            .background(Brush.verticalGradient(listOf(Color(0xFF191F2D), Color(0xFF111520))))
+            .border(width = 0.8.dp, color = Color(0xFF283044))
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 3.dp),
+            .padding(horizontal = 5.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         ToolbarSquareButton("Hub", Icons.Filled.Home, false, "btn_hub", onClick = onOpenHub)
-        // Consistent Primary Studio Tabs (Audio Evolution matte dark + amber active highlight)
         StudioTab.entries.forEach { tab ->
             val icon = when (tab) {
                 StudioTab.ARRANGE -> Icons.Filled.ViewTimeline
@@ -88,9 +91,8 @@ fun StudioTopToolbar(
             ) { onSelectTab(tab) }
         }
 
-        Box(Modifier.width(1.dp).height(26.dp).background(Color(0xFF3E3E3E)).padding(horizontal = 2.dp))
+        Box(Modifier.width(1.dp).height(24.dp).background(Color(0xFF2E384E)))
 
-        // Compact Arrange editing tools
         if (state.activeTab == StudioTab.ARRANGE) {
             ToolbarSquareButton("Split", Icons.Filled.ContentCut, false, "btn_split", enabled = state.selectedClipId != null, onClick = onSplit)
             ToolbarSquareButton("Remove", Icons.Filled.DeleteOutline, false, "btn_remove", enabled = state.selectedClipId != null, onClick = onDelete)
@@ -111,20 +113,19 @@ fun StudioTopToolbar(
         ToolbarSquareButton("Loop", Icons.Filled.Repeat, state.loopEnabled, "btn_loop", onClick = onToggleLoop)
         ToolbarSquareButton("Setup", Icons.Filled.Settings, state.settingsOpen, "btn_setup", onClick = onOpenSettings)
 
-        // Clean compact BPM stepper
         Row(
             modifier = Modifier
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color(0xFF2B2B2B))
-                .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp)),
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF171C28))
+                .border(1.dp, Color(0xFF2E384E), RoundedCornerShape(6.dp)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 Modifier.minimumInteractiveComponentSize().clickable { onBpmDelta(-1) }.padding(horizontal = 7.dp),
                 contentAlignment = Alignment.Center
             ) { Text("-", color = AccentAmber, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-            Text("${state.bpm}", style = MaterialTheme.typography.labelMedium, color = LcdText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("${state.bpm}", style = MaterialTheme.typography.labelMedium, color = AccentGoldBright, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Box(
                 Modifier.minimumInteractiveComponentSize().clickable { onBpmDelta(1) }.padding(horizontal = 7.dp),
                 contentAlignment = Alignment.Center
@@ -146,15 +147,18 @@ private fun ToolbarSquareButton(
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .fillMaxHeight()
-            .clip(RoundedCornerShape(3.dp))
-            .background(if (active) AccentAmber else Color(0xFF2B2B2B))
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                if (active) GoldActiveBrush
+                else Brush.verticalGradient(listOf(Color(0xFF1D2332), Color(0xFF151924)))
+            )
             .border(
                 width = 1.dp,
-                color = if (active) Color(0xFFFFCA8A) else Color(0xFF141414),
-                shape = RoundedCornerShape(3.dp)
+                color = if (active) Color(0xFFFFE5B4) else Color(0xFF2E374B),
+                shape = RoundedCornerShape(6.dp)
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 9.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -164,10 +168,10 @@ private fun ToolbarSquareButton(
             contentDescription = label,
             tint = when {
                 !enabled -> TextMuted.copy(alpha = 0.45f)
-                active -> ChassisDeep
+                active -> Color(0xFF151820)
                 else -> AccentAmber
             },
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(15.dp)
         )
         Text(
             text = label,
@@ -175,7 +179,7 @@ private fun ToolbarSquareButton(
             fontSize = 10.sp,
             color = when {
                 !enabled -> TextMuted.copy(alpha = 0.45f)
-                active -> ChassisDeep
+                active -> Color(0xFF151820)
                 else -> TextPrimary
             },
             fontWeight = FontWeight.Bold,
@@ -185,8 +189,8 @@ private fun ToolbarSquareButton(
 }
 
 /**
- * Classic Audio Evolution Mobile bottom transport bar:
- * [RTZ] [Play] [Stop] [Rec] | [Green LCD Timecode] | [White song overview minimap]
+ * Luxury Gold-Ringed Bottom Transport Bar matching the user's official console design:
+ * Circular gold transport buttons [RTZ] [Play] [Pause/Stop] [Rec] | [Gold Timecode Box] | [Overview Seek Bar with Blue Playhead]
  */
 @Composable
 fun BottomTransportDock(
@@ -209,62 +213,48 @@ fun BottomTransportDock(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(38.dp)
-            .background(Brush.verticalGradient(listOf(Color(0xFF333333), Color(0xFF1F1F1F))))
-            .border(width = 1.dp, color = BevelDark)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .height(42.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFF191E2A), Color(0xFF10131C))))
+            .border(width = 0.8.dp, color = Color(0xFF283044))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        TransportHardwareKey(false, AccentGreen, "rtz_button", onRtz) {
-            Canvas(Modifier.size(18.dp)) {
-                val p = Path().apply {
-                    moveTo(2.dp.toPx(), 2.dp.toPx())
-                    lineTo(12.dp.toPx(), size.height / 2f)
-                    lineTo(2.dp.toPx(), size.height - 2.dp.toPx())
-                    close()
-                }
-                drawPath(p, AccentGreen, style = Stroke(width = 1.8.dp.toPx()))
-                drawLine(AccentGreen, Offset(15.dp.toPx(), 2.dp.toPx()), Offset(15.dp.toPx(), size.height - 2.dp.toPx()), 2.dp.toPx())
-            }
+        TransportCircleKey(false, AccentAmber, "rtz_button", onRtz) {
+            Icon(Icons.Filled.FastRewind, contentDescription = "Return to Zero", tint = AccentAmber, modifier = Modifier.size(18.dp))
         }
 
-        TransportHardwareKey(state.isPlaying, AccentGreen, "play_pause_button", onTogglePlay) {
-            Canvas(Modifier.size(18.dp)) {
-                val p = Path().apply {
-                    moveTo(4.dp.toPx(), 2.dp.toPx())
-                    lineTo(16.dp.toPx(), size.height / 2f)
-                    lineTo(4.dp.toPx(), size.height - 2.dp.toPx())
-                    close()
-                }
-                drawPath(p, if (state.isPlaying) Color(0xFF0A240E) else AccentGreen, style = Stroke(width = 1.8.dp.toPx()))
-            }
+        TransportCircleKey(state.isPlaying, AccentAmber, "play_pause_button", onTogglePlay, sizeDp = 36) {
+            Icon(
+                if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = "Play/Pause",
+                tint = if (state.isPlaying) Color(0xFF151820) else AccentGoldBright,
+                modifier = Modifier.size(21.dp)
+            )
         }
 
-        TransportHardwareKey(false, AccentAmber, "stop_button", onStop) {
-            Canvas(Modifier.size(14.dp)) {
-                drawRect(AccentAmber, style = Stroke(width = 2.dp.toPx()))
-            }
+        TransportCircleKey(false, AccentAmber, "stop_button", onStop) {
+            Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = AccentAmber, modifier = Modifier.size(18.dp))
         }
 
-        TransportHardwareKey(state.isRecording, AccentRed, "record_button", onToggleRecord) {
-            Canvas(Modifier.size(16.dp)) {
-                drawCircle(
-                    color = if (state.isRecording) Color.White else AccentRed,
-                    radius = 6.dp.toPx(),
-                    style = Stroke(width = 2.dp.toPx())
-                )
-            }
+        TransportCircleKey(state.isRecording, AccentRed, "record_button", onToggleRecord) {
+            Box(
+                Modifier
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .background(if (state.isRecording) Color.White else AccentRed)
+            )
         }
 
-        // Classic green-on-black LCD Timecode readout
+        // Gold-framed recessed LCD Timecode readout
         Column(
             modifier = Modifier
-                .width(96.dp)
+                .width(102.dp)
                 .fillMaxHeight()
-                .background(LcdScreenBg)
-                .border(1.dp, Color(0xFF3A3A3A))
-                .padding(horizontal = 4.dp, vertical = 1.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF0A0D13))
+                .border(1.dp, AccentAmberSoft.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp)
                 .testTag("lcd_timecode"),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -273,11 +263,11 @@ fun BottomTransportDock(
                 text = if (state.countInBeatsRemaining > 0) "COUNT ${state.countInBeatsRemaining}"
                 else String.format("%02d:%02d:%03d", mins, secs, millis),
                 style = MaterialTheme.typography.labelMedium,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 color = when {
-                    state.countInBeatsRemaining > 0 -> AccentAmber
+                    state.countInBeatsRemaining > 0 -> AccentGoldBright
                     state.isRecording -> AccentRed
-                    else -> LcdText
+                    else -> AccentGoldBright
                 },
                 fontWeight = FontWeight.Bold
             )
@@ -285,19 +275,20 @@ fun BottomTransportDock(
                 text = if (state.countInBeatsRemaining > 0) "GET READY"
                 else String.format("%02d/%02d/%03d", bar, beat, state.bpm),
                 style = MaterialTheme.typography.labelMedium,
-                fontSize = 9.5.sp,
-                color = if (state.countInBeatsRemaining > 0) AccentAmber.copy(alpha = 0.9f) else LcdText.copy(alpha = 0.88f)
+                fontSize = 9.sp,
+                color = TextSecondary
             )
         }
 
-        // Iconic white horizontal Song Overview Minimap Bar
+        // Sleek horizontal song overview seek bar with steel-blue playhead line
         val maxEnd = max(16.0, state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec } ?: 16.0)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .background(Color(0xFF141414))
-                .border(1.dp, Color(0xFF4F4F4F))
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF121622))
+                .border(0.9.dp, Color(0xFF2B3448), RoundedCornerShape(6.dp))
                 .pointerInput(maxEnd) {
                     detectTapGestures { pos ->
                         val frac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -305,46 +296,53 @@ fun BottomTransportDock(
                     }
                 }
         ) {
-            Canvas(modifier = Modifier.fillMaxSize().padding(2.dp)) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp)) {
                 val trackCount = state.tracks.size.coerceAtLeast(1)
                 val rowH = (size.height / trackCount).coerceAtLeast(2f)
+                // Center subtle track line
+                drawLine(Color(0xFF2C364C), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 2.dp.toPx(), cap = StrokeCap.Round)
                 state.tracks.forEachIndexed { idx, tr ->
                     val y = idx * rowH
                     tr.clips.forEach { clip ->
                         val x = ((clip.startSec / maxEnd) * size.width).toFloat()
                         val w = (((clip.durationSec / maxEnd) * size.width).toFloat()).coerceAtLeast(4f)
                         drawRect(
-                            color = Color.White,
+                            color = AccentAmber.copy(alpha = 0.65f),
                             topLeft = Offset(x, y + 1f),
                             size = Size(w, (rowH - 2f).coerceAtLeast(2f))
                         )
                     }
                 }
                 val px = ((state.playheadSec / maxEnd) * size.width).toFloat().coerceIn(0f, size.width)
-                drawLine(AccentGreen, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
+                drawLine(Color(0xFF6EA8FE), Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.5.dp.toPx())
             }
         }
     }
 }
 
 @Composable
-private fun TransportHardwareKey(
+private fun TransportCircleKey(
     active: Boolean,
-    glowColor: Color,
+    accent: Color,
     tag: String,
     onClick: () -> Unit,
+    sizeDp: Int = 32,
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier = Modifier
-            .width(50.dp)
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(3.dp))
+            .minimumInteractiveComponentSize()
+            .size(sizeDp.dp)
+            .clip(CircleShape)
             .background(
-                if (active) Brush.verticalGradient(listOf(glowColor.copy(alpha = 0.85f), glowColor.copy(alpha = 0.45f)))
-                else Brush.verticalGradient(listOf(Color(0xFF3A3A3A), Color(0xFF262626)))
+                if (active) Brush.radialGradient(listOf(accent, accent.copy(alpha = 0.72f)))
+                else Brush.radialGradient(listOf(Color(0xFF212635), Color(0xFF131722)))
             )
-            .border(1.dp, Color(0xFF101010), RoundedCornerShape(3.dp))
+            .border(
+                width = 1.2.dp,
+                color = if (active) Color(0xFFFFE5B4) else accent.copy(alpha = 0.6f),
+                shape = CircleShape
+            )
             .clickable(onClick = onClick)
             .testTag(tag),
         contentAlignment = Alignment.Center,
