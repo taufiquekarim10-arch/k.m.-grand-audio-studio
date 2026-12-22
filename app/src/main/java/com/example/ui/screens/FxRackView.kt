@@ -69,6 +69,7 @@ fun FxRackView(
     onUpdateSendDelay: ((PingPongDelayParams) -> PingPongDelayParams) -> Unit,
     onOpenTunePro: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
+    onSeek: ((Double) -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -295,7 +296,11 @@ fun FxRackView(
                         meters = state.meters,
                         trackId = track.id,
                         onUpdateFx = onUpdateFx,
-                        onOpenTunePro = onOpenTunePro
+                        onOpenTunePro = onOpenTunePro,
+                        track = track,
+                        selectedClipId = state.selectedClipId,
+                        playheadSec = state.playheadSec,
+                        onSeek = onSeek
                     )
                     FxRackPanel.SEND_REVERB -> StereoReverbEditor(
                         p = state.sendReverb,

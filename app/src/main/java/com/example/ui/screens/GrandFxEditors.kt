@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -377,12 +378,37 @@ internal fun GrandHarmonizerEditor(p: GrandHarmonizerParams, onChange: (GrandHar
 }
 
 @Composable
-internal fun VocalTuneLiteEditor(p: VocalTuneLiteParams, onChange: (VocalTuneLiteParams) -> Unit) {
+internal fun VocalTuneLiteEditor(
+    p: VocalTuneLiteParams,
+    onChange: (VocalTuneLiteParams) -> Unit,
+    track: StudioTrack? = null,
+    selectedClipId: String? = null,
+    playheadSec: Double = 0.0,
+    meters: MeterSnapshot? = null,
+    onSeek: ((Double) -> Unit)? = null,
+    onOpenTunePro: ((Boolean) -> Unit)? = null
+) {
+    val activeClip = remember(track?.id, track?.clips, selectedClipId, playheadSec) {
+        if (track != null) resolveActiveClip(track, selectedClipId, playheadSec) else null
+    }
     GrandPanelShell(
         title = "VOCAL TUNE (LITE)",
-        subtitle = "Fast lightweight pitch corrector — use GRAND TUNE PRO for full scale & formant control",
+        subtitle = "Fast pitch corrector — clip preview shows exact position being tuned",
         accent = Color(0xFFF0B46E)
     ) {
+        if (track != null) {
+            ClipPitchPreviewStrip(
+                trackName = track.name,
+                clip = activeClip,
+                playheadSec = playheadSec,
+                detectedPitchNote = meters?.detectedPitchNote ?: -1,
+                detectedPitchHz = meters?.detectedPitchHz ?: 0f,
+                accentColor = Color(0xFFF0B46E),
+                onSeek = onSeek,
+                onOpenPitchEditor = onOpenTunePro?.let { cb -> { cb(true) } }
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(14.dp),

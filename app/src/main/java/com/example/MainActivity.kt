@@ -120,7 +120,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
 
     if (showSplash) {
         StudioSplashView(
-            versionName = "2.8",
+            versionName = "2.9",
             onFinished = { showSplash = false }
         )
         return
@@ -275,6 +275,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onOpenFxGrid = { viewModel.selectTab(StudioTab.FX) },
                             onSelectFx = viewModel::selectFx,
                             onTogglePlay = viewModel::togglePlay,
+                            onSeek = viewModel::seekTo,
                             onClose = { viewModel.selectTab(StudioTab.MIXER) }
                         )
                         StudioTab.FX -> FxRackView(
@@ -290,6 +291,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onUpdateSendDelay = viewModel::updateSendDelay,
                             onOpenTunePro = viewModel::openTunePro,
                             onTogglePlay = viewModel::togglePlay,
+                            onSeek = viewModel::seekTo,
                             onClose = { viewModel.selectTab(StudioTab.MIXER) }
                         )
                         StudioTab.MASTER -> MasterView(

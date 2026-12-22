@@ -34,7 +34,11 @@ fun FxModuleEditorContent(
     meters: MeterSnapshot,
     trackId: String,
     onUpdateFx: ((TrackFxChain) -> TrackFxChain) -> Unit,
-    onOpenTunePro: (Boolean) -> Unit
+    onOpenTunePro: (Boolean) -> Unit,
+    track: StudioTrack? = null,
+    selectedClipId: String? = null,
+    playheadSec: Double = 0.0,
+    onSeek: ((Double) -> Unit)? = null
 ) {
     val grDb = meters.trackGrDb[trackId] ?: 0f
     val mbGr = meters.trackMbGr[trackId] ?: Triple(0f, 0f, 0f)
@@ -48,7 +52,13 @@ fun FxModuleEditorContent(
         )
         FxType.VOCAL_TUNE_LITE -> VocalTuneLiteEditor(
             p = chain.vocalTuneLite,
-            onChange = { next -> onUpdateFx { it.copy(vocalTuneLite = next) } }
+            onChange = { next -> onUpdateFx { it.copy(vocalTuneLite = next) } },
+            track = track,
+            selectedClipId = selectedClipId,
+            playheadSec = playheadSec,
+            meters = meters,
+            onSeek = onSeek,
+            onOpenTunePro = onOpenTunePro
         )
         FxType.GRAND_REVERB -> GrandReverbEditor(
             p = chain.grandReverb,
