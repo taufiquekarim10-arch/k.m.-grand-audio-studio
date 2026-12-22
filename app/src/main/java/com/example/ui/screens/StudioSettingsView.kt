@@ -247,7 +247,7 @@ private fun AudioIoTab(
     SettingsCard("AUDIO ENGINE & LATENCY (ANDROID 13 OPTIMIZED)") {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Buffer Size (512-1024 = Cleanest Zero-Crackle)", fontSize = 9.5.sp, color = TextMuted)
+                Text("Buffer Size (256 = Fastest Monitor, 512-1024 = Extra Safe)", fontSize = 9.5.sp, color = TextMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     listOf(256, 512, 1024, 2048).forEach { bs ->
                         OptionChip("$bs", io.bufferSize == bs) {
@@ -277,13 +277,13 @@ private fun AudioIoTab(
             }
         }
         Spacer(Modifier.height(4.dp))
-        ToggleRow("Low-Latency Performance Mode", "OFF = Clean Studio PCM (best for Android 13 stability)", io.lowLatencyMode) {
+        ToggleRow("Low-Latency Performance Mode", "ON = FastMixer PCM16 (fastest clean monitor on Android 13)", io.lowLatencyMode) {
             onUpdate(true) { it.copy(lowLatencyMode = !it.lowLatencyMode) }
         }
         ToggleRow("Software Input Monitoring", "Hear live vocal FX while armed or MON is ON", io.softwareMonitoring) {
             onUpdate(false) { it.copy(softwareMonitoring = !it.softwareMonitoring) }
         }
-        ToggleRow("Zero-Latency Direct Monitor", "Bypass heavy FX during live monitoring for instant voice", io.directMonitorBypassFx) {
+        ToggleRow("Direct Monitor Bypass (Empty Tracks)", "Active FX & Sends always run live even if ON", io.directMonitorBypassFx) {
             onUpdate(false) { it.copy(directMonitorBypassFx = !it.directMonitorBypassFx) }
         }
     }

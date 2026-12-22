@@ -334,11 +334,35 @@ class StudioViewModel : ViewModel() {
         val next = entries[(entries.indexOf(st.activeTab) + 1) % entries.size]
         st.copy(activeTab = next)
     }
-    fun setTimelineTool(tool: TimelineTool) = pushState { it.copy(timelineTool = tool) }
+    fun setTimelineTool(tool: TimelineTool) = pushState { st ->
+        val nextAuto = when (tool) {
+            TimelineTool.DRAW_ENVELOPES -> if (st.automationMode == AutomationMode.OFF) AutomationMode.VOLUME else st.automationMode
+            else -> st.automationMode
+        }
+        val msg = when (tool) {
+            TimelineTool.PAN -> "Pan mode — clips locked"
+            TimelineTool.SELECT -> "Selection mode — clips locked"
+            TimelineTool.MOVE_CLIPS -> "Move clips mode — drag enabled"
+            TimelineTool.DRAW_ENVELOPES -> "Draw envelopes mode — tap lane to draw"
+            TimelineTool.FLEXTIME -> "Flextime — drag clip right edge to stretch"
+        }
+        st.copy(timelineTool = tool, automationMode = nextAuto, statusMessage = msg)
+    }
     fun selectTrack(trackId: String) = pushState { it.copy(selectedTrackId = trackId) }
     fun openTrackFx(trackId: String) = pushState {
         it.copy(selectedTrackId = trackId, activeTab = StudioTab.FX, fxPanelMode = FxRackPanel.INSERT_FX)
     }
+    fun openSendFx(trackId: String) = pushState {
+        it.copy(selectedTrackId = trackId, activeTab = StudioTab.FX, fxPanelMode = FxRackPanel.SEND_REVERB)
+    }
+    fun toggleSnapToGrid() = pushState { st ->
+        val next = !st.audioSettings.snapToGrid
+        st.copy(
+            audioSettings = st.audioSettings.copy(snapToGrid = next),
+            statusMessage = if (next) "Snap 1/8 ON" else "Snap OFF"
+        )
+    }
+    fun getAudioDiagnostics(): String = engine.getDiagnostics()
     fun openTunePro(editorMode: Boolean = false) = pushState {
         it.copy(activeTab = StudioTab.TUNE_PRO, tuneEditorMode = editorMode)
     }
@@ -638,6 +662,25 @@ class StudioViewModel : ViewModel() {
         tr.copy(routing = next)
     }
 
+    fun duplicateTrack(trackId: String) = pushState(recordUndo = true) { st ->
+        val src = st.tracks.find { it.id == trackId } ?: return@pushState st
+        val copyClips = src.clips.map { c -> c.copy(id = UUID.randomUUID().toString()) }
+        val dup = src.copy(
+            id = UUID.randomUUID().toString(),
+            name = "${src.name} Copy",
+            clips = copyClips
+        )
+        val idx = st.tracks.indexOfFirst { it.id == trackId }
+        val nextList = st.tracks.toMutableList().apply { add((idx + 1).coerceAtMost(size), dup) }
+        st.copy(tracks = nextList, selectedTrackId = dup.id, statusMessage = "Duplicated: ${src.name}")
+    }
+
+    fun cycleTrackColor(trackId: String) = updateTrack(trackId) { tr ->
+        val curIdx = TRACK_PALETTE.indexOf(tr.colorHex)
+        val nextColor = TRACK_PALETTE[(curIdx + 1) % TRACK_PALETTE.size]
+        tr.copy(colorHex = nextColor)
+    }
+
     fun updateSelectedTrackFx(transform: (TrackFxChain) -> TrackFxChain) = pushState { st ->
         st.copy(tracks = st.tracks.map { tr ->
             if (tr.id == st.selectedTrackId) tr.copy(fx = transform(tr.fx)) else tr
@@ -754,6 +797,18 @@ class StudioViewModel : ViewModel() {
             selectedTrackId = st.tracks[targetTrackIdx].id,
             selectedClipId = movedClip.id
         )
+    }
+
+    fun flexStretchClip(clipId: String, newDurationSec: Double) = pushState { st ->
+        val targetDur = newDurationSec.coerceIn(0.35, 60.0)
+        val updated = st.tracks.map { tr ->
+            if (tr.clips.none { it.id == clipId }) tr else tr.copy(
+                clips = tr.clips.map { clip ->
+                    if (clip.id != clipId) clip else clip.copy(durationSec = targetDur)
+                }
+            )
+        }
+        st.copy(tracks = updated, selectedClipId = clipId)
     }
 
     fun splitSelectedClip() = pushState(recordUndo = true) { st ->

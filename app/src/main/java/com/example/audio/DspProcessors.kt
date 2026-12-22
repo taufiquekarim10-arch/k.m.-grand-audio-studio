@@ -166,8 +166,10 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
     private var levelerEnv = 0.1f
     private var gateEnv = 0f
     private var compEnv = 0f
-    private var mbLowLp = 0f
-    private var mbHighHp = 0f
+    private var mbLowLpL = 0f
+    private var mbLowLpR = 0f
+    private var mbHighLpL = 0f
+    private var mbHighLpR = 0f
     private var mbEnvL = 0f
     private var mbEnvM = 0f
     private var mbEnvH = 0f
@@ -245,6 +247,12 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
         val limCeil = if (fx.limiter.enabled) DspMath.dbToLin(fx.limiter.ceilingDb) else 1f
         val limThresh = if (fx.limiter.enabled) DspMath.dbToLin(fx.limiter.thresholdDb) else 1f
         val limDrive = if (fx.limiter.enabled) (limCeil / limThresh.coerceAtLeast(0.08f)).coerceIn(1f, 4f) else 1f
+        val mbLowAlpha = if (fx.multibandComp.enabled) {
+            (1f - exp(-2f * PI.toFloat() * fx.multibandComp.lowXoverHz.coerceIn(60f, 1500f) / sampleRate)).coerceIn(0.005f, 0.5f)
+        } else 0.03f
+        val mbHighAlpha = if (fx.multibandComp.enabled) {
+            (1f - exp(-2f * PI.toFloat() * fx.multibandComp.highXoverHz.coerceIn(1200f, 14000f) / sampleRate)).coerceIn(0.08f, 0.85f)
+        } else 0.35f
 
         val pitchWin = 2048f // Smooth 43-46ms window eliminates buzz/crackling on vocals
         val pitchHalf = 1024f
@@ -459,20 +467,21 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                 l *= gain; r *= gain
             }
 
-            // 16. MBC (Multiband Compressor)
+            // 16. MBC (True Stereo 3-Band Crossover Multiband Compressor)
             if (fx.multibandComp.enabled) {
                 val mb = fx.multibandComp
-                val m = (l + r) * 0.5f
-                mbLowLp += 0.045f * (m - mbLowLp)
-                val lowL = mbLowLp; val lowR = mbLowLp
-                val restL = l - lowL; val restR = r - lowR
-                mbHighHp += 0.35f * (restL - mbHighHp)
-                val midL = mbHighHp; val midR = mbHighHp
-                val highL = restL - midL; val highR = restR - midR
+                mbLowLpL += mbLowAlpha * (l - mbLowLpL)
+                mbLowLpR += mbLowAlpha * (r - mbLowLpR)
+                val lowL = mbLowLpL; val lowR = mbLowLpR
+                val remL = l - lowL; val remR = r - lowR
+                mbHighLpL += mbHighAlpha * (remL - mbHighLpL)
+                mbHighLpR += mbHighAlpha * (remR - mbHighLpR)
+                val midL = mbHighLpL; val midR = mbHighLpR
+                val highL = remL - midL; val highR = remR - midR
 
-                val grL = applySimpleCompEnv(abs(lowL), mbEnvL, mb.lowThreshDb, mb.lowRatio) { mbEnvL = it }
-                val grM = applySimpleCompEnv(abs(midL), mbEnvM, mb.midThreshDb, mb.midRatio) { mbEnvM = it }
-                val grH = applySimpleCompEnv(abs(highL), mbEnvH, mb.highThreshDb, mb.highRatio) { mbEnvH = it }
+                val grL = applySimpleCompEnv(max(abs(lowL), abs(lowR)), mbEnvL, mb.lowThreshDb, mb.lowRatio) { mbEnvL = it }
+                val grM = applySimpleCompEnv(max(abs(midL), abs(midR)), mbEnvM, mb.midThreshDb, mb.midRatio) { mbEnvM = it }
+                val grH = applySimpleCompEnv(max(abs(highL), abs(highR)), mbEnvH, mb.highThreshDb, mb.highRatio) { mbEnvH = it }
                 if (grL < maxMbL) maxMbL = grL
                 if (grM < maxMbM) maxMbM = grM
                 if (grH < maxMbH) maxMbH = grH

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -35,32 +36,31 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.*
-import com.example.ui.components.HorizontalGrooveSlider
-import com.example.ui.components.VerticalHardwareFader
-import com.example.ui.components.VerticalLedMeter
 import com.example.ui.theme.*
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Audio Evolution Mobile Arrange Timeline upgraded with:
- * - Slim Cubasis-style tall scrollable channel strip (94dp wide, 310dp tall fader)
- * - Draggable L/R Loop Region brace along the slate-teal time ruler
- * - Crisp filled mirror waveforms + clip fade overlay
- * - Drag clips both horizontally AND vertically between tracks
- * - Volume & Pan automation lane with tappable node points
- * - BandLab-style clip menu: Gain, Normalize, Transpose, Fade, Denoise, Reverse, Split, Dup, Del
+ * Cubasis-inspired 3-Column Arrange Workspace (matching user's blue-marked reference):
+ * 1) Left Track Inspector (`1 Track 1`, Routing, Insert Effects, Send Effects, Automation, Channel, Color, System Info)
+ * 2) Compact Track Header column (number/name + 2x2 M/S & ARM/MON grid + bottom DELETE / ADD / DUPLC footer)
+ * 3) Timeline Ruler with crisp draggable `L` — `R` Loop Locator bracket + waveforms + automation lane
  */
 @Composable
 fun ArrangeView(
     state: StudioUiState,
     onSelectTrack: (String) -> Unit,
     onOpenTrackFx: (String) -> Unit,
+    onOpenSendFx: (String) -> Unit,
     onUpdateTrack: (String, (StudioTrack) -> StudioTrack) -> Unit,
     onCycleRouting: (String) -> Unit,
+    onCycleTrackColor: (String) -> Unit,
+    onDuplicateTrack: (String) -> Unit,
+    onGetSystemInfo: () -> String,
     onSelectClip: (String?) -> Unit,
     onMoveClipToTrack: (String, Double, Int) -> Unit,
+    onFlexStretchClip: (String, Double) -> Unit = { _, _ -> },
     onSeek: (Double) -> Unit,
     onSetLoopRegion: (Double, Double) -> Unit,
     onCycleAutomationMode: () -> Unit,
@@ -89,10 +89,12 @@ fun ArrangeView(
     val pxPerSec = state.timelineZoomPxPerSec
     val dpPerSec = with(density) { pxPerSec.toDp() }
     val selectedTrack = state.tracks.find { it.id == state.selectedTrackId } ?: state.tracks.firstOrNull()
+    val selectedTrackIndex = state.tracks.indexOfFirst { it.id == selectedTrack?.id }.coerceAtLeast(0)
 
-    val rulerHeight = 44.dp
-    val rowHeight = 64.dp
+    val rulerHeight = 40.dp
+    val rowHeight = 72.dp
     val rowHeightPx = with(density) { rowHeight.toPx() }
+    val headerFooterHeight = 42.dp
 
     val maxClipEnd = state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec } ?: 16.0
     val timelineTotalSec = max(28.0, ceil(maxClipEnd + 10.0))
@@ -101,6 +103,7 @@ fun ArrangeView(
     var showClipGainSheet by remember { mutableStateOf(false) }
     var showClipFadeSheet by remember { mutableStateOf(false) }
     var showClipTransposeSheet by remember { mutableStateOf(false) }
+    var showSystemInfoDialog by remember { mutableStateOf(false) }
 
     val selectedClip = remember(state.selectedClipId, state.tracks) {
         state.tracks.flatMap { it.clips }.find { it.id == state.selectedClipId }
@@ -108,231 +111,283 @@ fun ArrangeView(
 
     Box(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
         Row(modifier = Modifier.fillMaxSize()) {
-            // Slim Cubasis-style Tall Scrollable Channel Strip Inspector (94dp wide!)
+
+            // ==========================================================
+            // COLUMN 1: CUBASIS-STYLE LEFT TRACK INSPECTOR (108.dp)
+            // ==========================================================
             Column(
                 modifier = Modifier
-                    .width(94.dp)
+                    .width(108.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF282828))
-                    .border(width = 1.dp, color = BevelDark),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .background(Color(0xFF141822))
+                    .border(width = 0.8.dp, color = Color(0xFF2B3448))
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (selectedTrack != null) {
-                    val accent = Color(selectedTrack.colorHex)
-                    Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(accent))
+                    val trColor = Color(selectedTrack.colorHex)
+                    // Selected Track Header Banner
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF5F9BE6), Color(0xFF3E6FA8))))
+                            .border(1.dp, Color(0xFF8ABAF5).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                            .clickable(onClick = onOpenMixer)
+                            .padding(horizontal = 6.dp)
+                            .testTag("inspector_track_header"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${selectedTrackIndex + 1} ${selectedTrack.name}",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.Filled.ArrowDropDown,
+                            contentDescription = "Track Channel",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        // Top Pan & Automation pill
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color(0xFF212121))
-                                .padding(horizontal = 3.dp, vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            HorizontalGrooveSlider(
-                                value = selectedTrack.pan,
-                                valueRange = -1f..1f,
-                                onValueChange = { p -> onUpdateTrack(selectedTrack.id) { it.copy(pan = p) } }
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(Color(0xFF333333))
-                                    .border(0.5.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
-                                    .clickable { onCycleRouting(selectedTrack.id) }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Text(selectedTrack.routing.label, fontSize = 8.sp, color = AccentAmber, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (state.automationMode != AutomationMode.OFF) AccentAmber.copy(alpha = 0.25f) else Color(0xFF2E2E2E))
-                                    .border(0.5.dp, if (state.automationMode != AutomationMode.OFF) AccentAmber else Color(0xFF141414), RoundedCornerShape(3.dp))
-                                    .clickable(onClick = onCycleAutomationMode)
-                                    .padding(horizontal = 3.dp, vertical = 2.dp)
-                                    .testTag("automation_toggle_btn"),
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    state.automationMode.label,
-                                    fontSize = 7.5.sp,
-                                    color = if (state.automationMode != AutomationMode.OFF) AccentAmber else TextSecondary,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
+                        InspectorMenuRow(
+                            label = "Routing",
+                            subValue = selectedTrack.routing.label,
+                            icon = Icons.Filled.AccountTree,
+                            active = false,
+                            tag = "inspector_routing"
+                        ) { onCycleRouting(selectedTrack.id) }
 
-                        // Compact slim M/S/MON/FX/Arm buttons above the tall fader
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 3.dp, vertical = 3.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            MiniSideBtn("M", selectedTrack.muted, AccentRed) {
-                                onUpdateTrack(selectedTrack.id) { it.copy(muted = !it.muted) }
-                            }
-                            MiniSideBtn("S", selectedTrack.solo, AccentAmber) {
-                                onUpdateTrack(selectedTrack.id) { it.copy(solo = !it.solo) }
-                            }
-                            MiniSideBtn("FX", selectedTrack.fx.activeCount() > 0, AccentAmber) {
-                                onOpenTrackFx(selectedTrack.id)
-                            }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 3.dp, vertical = 1.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MiniSideBtn("MON", selectedTrack.monitor, AccentGreen, wide = true) {
-                                onToggleMonitor(selectedTrack.id)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selectedTrack.armed) AccentRed.copy(alpha = 0.28f) else Color(0xFF383838))
-                                    .border(1.5.dp, if (selectedTrack.armed) AccentRed else Color(0xFF555555), CircleShape)
-                                    .clickable { onUpdateTrack(selectedTrack.id) { it.copy(armed = !it.armed) } }
-                                    .testTag("arrange_arm_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(Modifier.size(9.dp).clip(CircleShape).background(AccentRed))
-                            }
-                        }
+                        val insertCount = selectedTrack.fx.activeCount()
+                        InspectorMenuRow(
+                            label = "Insert Effects",
+                            subValue = if (insertCount > 0) "$insertCount on" else null,
+                            icon = Icons.Filled.Tune,
+                            active = insertCount > 0,
+                            activeColor = AccentAmber,
+                            tag = "inspector_insert_fx"
+                        ) { onOpenTrackFx(selectedTrack.id) }
 
-                        // Extra-tall 310dp Fader + 32-segment LED meter (thumb-only drag so scrolling never changes volume!)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(310.dp)
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            VerticalHardwareFader(
-                                value = selectedTrack.volume,
-                                onValueChange = { v -> onUpdateTrack(selectedTrack.id) { it.copy(volume = v) } },
-                                modifier = Modifier.weight(1f).fillMaxHeight()
-                            )
-                            VerticalLedMeter(
-                                level = state.meters.trackPeaks[selectedTrack.id] ?: 0f,
-                                segments = 32,
-                                modifier = Modifier.width(10.dp).fillMaxHeight().padding(vertical = 8.dp)
-                            )
-                        }
+                        val hasSend = selectedTrack.sendReverb > 0.02f || selectedTrack.sendDelay > 0.02f
+                        InspectorMenuRow(
+                            label = "Send Effects",
+                            subValue = if (hasSend) "ON" else null,
+                            icon = Icons.Filled.Hub,
+                            active = hasSend,
+                            activeColor = Color(0xFF5F9BE6),
+                            tag = "inspector_send_fx"
+                        ) { onOpenSendFx(selectedTrack.id) }
 
-                        // Scrollable Inspector Drawers below the tall fader
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color(0xFF212121))
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            InspectorDrawerRow("FX", "${selectedTrack.fx.activeCount()} on") { onOpenTrackFx(selectedTrack.id) }
-                            Text("SEND REV", fontSize = 7.5.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
-                            HorizontalGrooveSlider(
-                                value = selectedTrack.sendReverb,
-                                onValueChange = { s -> onUpdateTrack(selectedTrack.id) { it.copy(sendReverb = s) } }
-                            )
-                            Text("SEND DLY", fontSize = 7.5.sp, color = AccentAmber, fontWeight = FontWeight.Bold)
-                            HorizontalGrooveSlider(
-                                value = selectedTrack.sendDelay,
-                                onValueChange = { s -> onUpdateTrack(selectedTrack.id) { it.copy(sendDelay = s) } }
-                            )
-                            Text("EQ HI", fontSize = 7.5.sp, color = TextMuted)
-                            HorizontalGrooveSlider(
-                                value = selectedTrack.fx.eq3Band.highGainDb,
-                                valueRange = -15f..15f,
-                                onValueChange = { g -> onUpdateTrack(selectedTrack.id) { it.copy(fx = it.fx.copy(eq3Band = it.fx.eq3Band.copy(enabled = true, highGainDb = g))) } }
-                            )
-                            Text("EQ LOW", fontSize = 7.5.sp, color = TextMuted)
-                            HorizontalGrooveSlider(
-                                value = selectedTrack.fx.eq3Band.lowGainDb,
-                                valueRange = -15f..15f,
-                                onValueChange = { g -> onUpdateTrack(selectedTrack.id) { it.copy(fx = it.fx.copy(eq3Band = it.fx.eq3Band.copy(enabled = true, lowGainDb = g))) } }
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 30.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (state.tracks.size > 1) AccentRed.copy(alpha = 0.16f) else Color(0xFF282828))
-                                    .border(1.dp, if (state.tracks.size > 1) AccentRed.copy(alpha = 0.7f) else Color(0xFF3E3E3E), RoundedCornerShape(3.dp))
-                                    .clickable(enabled = state.tracks.size > 1) { onDeleteTrack(selectedTrack.id) }
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                                    .testTag("delete_channel_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "DEL CH",
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (state.tracks.size > 1) AccentRed else TextMuted,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
+                        InspectorMenuRow(
+                            label = "Automation",
+                            subValue = if (state.automationMode != AutomationMode.OFF) state.automationMode.label else null,
+                            icon = Icons.Filled.ShowChart,
+                            active = state.automationMode != AutomationMode.OFF,
+                            activeColor = AccentAmber,
+                            tag = "automation_toggle_btn"
+                        ) { onCycleAutomationMode() }
 
-                    // Bottom matte charcoal Track Footer
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF1E1E1E))
-                            .border(width = 0.5.dp, color = BevelDark)
-                            .clickable(onClick = onOpenMixer)
-                            .padding(horizontal = 5.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = selectedTrack.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text("▸", color = AccentAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        InspectorMenuRow(
+                            label = "Channel",
+                            subValue = null,
+                            icon = Icons.Filled.Equalizer,
+                            active = false,
+                            tag = "inspector_channel"
+                        ) { onOpenMixer() }
+
+                        InspectorMenuRow(
+                            label = "Color",
+                            subValue = null,
+                            icon = Icons.Filled.Palette,
+                            active = false,
+                            swatchColor = trColor,
+                            tag = "inspector_color"
+                        ) { onCycleTrackColor(selectedTrack.id) }
+
+                        InspectorMenuRow(
+                            label = "System Info",
+                            subValue = null,
+                            icon = Icons.Filled.Info,
+                            active = false,
+                            tag = "inspector_system_info"
+                        ) { showSystemInfoDialog = true }
                     }
                 }
             }
 
-            // Right Scrollable Timeline Area
+            // ==========================================================
+            // COLUMN 2: COMPACT TRACK HEADERS (104.dp) + DEL/ADD/DUPLC
+            // ==========================================================
+            Column(
+                modifier = Modifier
+                    .width(104.dp)
+                    .fillMaxHeight()
+                    .background(Color(0xFF171C28))
+                    .border(width = 0.8.dp, color = Color(0xFF2B3448))
+            ) {
+                // Header cell aligned with timeline ruler
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rulerHeight)
+                        .background(Color(0xFF1D2332))
+                        .border(width = 0.6.dp, color = Color(0xFF2B3448))
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = "TRACKS (${state.tracks.size})",
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AccentAmber,
+                        letterSpacing = 0.6.sp
+                    )
+                }
+
+                // Scroll-synced Track Header Rows (M / S + ARM / MON grid)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(vScroll)
+                ) {
+                    state.tracks.forEachIndexed { idx, track ->
+                        val isSel = track.id == state.selectedTrackId
+                        val accent = Color(track.colorHex)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(rowHeight)
+                                .background(if (isSel) Color(0xFF232B3D) else Color(0xFF161B26))
+                                .border(
+                                    width = if (isSel) 1.dp else 0.5.dp,
+                                    color = if (isSel) Color(0xFF5F9BE6) else Color(0xFF2A3245)
+                                )
+                                .clickable { onSelectTrack(track.id) }
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            // Top row: Color badge + Track Number + Track Name
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 16.dp, height = 16.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(accent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("${idx + 1}", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0E1118))
+                                }
+                                Text(
+                                    text = track.name,
+                                    fontSize = 9.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSel) TextPrimary else TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            // 2x2 Grid: M | S on top, ARM | MON on bottom (Cubasis blue-marked!)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                TrackGridBtn("M", track.muted, AccentRed, Modifier.weight(1f)) {
+                                    onUpdateTrack(track.id) { it.copy(muted = !it.muted) }
+                                }
+                                TrackGridBtn("S", track.solo, AccentAmber, Modifier.weight(1f)) {
+                                    onUpdateTrack(track.id) { it.copy(solo = !it.solo) }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                TrackGridBtn("●", track.armed, AccentRed, Modifier.weight(1f), tag = "arrange_arm_btn_${idx}") {
+                                    onUpdateTrack(track.id) { it.copy(armed = !it.armed) }
+                                }
+                                TrackGridBtn("MON", track.monitor, AccentGreen, Modifier.weight(1f), tag = "arrange_mon_btn_${idx}") {
+                                    onToggleMonitor(track.id)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(48.dp))
+                }
+
+                // Bottom fixed footer: DELETE | ADD | DUPLC (exact Cubasis blue-marked trio!)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(headerFooterHeight)
+                        .background(Color(0xFF11151E))
+                        .border(width = 0.8.dp, color = Color(0xFF2B3448))
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    FooterTrackBtn(
+                        label = "DELETE",
+                        icon = Icons.Filled.Remove,
+                        enabled = selectedTrack != null && state.tracks.size > 1,
+                        tint = AccentRed,
+                        tag = "delete_channel_button"
+                    ) { selectedTrack?.let { onDeleteTrack(it.id) } }
+
+                    FooterTrackBtn(
+                        label = "ADD",
+                        icon = Icons.Filled.Add,
+                        enabled = true,
+                        tint = AccentAmber,
+                        tag = "add_track_btn"
+                    ) { onAddTrack() }
+
+                    FooterTrackBtn(
+                        label = "DUPLC",
+                        icon = Icons.Filled.ContentCopy,
+                        enabled = selectedTrack != null,
+                        tint = Color(0xFF5F9BE6),
+                        tag = "duplicate_track_btn"
+                    ) { selectedTrack?.let { onDuplicateTrack(it.id) } }
+                }
+            }
+
+            // ==========================================================
+            // COLUMN 3: TIMELINE RULER (L — R Bracket) + TRACK LANES
+            // ==========================================================
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .horizontalScroll(hScroll)
             ) {
-                // Slate-teal Time Ruler + Draggable L/R Loop Region Brace (Screenshot_20261222-010354_3.jpg!)
+                // Ruler with Crisp Draggable L — R Loop Locator Bracket
                 Box(
                     modifier = Modifier
                         .width(gridWidthDp)
                         .height(rulerHeight)
-                        .background(RulerTeal)
-                        .border(width = 1.dp, color = BevelDark)
+                        .background(Color(0xFF1A202E))
+                        .border(width = 0.8.dp, color = Color(0xFF2D374D))
                         .pointerInput(pxPerSec) {
                             detectTapGestures { pos -> onSeek((pos.x / pxPerSec).toDouble()) }
                         }
@@ -341,28 +396,28 @@ fun ArrangeView(
                     val beatSec = 60.0 / state.bpm.coerceIn(40, 240)
                     val barSec = beatSec * 4.0
 
-                    // Loop region highlight bar along top edge
                     val loopL = state.loopStartSec.coerceAtLeast(0.0)
                     val loopR = state.loopEndSec.coerceAtLeast(loopL + 0.5)
-                    val loopColor = if (state.loopEnabled) AccentRed.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.22f)
                     val currentLoopStart by rememberUpdatedState(loopL)
                     val currentLoopEnd by rememberUpdatedState(loopR)
+                    val bracketColor = if (state.loopEnabled) Color.White else Color.White.copy(alpha = 0.45f)
 
+                    // Loop Bracket highlight region inside ruler
                     Box(
                         modifier = Modifier
-                            .offset(x = dpPerSec * loopL.toFloat(), y = 0.dp)
-                            .width((dpPerSec * (loopR - loopL).toFloat()).coerceAtLeast(24.dp))
-                            .height(14.dp)
-                            .background(loopColor)
-                            .border(1.dp, if (state.loopEnabled) AccentAmber else Color.White.copy(alpha = 0.4f))
+                            .offset(x = dpPerSec * loopL.toFloat(), y = 2.dp)
+                            .width((dpPerSec * (loopR - loopL).toFloat()).coerceAtLeast(36.dp))
+                            .height(17.dp)
+                            .background(if (state.loopEnabled) Color(0xFF5F9BE6).copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f))
+                            .border(width = 1.5.dp, color = bracketColor, shape = RoundedCornerShape(2.dp))
                     ) {
-                        // Left drag handle
+                        // Left draggable 'L' handle
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
-                                .width(14.dp)
+                                .width(16.dp)
                                 .fillMaxHeight()
-                                .background(if (state.loopEnabled) AccentRed else Color(0xFF555555))
+                                .background(bracketColor)
                                 .pointerInput(pxPerSec) {
                                     detectHorizontalDragGestures { change, dragAmount ->
                                         change.consume()
@@ -370,14 +425,19 @@ fun ArrangeView(
                                         onSetLoopRegion(nextStart, currentLoopEnd)
                                     }
                                 }
-                        )
-                        // Right drag handle
+                                .testTag("loop_handle_l"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("L", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF10131C))
+                        }
+
+                        // Right draggable 'R' handle
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .width(14.dp)
+                                .width(16.dp)
                                 .fillMaxHeight()
-                                .background(if (state.loopEnabled) AccentRed else Color(0xFF555555))
+                                .background(bracketColor)
                                 .pointerInput(pxPerSec) {
                                     detectHorizontalDragGestures { change, dragAmount ->
                                         change.consume()
@@ -385,42 +445,45 @@ fun ArrangeView(
                                         onSetLoopRegion(currentLoopStart, nextEnd)
                                     }
                                 }
-                        )
+                                .testTag("loop_handle_r"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("R", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF10131C))
+                        }
                     }
 
+                    // Bar ticks & playhead triangle
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         var sec = 0.0
                         while (sec <= timelineTotalSec) {
                             val x = (sec * pxPerSec).toFloat()
-                            drawLine(Color.White.copy(alpha = 0.45f), Offset(x, size.height * 0.58f), Offset(x, size.height), 1.dp.toPx())
+                            drawLine(Color.White.copy(alpha = 0.35f), Offset(x, size.height * 0.55f), Offset(x, size.height), 1.dp.toPx())
                             sec += barSec
                         }
-                        // Signature green inverted triangle playhead
                         val px = (state.playheadSec * pxPerSec).toFloat()
                         val tri = Path().apply {
-                            moveTo(px - 9.dp.toPx(), 10.dp.toPx())
-                            lineTo(px + 9.dp.toPx(), 10.dp.toPx())
+                            moveTo(px - 7.dp.toPx(), size.height - 14.dp.toPx())
+                            lineTo(px + 7.dp.toPx(), size.height - 14.dp.toPx())
                             lineTo(px, size.height)
                             close()
                         }
-                        drawPath(tri, AccentGreen)
+                        drawPath(tri, AccentGoldBright)
                     }
 
                     var barPos = 0.0; var barIdx = 1
                     while (barPos < timelineTotalSec) {
                         Text(
                             text = "$barIdx",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontSize = 10.sp,
-                            color = Color.White,
+                            fontSize = 9.5.sp,
+                            color = TextSecondary,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.offset(x = dpPerSec * barPos.toFloat() + 3.dp, y = 20.dp)
+                            modifier = Modifier.offset(x = dpPerSec * barPos.toFloat() + 3.dp, y = 21.dp)
                         )
                         barPos += barSec; barIdx++
                     }
                 }
 
-                // Track Lanes + Crisp Waveforms + Automation Overlay
+                // Track Lanes + Waveforms + Automation Overlay
                 Box(
                     modifier = Modifier
                         .width(gridWidthDp)
@@ -435,39 +498,43 @@ fun ArrangeView(
                         var sec = 0.0
                         while (sec <= timelineTotalSec) {
                             val x = (sec * pxPerSec).toFloat()
-                            drawLine(Color(0xFF282828), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                            drawLine(Color(0xFF283044), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                            // Subtle beat subdivisions
+                            for (b in 1..3) {
+                                val bx = ((sec + b * beatSec) * pxPerSec).toFloat()
+                                drawLine(Color(0xFF1C2230), Offset(bx, 0f), Offset(bx, size.height), 0.7.dp.toPx())
+                            }
                             sec += barSec
                         }
                         for (i in 0..state.tracks.size) {
                             val y = i * rowHeight.toPx()
-                            drawLine(Color(0xFF333333), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                            drawLine(Color(0xFF2B3448), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
                         }
-                        // Soft vertical loop boundary shading
                         if (state.loopEnabled) {
                             val lx = (state.loopStartSec * pxPerSec).toFloat()
                             val rx = (state.loopEndSec * pxPerSec).toFloat()
-                            drawLine(AccentRed.copy(alpha = 0.45f), Offset(lx, 0f), Offset(lx, size.height), 1.5.dp.toPx())
-                            drawLine(AccentRed.copy(alpha = 0.45f), Offset(rx, 0f), Offset(rx, size.height), 1.5.dp.toPx())
+                            drawLine(Color(0xFF5F9BE6).copy(alpha = 0.55f), Offset(lx, 0f), Offset(lx, size.height), 1.5.dp.toPx())
+                            drawLine(Color(0xFF5F9BE6).copy(alpha = 0.55f), Offset(rx, 0f), Offset(rx, size.height), 1.5.dp.toPx())
                         }
                     }
 
                     Column(modifier = Modifier.width(gridWidthDp)) {
-                        state.tracks.forEachIndexed { trackIdx, track ->
+                        state.tracks.forEach { track ->
                             Box(
                                 modifier = Modifier
                                     .width(gridWidthDp)
                                     .height(rowHeight)
-                                    .background(if (track.id == state.selectedTrackId) Color.White.copy(alpha = 0.05f) else Color.Transparent)
-                                    .pointerInput(track.id, state.automationMode, pxPerSec) {
+                                    .background(if (track.id == state.selectedTrackId) Color(0xFF5F9BE6).copy(alpha = 0.08f) else Color.Transparent)
+                                    .pointerInput(track.id, state.automationMode, state.timelineTool, pxPerSec) {
                                         detectTapGestures { offset ->
                                             onSelectTrack(track.id)
-                                            if (state.automationMode != AutomationMode.OFF) {
+                                            if (state.automationMode != AutomationMode.OFF || state.timelineTool == TimelineTool.DRAW_ENVELOPES) {
                                                 val tSec = (offset.x / pxPerSec).toDouble().coerceAtLeast(0.0)
                                                 val normY = 1f - (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                                val value = if (state.automationMode == AutomationMode.VOLUME) {
-                                                    (normY * 1.2f).coerceIn(0f, 1.2f)
-                                                } else {
+                                                val value = if (state.automationMode == AutomationMode.PAN) {
                                                     (normY * 2f - 1f).coerceIn(-1f, 1f)
+                                                } else {
+                                                    (normY * 1.2f).coerceIn(0f, 1.2f)
                                                 }
                                                 onAddAutomationPoint(track.id, tSec, value)
                                             } else {
@@ -475,11 +542,32 @@ fun ArrangeView(
                                             }
                                         }
                                     }
+                                    .then(
+                                        if (state.timelineTool == TimelineTool.SELECT) {
+                                            Modifier.pointerInput(track.id, pxPerSec) {
+                                                var dragStartSec = 0.0
+                                                detectHorizontalDragGestures(
+                                                    onDragStart = { startOffset ->
+                                                        dragStartSec = (startOffset.x / pxPerSec).toDouble().coerceAtLeast(0.0)
+                                                    }
+                                                ) { change, _ ->
+                                                    change.consume()
+                                                    val curSec = (change.position.x / pxPerSec).toDouble().coerceAtLeast(0.0)
+                                                    val a = minOf(dragStartSec, curSec)
+                                                    val b = maxOf(dragStartSec, curSec).coerceAtLeast(a + 0.5)
+                                                    onSetLoopRegion(a, b)
+                                                }
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             ) {
                                 track.clips.forEach { clip ->
                                     AeClipBlock(
                                         clip = clip,
                                         isSelected = clip.id == state.selectedClipId,
+                                        timelineTool = state.timelineTool,
                                         pxPerSec = pxPerSec,
                                         dpPerSec = dpPerSec,
                                         rowHeightPx = rowHeightPx,
@@ -487,11 +575,13 @@ fun ArrangeView(
                                         onSelect = { onSelectTrack(track.id); onSelectClip(clip.id) },
                                         onMoveDelta = { dSec, dTrack ->
                                             onMoveClipToTrack(clip.id, dSec, dTrack)
+                                        },
+                                        onFlexStretch = { newDur ->
+                                            onFlexStretchClip(clip.id, newDur)
                                         }
                                     )
                                 }
 
-                                // Automation Line & White Node Points (Screenshot_20261222-010354_2.jpg!)
                                 if (state.automationMode != AutomationMode.OFF) {
                                     val pts = if (state.automationMode == AutomationMode.VOLUME) track.volumePoints else track.panPoints
                                     val defaultVal = if (state.automationMode == AutomationMode.VOLUME) track.volume else track.pan
@@ -506,8 +596,7 @@ fun ArrangeView(
                                             drawLine(lineColor.copy(alpha = 0.85f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
                                         } else {
                                             val path = Path()
-                                            val firstY = valToY(pts.first().value)
-                                            path.moveTo(0f, firstY)
+                                            path.moveTo(0f, valToY(pts.first().value))
                                             pts.forEach { pt ->
                                                 path.lineTo((pt.timeSec * pxPerSec).toFloat(), valToY(pt.value))
                                             }
@@ -526,26 +615,26 @@ fun ArrangeView(
                         }
                     }
 
-                    // Green vertical playhead line across timeline
+                    // Crisp Gold Playhead Line across timeline
                     Box(
                         modifier = Modifier
                             .offset(x = dpPerSec * state.playheadSec.toFloat())
                             .width(2.dp)
                             .height(totalH)
-                            .background(AccentGreen)
+                            .background(AccentGoldBright)
                     )
                 }
             }
         }
 
-        // BandLab-style Tap-a-Clip Floating Action Bar (Gain, Normalize, Transpose, Fade, Denoise, Reverse, Split, Dup, Del)
+        // BandLab-style Tap-a-Clip Floating Quick Action Bar
         if (selectedClip != null) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp, start = 98.dp, end = 128.dp)
+                    .padding(bottom = 8.dp, start = 216.dp, end = 98.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xEE1F1F1F))
+                    .background(Color(0xEE141822))
                     .border(1.dp, AccentAmber.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 6.dp, vertical = 4.dp)
@@ -564,6 +653,7 @@ fun ArrangeView(
                 ClipQuickBtn("Del", Icons.Filled.DeleteOutline, AccentRed, "clip_btn_del", onDeleteClip)
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(28.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .clickable { onSelectClip(null) },
@@ -574,35 +664,53 @@ fun ArrangeView(
             }
         }
 
-        // Bottom-right Zoom & `+` Add Track Floating Controls
+        // Bottom-right Compact Zoom Controls (matching Cubasis corner slider vibe)
         Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xDD171C28))
+                .border(1.dp, Color(0xFF2B3448), RoundedCornerShape(6.dp))
+                .padding(horizontal = 3.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             SmallSquareFab(Icons.Filled.ZoomOut, "Zoom out", onZoomOut)
             SmallSquareFab(Icons.Filled.ZoomIn, "Zoom in", onZoomIn)
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(Color(0xAA181818))
-                    .border(1.5.dp, Color.White)
-                    .clickable(onClick = onAddTrack)
-                    .testTag("add_track_btn"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Add Track", tint = Color.White)
-            }
         }
     }
 
-    // Clip Gain Fader Dialog
+    // System Info Diagnostic Dialog
+    if (showSystemInfoDialog) {
+        val infoText = remember(showSystemInfoDialog) { onGetSystemInfo() }
+        AlertDialog(
+            onDismissRequest = { showSystemInfoDialog = false },
+            containerColor = Color(0xFF171C28),
+            titleContentColor = AccentAmber,
+            title = { Text("System Info • Audio Engine", fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = infoText,
+                    color = TextPrimary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showSystemInfoDialog = false }) {
+                    Text("Close", color = AccentAmber, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    // Clip Gain Dialog
     if (showClipGainSheet && selectedClip != null) {
         var tmpGain by remember(selectedClip.id) { mutableFloatStateOf(selectedClip.gain) }
         AlertDialog(
             onDismissRequest = { showClipGainSheet = false },
-            containerColor = Color(0xFF242424),
+            containerColor = Color(0xFF171C28),
             title = { Text("Clip Gain • ${selectedClip.name}", color = AccentAmber, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -633,7 +741,7 @@ fun ArrangeView(
         var fOut by remember(selectedClip.id) { mutableFloatStateOf(selectedClip.fadeOutSec) }
         AlertDialog(
             onDismissRequest = { showClipFadeSheet = false },
-            containerColor = Color(0xFF242424),
+            containerColor = Color(0xFF171C28),
             title = { Text("Clip Fade In / Out", color = AccentAmber, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -660,7 +768,7 @@ fun ArrangeView(
         var semi by remember(selectedClip.id) { mutableFloatStateOf(0f) }
         AlertDialog(
             onDismissRequest = { showClipTransposeSheet = false },
-            containerColor = Color(0xFF242424),
+            containerColor = Color(0xFF171C28),
             title = { Text("Transpose Clip", color = AccentCyan, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -689,28 +797,139 @@ fun ArrangeView(
 }
 
 @Composable
-private fun InspectorDrawerRow(label: String, value: String, onClick: () -> Unit) {
+private fun InspectorMenuRow(
+    label: String,
+    subValue: String?,
+    icon: ImageVector,
+    active: Boolean,
+    activeColor: Color = Color(0xFF5F9BE6),
+    swatchColor: Color? = null,
+    tag: String,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(26.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(Color(0xFF313131))
-            .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
+            .minimumInteractiveComponentSize()
+            .height(34.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (active) activeColor.copy(alpha = 0.22f) else Color(0xFF202636))
+            .border(
+                width = 0.8.dp,
+                color = if (active) activeColor else Color(0xFF323C52),
+                shape = RoundedCornerShape(4.dp)
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 5.dp),
+            .padding(horizontal = 6.dp)
+            .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, fontSize = 8.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
-        Text(value, fontSize = 7.5.sp, color = AccentAmber, maxLines = 1)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                fontSize = 8.8.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (active) Color.White else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subValue != null) {
+                Text(
+                    text = subValue,
+                    fontSize = 7.sp,
+                    color = if (active) activeColor else AccentAmber,
+                    maxLines = 1
+                )
+            }
+        }
+        if (swatchColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor)
+                    .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) activeColor else TextSecondary,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackGridBtn(
+    label: String,
+    active: Boolean,
+    activeColor: Color,
+    modifier: Modifier = Modifier,
+    tag: String = "arrange_btn_${label.lowercase()}",
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(21.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (active) activeColor else Color(0xFF2A3244))
+            .border(0.8.dp, if (active) activeColor else Color(0xFF141822), RoundedCornerShape(3.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = if (label.length > 2) 7.5.sp else 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (active) Color(0xFF0E1118) else TextPrimary,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun FooterTrackBtn(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    tint: Color,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .widthIn(min = 32.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 2.dp)
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (enabled) tint else TextMuted.copy(alpha = 0.35f),
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            fontSize = 6.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) TextSecondary else TextMuted.copy(alpha = 0.35f),
+            maxLines = 1
+        )
     }
 }
 
 @Composable
 private fun ClipQuickBtn(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     tint: Color,
     tag: String,
     onClick: () -> Unit
@@ -719,8 +938,8 @@ private fun ClipQuickBtn(
         modifier = Modifier
             .height(30.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF2E2E2E))
-            .border(1.dp, Color(0xFF444444), RoundedCornerShape(4.dp))
+            .background(Color(0xFF232A3A))
+            .border(1.dp, Color(0xFF39435A), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 7.dp)
             .testTag(tag),
@@ -733,16 +952,18 @@ private fun ClipQuickBtn(
 }
 
 @Composable
-private fun SmallSquareFab(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) {
+private fun SmallSquareFab(icon: ImageVector, desc: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .background(Color(0xAA242424))
-            .border(1.dp, Color(0xFF555555))
+            .minimumInteractiveComponentSize()
+            .size(34.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF232A3A))
+            .border(0.8.dp, Color(0xFF38435B), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = desc, tint = AccentAmber, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = desc, tint = AccentAmber, modifier = Modifier.size(17.dp))
     }
 }
 
@@ -750,17 +971,31 @@ private fun SmallSquareFab(icon: androidx.compose.ui.graphics.vector.ImageVector
 private fun AeClipBlock(
     clip: AudioClip,
     isSelected: Boolean,
+    timelineTool: TimelineTool,
     pxPerSec: Float,
     dpPerSec: Dp,
     rowHeightPx: Float,
     height: Dp,
     onSelect: () -> Unit,
-    onMoveDelta: (Double, Int) -> Unit
+    onMoveDelta: (Double, Int) -> Unit,
+    onFlexStretch: (Double) -> Unit
 ) {
     val currentMove by rememberUpdatedState(onMoveDelta)
+    val currentFlex by rememberUpdatedState(onFlexStretch)
+    val currentDur by rememberUpdatedState(clip.durationSec)
+    val canMove = timelineTool == TimelineTool.MOVE_CLIPS
+    val isFlexMode = timelineTool == TimelineTool.FLEXTIME
     val baseColor = Color(clip.colorHex)
     val widthDp = (dpPerSec * clip.durationSec.toFloat()).coerceAtLeast(36.dp)
     var dragAccumY by remember { mutableFloatStateOf(0f) }
+
+    val borderCol = when {
+        canMove && isSelected -> AccentGoldBright
+        canMove -> AccentAmber.copy(alpha = 0.85f)
+        isFlexMode && isSelected -> Color(0xFF5F9BE6)
+        isSelected -> AccentGoldBright
+        else -> Color.Black.copy(alpha = 0.65f)
+    }
 
     Box(
         modifier = Modifier
@@ -774,32 +1009,38 @@ private fun AeClipBlock(
                 )
             )
             .border(
-                if (isSelected) 2.dp else 1.dp,
-                if (isSelected) AccentAmber else Color.Black.copy(alpha = 0.65f),
+                if (isSelected || canMove) 1.8.dp else 1.dp,
+                borderCol,
                 RoundedCornerShape(4.dp)
             )
             .pointerInput(clip.id) { detectTapGestures { onSelect() } }
-            .pointerInput(clip.id, pxPerSec, rowHeightPx) {
-                detectDragGestures(
-                    onDragStart = { dragAccumY = 0f; onSelect() },
-                    onDragEnd = { dragAccumY = 0f },
-                    onDragCancel = { dragAccumY = 0f }
-                ) { change, dragAmount ->
-                    change.consume()
-                    dragAccumY += dragAmount.y
-                    var trackDelta = 0
-                    if (dragAccumY >= rowHeightPx * 0.65f) {
-                        trackDelta = 1
-                        dragAccumY = 0f
-                    } else if (dragAccumY <= -rowHeightPx * 0.65f) {
-                        trackDelta = -1
-                        dragAccumY = 0f
+            .then(
+                // STRICT LOCK: clips ONLY drag-move when user explicitly allows "Move clips mode"!
+                if (canMove) {
+                    Modifier.pointerInput(clip.id, pxPerSec, rowHeightPx) {
+                        detectDragGestures(
+                            onDragStart = { dragAccumY = 0f; onSelect() },
+                            onDragEnd = { dragAccumY = 0f },
+                            onDragCancel = { dragAccumY = 0f }
+                        ) { change, dragAmount ->
+                            change.consume()
+                            dragAccumY += dragAmount.y
+                            var trackDelta = 0
+                            if (dragAccumY >= rowHeightPx * 0.65f) {
+                                trackDelta = 1
+                                dragAccumY = 0f
+                            } else if (dragAccumY <= -rowHeightPx * 0.65f) {
+                                trackDelta = -1
+                                dragAccumY = 0f
+                            }
+                            currentMove((dragAmount.x / pxPerSec).toDouble(), trackDelta)
+                        }
                     }
-                    currentMove((dragAmount.x / pxPerSec).toDouble(), trackDelta)
+                } else {
+                    Modifier
                 }
-            }
+            )
     ) {
-        // Header strip inside clip
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -807,7 +1048,6 @@ private fun AeClipBlock(
                 .background(Color.Black.copy(alpha = 0.28f))
         )
 
-        // Crisp High-Resolution Mirror Filled Waveform + bright crest + fade wedges!
         Canvas(modifier = Modifier.fillMaxSize().padding(top = 15.dp, bottom = 3.dp)) {
             val peaks = clip.peaks
             if (peaks.isEmpty()) return@Canvas
@@ -845,7 +1085,6 @@ private fun AeClipBlock(
             drawPath(topPath, Color.White.copy(alpha = 0.95f), style = Stroke(width = 1.dp.toPx()))
             drawLine(Color.Black.copy(alpha = 0.35f), Offset(0f, cy), Offset(w, cy), 1.dp.toPx())
 
-            // Fade In / Fade Out visual overlay wedges
             if (clip.fadeInSec > 0.02f && clip.durationSec > 0.1) {
                 val fw = ((clip.fadeInSec / clip.durationSec.toFloat()) * w).coerceIn(0f, w * 0.5f)
                 val fp = Path().apply { moveTo(0f, 0f); lineTo(fw, 0f); lineTo(0f, h); close() }
@@ -864,7 +1103,6 @@ private fun AeClipBlock(
         val revTag = if (clip.reversed) " ⇄" else ""
         Text(
             text = "${clip.name}$gainTag$revTag",
-            style = MaterialTheme.typography.labelSmall,
             fontSize = 8.5.sp,
             color = Color.White,
             fontWeight = FontWeight.Bold,
@@ -872,33 +1110,41 @@ private fun AeClipBlock(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
         )
-    }
-}
 
-@Composable
-private fun MiniSideBtn(
-    label: String,
-    active: Boolean,
-    activeColor: Color,
-    wide: Boolean = false,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(width = if (wide) 36.dp else 26.dp, height = 23.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(if (active) activeColor else Color(0xFF383838))
-            .border(1.dp, if (active) activeColor else Color(0xFF141414), RoundedCornerShape(3.dp))
-            .clickable(onClick = onClick)
-            .testTag("arrange_btn_${label.lowercase()}"),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontSize = if (label.length > 2) 7.5.sp else 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (active) ChassisDeep else TextPrimary
-        )
+        // Small lock/unlock indicator badge inside clip header when locked in non-move modes or unlocked in MOVE_CLIPS
+        if (canMove) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 3.dp, top = 1.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(AccentAmber)
+                    .padding(horizontal = 3.dp)
+            ) {
+                Text("MOVE", fontSize = 6.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0E1118))
+            }
+        }
+
+        // Flextime right-edge stretch handle (ONLY visible & active in FLEXTIME mode!)
+        if (isFlexMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(16.dp)
+                    .background(Color(0xFF5F9BE6).copy(alpha = 0.85f))
+                    .pointerInput(clip.id, pxPerSec) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            val nextDur = (currentDur + dragAmount / pxPerSec).coerceIn(0.35, 60.0)
+                            currentFlex(nextDur)
+                        }
+                    }
+                    .testTag("clip_flex_handle_${clip.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("⋮", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }

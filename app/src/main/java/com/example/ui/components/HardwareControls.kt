@@ -21,20 +21,23 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.example.ui.theme.*
 import kotlin.math.*
 
 /**
- * Audio Evolution Mobile style metallic dark rotary knob with amber/color outer arc,
- * tick dots around perimeter, and value readout inside or below.
+ * Audio Evolution / Cubasis style metallic dark rotary knob with gold/color outer arc,
+ * tick dots around perimeter, direct vertical drag, and ONE-TAP medium zoomed floating dial.
  */
 @Composable
 fun RotaryKnob(
@@ -55,6 +58,195 @@ fun RotaryKnob(
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val norm = ((value - valueRange.start) / span).coerceIn(0f, 1f)
     var isDragging by remember { mutableStateOf(false) }
+    var showZoomDialog by remember { mutableStateOf(false) }
+
+    if (showZoomDialog) {
+        Dialog(
+            onDismissRequest = { showZoomDialog = false },
+            properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(226.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFF1D2332), Color(0xFF10141D)))
+                    )
+                    .border(1.5.dp, accentColor.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("zoomed_knob_dialog"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = label.uppercase(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextSecondary,
+                    letterSpacing = 1.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                // Medium zoomed rotary dial (~148dp — comfortable precision, not oversized!)
+                Box(
+                    modifier = Modifier
+                        .size(148.dp)
+                        .pointerInput(valueRange) {
+                            detectTapGestures(onDoubleTap = { currentOnValueChange(defaultValue) })
+                        }
+                        .pointerInput(valueRange) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                val delta = -dragAmount.y / 220f + dragAmount.x / 320f
+                                val nextNorm = (((currentValue - valueRange.start) / span) + delta).coerceIn(0f, 1f)
+                                currentOnValueChange(valueRange.start + nextNorm * span)
+                            }
+                        }
+                        .testTag("zoomed_knob_dial"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val r = size.minDimension / 2f
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val arcRadius = r - 10.dp.toPx()
+                        val topLeft = Offset(center.x - arcRadius, center.y - arcRadius)
+                        val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
+                        val startDeg = 135f
+                        val totalSweep = 270f
+
+                        // Outer tick marks
+                        for (t in 0..16) {
+                            val ang = Math.toRadians((startDeg + (t / 16f) * totalSweep).toDouble())
+                            val isMajor = t % 4 == 0
+                            val r1 = r - 1.dp.toPx()
+                            val r2 = r - if (isMajor) 6.dp.toPx() else 3.5.dp.toPx()
+                            drawLine(
+                                color = if (isMajor) accentColor.copy(alpha = 0.7f) else TextMuted.copy(alpha = 0.45f),
+                                start = Offset(center.x + cos(ang).toFloat() * r1, center.y + sin(ang).toFloat() * r1),
+                                end = Offset(center.x + cos(ang).toFloat() * r2, center.y + sin(ang).toFloat() * r2),
+                                strokeWidth = if (isMajor) 2.dp.toPx() else 1.2.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+
+                        // Recessed track arc
+                        drawArc(
+                            color = Color(0xFF283044),
+                            startAngle = startDeg,
+                            sweepAngle = totalSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                        )
+
+                        // Active value arc
+                        val valStart = if (bipolar) startDeg + totalSweep * 0.5f else startDeg
+                        val valSweep = if (bipolar) (norm - 0.5f) * totalSweep else norm * totalSweep
+                        drawArc(
+                            color = accentColor,
+                            startAngle = valStart,
+                            sweepAngle = valSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                        )
+
+                        // Brushed metallic dial body
+                        val capR = r - 20.dp.toPx()
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFF3E4658), Color(0xFF1A202D), Color(0xFF0E1118)),
+                                center = Offset(center.x - capR * 0.25f, center.y - capR * 0.25f),
+                                radius = capR * 1.35f
+                            ),
+                            radius = capR,
+                            center = center
+                        )
+                        drawCircle(
+                            color = Color(0xFF566075),
+                            radius = capR,
+                            center = center,
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+
+                        // Inner bevel ring
+                        drawCircle(
+                            color = accentColor.copy(alpha = 0.28f),
+                            radius = capR - 8.dp.toPx(),
+                            center = center,
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+
+                        // Crisp glowing indicator needle
+                        val angleRad = Math.toRadians((startDeg + norm * totalSweep).toDouble())
+                        val p1 = Offset(
+                            center.x + cos(angleRad).toFloat() * (capR * 0.42f),
+                            center.y + sin(angleRad).toFloat() * (capR * 0.42f)
+                        )
+                        val p2 = Offset(
+                            center.x + cos(angleRad).toFloat() * (capR - 4.dp.toPx()),
+                            center.y + sin(angleRad).toFloat() * (capR - 4.dp.toPx())
+                        )
+                        drawLine(accentColor, p1, p2, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                    }
+
+                    // Live value centered cleanly inside the dial
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = valueText,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "DRAG ↕",
+                            fontSize = 8.sp,
+                            color = TextMuted,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+                }
+
+                // Compact Reset + Done footer (48dp-safe touch targets)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF232A3A))
+                            .border(1.dp, Color(0xFF3A445C), RoundedCornerShape(8.dp))
+                            .clickable { currentOnValueChange(defaultValue) }
+                            .testTag("zoomed_knob_reset"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("RESET", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accentColor)
+                            .clickable { showZoomDialog = false }
+                            .testTag("zoomed_knob_done"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("DONE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10131C))
+                    }
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -62,7 +254,7 @@ fun RotaryKnob(
             .padding(horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (isDragging) {
+        if (isDragging && !showZoomDialog) {
             Popup(
                 alignment = Alignment.TopCenter,
                 offset = IntOffset(0, -135),
@@ -109,7 +301,10 @@ fun RotaryKnob(
                 .minimumInteractiveComponentSize()
                 .size(maxOf(knobSize, 48.dp))
                 .pointerInput(valueRange) {
-                    detectTapGestures(onDoubleTap = { currentOnValueChange(defaultValue) })
+                    detectTapGestures(
+                        onTap = { showZoomDialog = true },
+                        onDoubleTap = { currentOnValueChange(defaultValue) }
+                    )
                 }
                 .pointerInput(valueRange) {
                     detectDragGestures(

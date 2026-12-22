@@ -297,15 +297,15 @@ object ProjectStorage {
                 selectedTrackId = obj.optString("selectedTrackId", tracks.first().id),
                 metronomeEnabled = obj.optBoolean("metronomeEnabled", false),
                 metronomeInRecord = obj.optBoolean("metronomeInRecord", false),
-                directMonitorBypassFx = obj.optBoolean("directMonitorBypassFx", true),
+                directMonitorBypassFx = obj.optBoolean("directMonitorBypassFx", false),
                 latencyOffsetMs = obj.optDouble("latencyOffsetMs", 24.0).toFloat(),
                 masterGain = savedMaster.gain,
                 master = savedMaster,
                 sendReverb = savedSendRev,
                 sendDelay = savedSendDly,
                 selectedFx = savedSelFx,
-                lowLatencyMode = obj.optBoolean("lowLatencyMode", false),
-                bufferSize = obj.optInt("bufferSize", 512).coerceIn(256, 2048),
+                lowLatencyMode = obj.optBoolean("lowLatencyMode", true),
+                bufferSize = obj.optInt("bufferSize", 256).coerceIn(256, 2048),
                 masterProfile = profile,
                 tracks = tracks
             )

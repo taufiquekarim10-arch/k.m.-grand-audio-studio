@@ -11,10 +11,12 @@ enum class StudioTab(val label: String) {
     MASTER("Master")
 }
 
-enum class TimelineTool(val label: String) {
-    SCROLL("Scroll"),
-    EDIT("Edit"),
-    RANGE("Range")
+enum class TimelineTool(val label: String, val shortLabel: String) {
+    PAN("Pan mode", "PAN"),
+    SELECT("Selection mode", "SELECT"),
+    MOVE_CLIPS("Move clips mode", "MOVE"),
+    DRAW_ENVELOPES("Draw envelopes mode", "ENV"),
+    FLEXTIME("Flextime", "FLEX")
 }
 
 enum class RoutingBus(val label: String) {
@@ -79,11 +81,11 @@ data class AudioIoSettings(
     val outputDeviceId: Int = -1,
     val audioSource: AudioSourceMode = AudioSourceMode.MIC,
     val sampleRate: Int = 48000,
-    val bufferSize: Int = 512,
-    val lowLatencyMode: Boolean = false,
+    val bufferSize: Int = 256,
+    val lowLatencyMode: Boolean = true,
     val inputGainDb: Float = 0f,
     val softwareMonitoring: Boolean = true,
-    val directMonitorBypassFx: Boolean = true,
+    val directMonitorBypassFx: Boolean = false,
     val latencyOffsetMs: Float = 24f,
     val countInBars: CountInBars = CountInBars.OFF,
     val metronomeInRecord: Boolean = false,
@@ -368,7 +370,9 @@ data class MultibandCompParams(
     val midGainDb: Float = 0.0f,
     val highGainDb: Float = 1.5f,
     val subThreshDb: Float = -16f,
-    val presThreshDb: Float = -20f
+    val presThreshDb: Float = -20f,
+    val lowXoverHz: Float = 250f,
+    val highXoverHz: Float = 3600f
 )
 
 data class OneKnobPunchyParams(
@@ -820,6 +824,22 @@ data class TrackFxChain(
         FxType.ONE_KNOB_PUMPER -> okPumper.enabled
     }
 
+    fun hasAnyEnabled(): Boolean =
+        grandTune.enabled || vocalTuneLite.enabled || grandReverb.enabled || grandDelay.enabled ||
+            grandCompressor.enabled || grandEq.enabled || grandLimiter.enabled || grandSaturator.enabled ||
+            grandChorus.enabled || grandDeEsser.enabled || grandGate.enabled || grandDenoiser.enabled ||
+            grandHarmonizer.enabled || harmonizer.enabled || vocalHarmonizer2.enabled || tuneEq.enabled ||
+            vocalEnhancer.enabled || deEsser.enabled || vocalLeveler.enabled || peq2.enabled ||
+            eq3Band.enabled || eq4Band.enabled || dynamicEq.enabled || compressor.enabled ||
+            multibandComp.enabled || oneKnobPunchy.enabled || gateExpander.enabled || limiter.enabled ||
+            denoiser.enabled || deReverb.enabled || stereoReverb.enabled || pingPongDelay.enabled ||
+            chorus.enabled || chorusEnsemble.enabled || flanger.enabled || phaser.enabled ||
+            tremolo.enabled || guitarAmp.enabled || saturator.enabled || telephone.enabled ||
+            underwater.enabled || vintage.enabled || hDelay.enabled || lovePhilter.enabled ||
+            reeverb2.enabled || stereoWidth.enabled || stealthDelay.enabled || okDriver.enabled ||
+            okFilter.enabled || okLouder.enabled || okBrighter.enabled || okWider.enabled ||
+            okSmoother.enabled || okPumper.enabled
+
     fun activeCount(): Int = FxType.entries.count { isEnabled(it) }
     fun activeList(): List<FxType> = FxType.entries.filter { isEnabled(it) }
 }
@@ -899,7 +919,7 @@ enum class FxRackPanel {
 
 data class StudioUiState(
     val activeTab: StudioTab = StudioTab.ARRANGE,
-    val timelineTool: TimelineTool = TimelineTool.SCROLL,
+    val timelineTool: TimelineTool = TimelineTool.PAN,
     val tracks: List<StudioTrack> = emptyList(),
     val selectedTrackId: String = "",
     val selectedClipId: String? = null,

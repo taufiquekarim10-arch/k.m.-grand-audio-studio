@@ -91,7 +91,8 @@ object FxStateCodec {
             "lt" to fx.multibandComp.lowThreshDb, "mt" to fx.multibandComp.midThreshDb, "ht" to fx.multibandComp.highThreshDb,
             "lr" to fx.multibandComp.lowRatio, "mr" to fx.multibandComp.midRatio, "hr" to fx.multibandComp.highRatio,
             "lg" to fx.multibandComp.lowGainDb, "mg" to fx.multibandComp.midGainDb, "hg" to fx.multibandComp.highGainDb,
-            "st" to fx.multibandComp.subThreshDb, "pt" to fx.multibandComp.presThreshDb))
+            "st" to fx.multibandComp.subThreshDb, "pt" to fx.multibandComp.presThreshDb,
+            "lx" to fx.multibandComp.lowXoverHz, "hx" to fx.multibandComp.highXoverHz))
         put("oneKnobPunchy", encFlags(fx.oneKnobPunchy.enabled, "p" to fx.oneKnobPunchy.punch))
         put("gateExpander", encFlags(fx.gateExpander.enabled, "t" to fx.gateExpander.thresholdDb, "r" to fx.gateExpander.ratio, "a" to fx.gateExpander.attackMs, "rel" to fx.gateExpander.releaseMs))
         put("grandGate", encFlags(fx.grandGate.enabled,
@@ -255,7 +256,13 @@ object FxStateCodec {
             GrandCompressorParams(b(j, "en", false), f(j, "t", -19f), f(j, "r", 4.5f), f(j, "a", 8f), f(j, "rel", 120f), f(j, "k", 6f), f(j, "m", 4f), f(j, "sc", 0.55f), f(j, "w", 0.35f), f(j, "mix", 1f))
         } ?: d.grandCompressor
         val mb = obj("multibandComp")?.let { j ->
-            MultibandCompParams(b(j, "en", false), f(j, "lt", -18f), f(j, "mt", -20f), f(j, "ht", -22f), f(j, "lr", 3.2f), f(j, "mr", 2.8f), f(j, "hr", 3.6f), f(j, "lg", 1f), f(j, "mg", 0f), f(j, "hg", 1.5f), f(j, "st", -16f), f(j, "pt", -20f))
+            MultibandCompParams(
+                b(j, "en", false), f(j, "lt", -18f), f(j, "mt", -20f), f(j, "ht", -22f),
+                f(j, "lr", 3.2f), f(j, "mr", 2.8f), f(j, "hr", 3.6f),
+                f(j, "lg", 1f), f(j, "mg", 0f), f(j, "hg", 1.5f),
+                f(j, "st", -16f), f(j, "pt", -20f),
+                f(j, "lx", 250f), f(j, "hx", 3600f)
+            )
         } ?: d.multibandComp
         val okp = obj("oneKnobPunchy")?.let { j -> OneKnobPunchyParams(b(j, "en", false), f(j, "p", 0.45f)) } ?: d.oneKnobPunchy
         val gt2 = obj("gateExpander")?.let { j -> GateExpanderParams(b(j, "en", false), f(j, "t", -38f), f(j, "r", 6f), f(j, "a", 4f), f(j, "rel", 95f)) } ?: d.gateExpander

@@ -120,7 +120,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
 
     if (showSplash) {
         StudioSplashView(
-            versionName = "3.0",
+            versionName = "3.2",
             onFinished = { showSplash = false }
         )
         return
@@ -193,27 +193,48 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                 return@Column
             }
 
-            // Top compact toolbar (hidden inside FX / Tune Pro / Setup for full-height workspace)
+            // Cubasis-style Top Transport & Navigation Bar + Secondary Action Toolbar on Arrange
             if (!isFullscreenOverlay) {
+                val handleRecordClick: () -> Unit = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        if (!state.hasMicPermission) viewModel.restartEngineWithMicPermission()
+                        viewModel.toggleRecord()
+                    }
+                }
                 StudioTopToolbar(
                     state = state,
                     onSelectTab = viewModel::selectTab,
-                    onCycleNext = viewModel::cycleNextTab,
-                    onSetTool = viewModel::setTimelineTool,
-                    onSplit = viewModel::splitSelectedClip,
-                    onDelete = viewModel::deleteSelectedClip,
-                    onUndo = viewModel::undo,
-                    onRedo = viewModel::redo,
-                    onImport = { importLauncher.launch(arrayOf("audio/*")) },
-                    onAddTrack = viewModel::addTrack,
-                    onNewProject = { showNewProjectDialog = true },
                     onOpenHub = viewModel::openHub,
-                    onToggleMetronome = viewModel::toggleMetronome,
-                    onToggleRecClick = viewModel::toggleRecClick,
+                    onRtz = viewModel::rtz,
                     onToggleLoop = viewModel::toggleAutoLoop,
-                    onOpenSettings = { viewModel.openSettings(0) },
-                    onBpmDelta = viewModel::adjustBpm
+                    onTogglePlay = viewModel::togglePlay,
+                    onStop = viewModel::stopTransport,
+                    onToggleRecord = handleRecordClick,
+                    onToggleMetronome = viewModel::toggleMetronome,
+                    onBpmDelta = viewModel::adjustBpm,
+                    onOpenSettings = { viewModel.openSettings(0) }
                 )
+                if (state.activeTab == StudioTab.ARRANGE) {
+                    ArrangeActionBar(
+                        state = state,
+                        onSetTool = viewModel::setTimelineTool,
+                        onSplit = viewModel::splitSelectedClip,
+                        onUndo = viewModel::undo,
+                        onRedo = viewModel::redo,
+                        onImport = { importLauncher.launch(arrayOf("audio/*")) },
+                        onAddTrack = viewModel::addTrack,
+                        onDuplicateClip = viewModel::duplicateSelectedClip,
+                        onDeleteClip = viewModel::deleteSelectedClip,
+                        onNewProject = { showNewProjectDialog = true },
+                        onToggleRecClick = viewModel::toggleRecClick,
+                        onToggleSnap = viewModel::toggleSnapToGrid
+                    )
+                }
             }
 
             // Main landscape workspace across all 5 views
@@ -228,10 +249,15 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             state = state,
                             onSelectTrack = viewModel::selectTrack,
                             onOpenTrackFx = viewModel::openTrackFx,
+                            onOpenSendFx = viewModel::openSendFx,
                             onUpdateTrack = viewModel::updateTrack,
                             onCycleRouting = viewModel::cycleRouting,
+                            onCycleTrackColor = viewModel::cycleTrackColor,
+                            onDuplicateTrack = viewModel::duplicateTrack,
+                            onGetSystemInfo = viewModel::getAudioDiagnostics,
                             onSelectClip = viewModel::selectClip,
                             onMoveClipToTrack = viewModel::moveClipToTrack,
+                            onFlexStretchClip = viewModel::flexStretchClip,
                             onSeek = viewModel::seekTo,
                             onZoomIn = viewModel::zoomIn,
                             onZoomOut = viewModel::zoomOut,
@@ -322,7 +348,8 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             viewModel.toggleRecord()
                         }
                     },
-                    onSeek = viewModel::seekTo
+                    onSeek = viewModel::seekTo,
+                    onSetTool = viewModel::setTimelineTool
                 )
             }
         }
