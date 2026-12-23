@@ -150,7 +150,7 @@ object ProjectStorage {
                 put("latencyOffsetMs", state.audioSettings.latencyOffsetMs.toDouble())
                 put("lowLatencyMode", state.audioSettings.lowLatencyMode)
                 put("bufferSize", state.audioSettings.bufferSize)
-                put("audioEngineVersion", 35)
+                put("audioEngineVersion", 36)
                 put("masterGain", state.master.gain.toDouble())
                 put("master", FxStateCodec.encodeMaster(state.master))
                 put("sendReverb", FxStateCodec.encodeReverb(state.sendReverb))
@@ -299,7 +299,7 @@ object ProjectStorage {
             }
 
             val rawOffset = obj.optDouble("latencyOffsetMs", 0.0).toFloat()
-            val migratedOffset = if (savedEngineVer < 35 && kotlin.math.abs(rawOffset - 24f) < 0.5f) 0f else rawOffset.coerceIn(-150f, 150f)
+            val migratedOffset = if (savedEngineVer < 36 && rawOffset > 0.5f && rawOffset <= 120f) 0f else rawOffset.coerceIn(-150f, 150f)
 
             setLastProjectId(context, id)
             LoadedProject(

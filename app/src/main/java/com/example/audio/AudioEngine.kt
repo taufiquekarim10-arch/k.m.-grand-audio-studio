@@ -119,6 +119,8 @@ class AudioEngine {
 
     @Volatile
     private var currentPlayheadSample = 0L
+    @Volatile
+    private var audiblePlayheadSample = 0L
     private var lastMetronomeBeat = -1
     private var clickSamplesLeft = 0
     private var clickPhase = 0.0
@@ -205,7 +207,9 @@ class AudioEngine {
 
     fun seekTo(sec: Double) {
         pendingPlayheadSec.set(sec.coerceAtLeast(0.0))
-        currentPlayheadSample = (sec.coerceAtLeast(0.0) * activeSampleRate).toLong()
+        val target = (sec.coerceAtLeast(0.0) * activeSampleRate).toLong()
+        currentPlayheadSample = target
+        audiblePlayheadSample = target
         lastMetronomeBeat = -1
     }
 
@@ -654,7 +658,9 @@ class AudioEngine {
                         if (!wasRecordingCapture || recordingTrackId == null) {
                             recordingLen = 0
                             recordingTrackId = state.tracks.firstOrNull { it.armed }?.id ?: state.selectedTrackId
-                            recordingStartSec = currentPlayheadSample.toDouble() / sr
+                            // Stamp against the real DAC audible playback head (NOT the write-ahead buffer cursor!)
+                            // so vocals align directly on the beat the singer actually heard in earphones.
+                            recordingStartSec = audiblePlayheadSample.toDouble() / sr
                             recLiveTrackIdSnap = recordingTrackId
                             recLiveStartSecSnap = recordingStartSec
                             recLiveCount = 0
@@ -743,6 +749,7 @@ class AudioEngine {
         var underrunCheckTick = 0
         var wasInBackground = appInBackground
         var outputEnv = 1.0f
+        var writtenFramesTotal = 0L
 
         // Pre-calculate smooth 1-pole 6.5kHz LPF coefficient for speaker feedback suppression
         val spkLpfAlpha = (1f - exp(-2f * PI.toFloat() * 6500f / sr.toFloat())).coerceIn(0.1f, 0.9f)
@@ -786,6 +793,7 @@ class AudioEngine {
                                 track.flush()
                             } catch (_: Throwable) {}
                             trackPlaying = false
+                            writtenFramesTotal = 0L
                         }
                         if (!focusPaused) abandonAudioFocusIfHeld()
                         monRamp = 0f
@@ -793,6 +801,7 @@ class AudioEngine {
                         feedbackEnv = 0f
                         outputEnv = 0f
                         micPrimed = false
+                        audiblePlayheadSample = currentPlayheadSample
                         if (!inBg) metersRef.set(MeterSnapshot())
                         wasIdle = true
                     }
@@ -827,10 +836,12 @@ class AudioEngine {
 
                 if (!trackPlaying) {
                     requestAudioFocusIfNeeded()
+                    writtenFramesTotal = 0L
+                    audiblePlayheadSample = currentPlayheadSample
                     // Pre-roll 3 clean blocks of silence before track.play() so DMA never wakes dry!
-                    writePcmChecked(track, silencePcm, silencePcm.size)
-                    writePcmChecked(track, silencePcm, silencePcm.size)
-                    writePcmChecked(track, silencePcm, silencePcm.size)
+                    writePcmChecked(track, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
+                    writePcmChecked(track, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
+                    writePcmChecked(track, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
                     try { track.play() } catch (_: Throwable) {}
                     trackPlaying = true
                     outputEnv = 0f
@@ -1166,9 +1177,19 @@ class AudioEngine {
                         try { track.setBufferSizeInFrames(track.bufferCapacityInFrames) } catch (_: Throwable) {}
                     }
                     trackPlaying = false
+                    writtenFramesTotal = 0L
                     outputEnv = 0f
                     try { Thread.sleep(25) } catch (_: InterruptedException) { break }
                     continue
+                }
+                writtenFramesTotal += blockSize
+
+                // Compute exact real-time audible DAC playhead from hardware playbackHeadPosition
+                if (playing) {
+                    val hwHead = try { track.playbackHeadPosition.toLong() and 0xFFFFFFFFL } catch (_: Throwable) { writtenFramesTotal }
+                    val maxBufCap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) track.bufferCapacityInFrames.toLong() else (bufferBytes / 4).toLong()
+                    val queuedFrames = (writtenFramesTotal - hwHead).coerceIn(0L, maxBufCap)
+                    audiblePlayheadSample = (currentPlayheadSample - queuedFrames).coerceAtLeast(0L)
                 }
 
                 // Skip HashMap allocations & UI meter updates while app is in background (eliminates GC crackling!)

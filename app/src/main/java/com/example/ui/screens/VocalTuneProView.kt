@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -89,12 +90,12 @@ internal fun computeClipBars(clip: AudioClip, barCount: Int = 96): FloatArray {
  * Lightweight autocorrelation-free zero-crossing pitch note extractor so the Pitch Editor
  * shows real note blocks aligned directly over the user's actual audio clip!
  */
-internal fun extractPitchBlocksFromClip(clip: AudioClip, maxSegments: Int = 24): List<PitchNoteBlock> {
+internal fun extractPitchBlocksFromClip(clip: AudioClip, maxSegments: Int = 36): List<PitchNoteBlock> {
     val samples = clip.samples
     if (samples.size < 2048 || clip.durationSec <= 0.1) return emptyList()
     val sr = clip.sampleRate.coerceAtLeast(16000)
-    // Pick musical note-sized slices (~0.28s) instead of stretching huge blocks across long clips
-    val targetSlices = (clip.durationSec / 0.28).roundToInt().coerceIn(8, maxSegments.coerceIn(12, 30))
+    val clipDur = clip.durationSec.toFloat().coerceAtLeast(0.25f)
+    val targetSlices = (clip.durationSec / 0.24).roundToInt().coerceIn(10, maxSegments.coerceIn(16, 40))
     val segLen = samples.size / targetSlices
     val blocks = mutableListOf<PitchNoteBlock>()
 
@@ -111,19 +112,73 @@ internal fun extractPitchBlocksFromClip(clip: AudioClip, maxSegments: Int = 24):
             prev = cur
         }
         val rms = sqrt(energy / (end - start).coerceAtLeast(1)).toFloat()
-        if (rms < 0.025f) continue // Skip silence gaps
+        if (rms < 0.022f) continue
 
-        val durSec = (end - start).toDouble() / sr
-        val estHz = (zc * 0.5 / durSec).toFloat().coerceIn(82f, 880f)
+        val startSec = (start.toFloat() / sr).coerceIn(0f, (clipDur - 0.06f).coerceAtLeast(0f))
+        val rawDur = ((end - start).toDouble() / sr).toFloat()
+        val maxAllowedDur = (clipDur - startSec).coerceAtLeast(0.05f)
+        val clampedDur = rawDur.coerceIn(0.06f, maxAllowedDur)
+        val estHz = (zc * 0.5 / rawDur.coerceAtLeast(0.05f)).toFloat().coerceIn(82f, 880f)
         val midi = (69.0 + 12.0 * ln(estHz / 440.0) / ln(2.0)).roundToInt().coerceIn(40, 72)
         blocks += PitchNoteBlock(
             id = "${clip.id}_n_$s",
-            startSec = (start.toFloat() / sr),
-            durationSec = durSec.toFloat().coerceIn(0.08f, 0.42f),
+            startSec = startSec,
+            durationSec = clampedDur,
             midiNote = midi
         )
     }
     return blocks
+}
+
+/**
+ * Snaps a raw MIDI note strictly to the nearest pitch belonging to the target key/scale.
+ */
+private fun snapMidiToScale(midi: Int, rootNote: Int, allowedIntervals: Set<Int>): Int {
+    val safeIntervals = allowedIntervals.ifEmpty { MusicalScale.MAJOR.intervals }
+    val clamped = midi.coerceIn(40, 72)
+    var bestNote = clamped
+    var bestDist = Int.MAX_VALUE
+    for (candidate in 40..72) {
+        val rel = ((candidate - rootNote) % 12 + 12) % 12
+        if (rel in safeIntervals) {
+            val d = abs(candidate - clamped)
+            if (d < bestDist) {
+                bestDist = d
+                bestNote = candidate
+            }
+        }
+    }
+    return bestNote
+}
+
+/**
+ * Automatically smooths isolated pitch glitches and snaps every vocal note block
+ * to the nearest valid note in the active Key/Scale. Returns blockId -> semitone delta.
+ */
+private fun computeAutoEditedOffsets(
+    blocks: List<PitchNoteBlock>,
+    rootNote: Int,
+    allowedIntervals: Set<Int>
+): Map<String, Int> {
+    if (blocks.isEmpty()) return emptyMap()
+    val sorted = blocks.sortedBy { it.startSec }
+    val smoothedMidi = sorted.map { it.midiNote }.toMutableList()
+    // Remove isolated single-note glitch jumps (> 5 semitones away from close neighbors)
+    for (i in 1 until sorted.lastIndex) {
+        val prev = sorted[i - 1].midiNote
+        val cur = sorted[i].midiNote
+        val next = sorted[i + 1].midiNote
+        if (abs(prev - next) <= 3 && abs(cur - prev) > 5 && abs(cur - next) > 5) {
+            smoothedMidi[i] = ((prev + next) / 2.0).roundToInt()
+        }
+    }
+    val out = mutableMapOf<String, Int>()
+    sorted.forEachIndexed { idx, block ->
+        val snapped = snapMidiToScale(smoothedMidi[idx], rootNote, allowedIntervals)
+        val delta = (snapped - block.midiNote).coerceIn(-12, 12)
+        out[block.id] = delta
+    }
+    return out
 }
 
 /**
@@ -140,6 +195,7 @@ internal fun ClipPitchPreviewStrip(
     accentColor: Color = AccentAmber,
     onSeek: ((Double) -> Unit)? = null,
     onOpenPitchEditor: (() -> Unit)? = null,
+    onAutoDetectKey: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -180,6 +236,19 @@ internal fun ClipPitchPreviewStrip(
                     val noteLabel = "${NOTE_NAMES[detectedPitchNote % 12]}${detectedPitchNote / 12 - 1} (${detectedPitchHz.toInt()} Hz)"
                     Text(noteLabel, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = AccentGreen)
                 }
+                if (onAutoDetectKey != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(AccentGreen.copy(alpha = 0.2f))
+                            .border(0.8.dp, AccentGreen, RoundedCornerShape(4.dp))
+                            .clickable(onClick = onAutoDetectKey)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .testTag("clip_strip_auto_key_btn")
+                    ) {
+                        Text("AUTO KEY", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = AccentGreen)
+                    }
+                }
                 if (onOpenPitchEditor != null) {
                     Box(
                         modifier = Modifier
@@ -196,11 +265,11 @@ internal fun ClipPitchPreviewStrip(
         }
 
         if (clip != null) {
-            val bars = remember(clip.id, clip.samples.size, clip.peaks.size) { computeClipBars(clip, 40) }
+            val bars = remember(clip.id, clip.samples.size, clip.peaks.size) { computeClipBars(clip, 100) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(34.dp)
+                    .height(36.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(Color(0xFF0A0D14))
                     .border(0.75.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
@@ -211,24 +280,24 @@ internal fun ClipPitchPreviewStrip(
                         }
                     }
             ) {
-                Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp)) {
+                Canvas(modifier = Modifier.fillMaxSize().clipToBounds().padding(horizontal = 4.dp, vertical = 3.dp)) {
                     val cy = size.height / 2f
-                    val gap = 2.5.dp.toPx()
-                    val barW = ((size.width - gap * (bars.size - 1)) / bars.size).coerceAtLeast(2f)
+                    val step = size.width / bars.size.toFloat()
+                    val barW = (step * 0.62f).coerceAtLeast(1.5f)
                     bars.forEachIndexed { i, amp ->
-                        val h = (amp * size.height * 0.68f).coerceIn(3f, size.height * 0.72f)
-                        val x = i * (barW + gap)
-                        drawRoundRect(
-                            color = accentColor.copy(alpha = 0.48f + amp * 0.42f),
-                            topLeft = Offset(x, cy - h / 2f),
-                            size = Size(barW, h),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
+                        val h = (amp * size.height * 0.85f).coerceIn(2f, size.height * 0.90f)
+                        val x = i * step
+                        drawLine(
+                            color = accentColor.copy(alpha = 0.50f + amp * 0.45f),
+                            start = Offset(x, cy - h / 2f),
+                            end = Offset(x, cy + h / 2f),
+                            strokeWidth = barW,
+                            cap = StrokeCap.Round
                         )
                     }
-                    // Compact playhead indicator matching Grand Tune style
                     val rel = ((playheadSec - clip.startSec) / clip.durationSec.coerceAtLeast(0.05)).toFloat()
                     if (rel in 0f..1f) {
-                        val px = rel * size.width
+                        val px = (rel * size.width).coerceIn(0f, size.width)
                         drawLine(AccentGreen, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
                         drawCircle(AccentGreen, radius = 2.5.dp.toPx(), center = Offset(px, 2.5.dp.toPx()))
                     }
@@ -248,6 +317,7 @@ fun VocalTuneProView(
     onUpdateFx: ((TrackFxChain) -> TrackFxChain) -> Unit,
     onToggleEditorMode: (Boolean) -> Unit,
     onMovePitchBlock: (String, Int) -> Unit,
+    onSetPitchBlocks: ((List<PitchNoteBlock>) -> Unit)? = null,
     onOpenFxGrid: () -> Unit,
     onSelectFx: (FxType) -> Unit,
     onTogglePlay: () -> Unit,
@@ -274,6 +344,8 @@ fun VocalTuneProView(
             onSeek = onSeek,
             onUpdateFx = onUpdateFx,
             onMovePitchBlock = onMovePitchBlock,
+            onSetPitchBlocks = onSetPitchBlocks,
+            onAutoDetectKey = onAutoDetectKey,
             onCloseEditor = { onToggleEditorMode(false) },
             modifier = modifier
         )
@@ -438,7 +510,8 @@ fun VocalTuneProView(
                 detectedPitchHz = state.meters.detectedPitchHz,
                 accentColor = AccentAmber,
                 onSeek = onSeek,
-                onOpenPitchEditor = { onToggleEditorMode(true) }
+                onOpenPitchEditor = { onToggleEditorMode(true) },
+                onAutoDetectKey = onAutoDetectKey
             )
 
             // Vibrato Row
@@ -517,34 +590,129 @@ private fun PitchEditorScreen(
     onSeek: ((Double) -> Unit)?,
     onUpdateFx: ((TrackFxChain) -> TrackFxChain) -> Unit,
     onMovePitchBlock: (String, Int) -> Unit,
+    onSetPitchBlocks: ((List<PitchNoteBlock>) -> Unit)? = null,
+    onAutoDetectKey: () -> Unit = {},
     onCloseEditor: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Extract real note blocks from the actual clip waveform; allow user vertical dragging locally + global fallback
+    // Extract full real note blocks from the actual clip waveform; allow auto-edit + manual drag/tap adjustments
     val initialClipBlocks = remember(clip?.id, clip?.samples?.size) {
-        if (clip != null) extractPitchBlocksFromClip(clip, 24) else emptyList()
+        if (clip != null) extractPitchBlocksFromClip(clip, 36) else emptyList()
+    }
+    val hasRealClipBlocks = initialClipBlocks.isNotEmpty()
+    val baseFallbackBlocks = remember(clip?.id, hasRealClipBlocks) {
+        if (!hasRealClipBlocks) pitchBlocks else emptyList()
     }
     var localOffsets by remember(clip?.id) { mutableStateOf(mapOf<String, Int>()) }
-    val displayBlocks = if (initialClipBlocks.isNotEmpty()) {
+    var autoEditedIds by remember(clip?.id) { mutableStateOf(setOf<String>()) }
+    var manualEditedIds by remember(clip?.id) { mutableStateOf(setOf<String>()) }
+    var selectedBlockId by remember(clip?.id) { mutableStateOf<String?>(null) }
+    var editStatusText by remember(clip?.id) {
+        mutableStateOf("Tap AUTO EDIT to snap notes in key, then drag or tap any bar to adjust")
+    }
+
+    val effectiveScaleNotes = if (params.autoDetect) params.scale.intervals else params.enabledNotes.ifEmpty { params.scale.intervals }
+
+    val displayBlocks = if (hasRealClipBlocks) {
         initialClipBlocks.map { b -> b.copy(midiNote = (b.midiNote + (localOffsets[b.id] ?: 0)).coerceIn(40, 72)) }
     } else pitchBlocks
 
+    val hasAnyEdits = localOffsets.values.any { it != 0 } || autoEditedIds.isNotEmpty() || manualEditedIds.isNotEmpty()
+
     val totalSec = (clip?.durationSec?.toFloat() ?: 7.0f).coerceIn(1.5f, 60f)
     val clipBars = remember(clip?.id, clip?.samples?.size, clip?.peaks?.size) {
-        if (clip != null) computeClipBars(clip, 44) else FloatArray(0)
+        if (clip != null) computeClipBars(clip, 120) else FloatArray(0)
+    }
+
+    fun applyManualDelta(blockId: String, delta: Int) {
+        if (hasRealClipBlocks) {
+            val base = initialClipBlocks.find { it.id == blockId } ?: return
+            val nextOff = ((localOffsets[blockId] ?: 0) + delta).coerceIn(40 - base.midiNote, 72 - base.midiNote)
+            localOffsets = localOffsets + (blockId to nextOff)
+            manualEditedIds = manualEditedIds + blockId
+            autoEditedIds = autoEditedIds - blockId
+            val finalMidi = (base.midiNote + nextOff).coerceIn(40, 72)
+            val label = "${NOTE_NAMES[finalMidi % 12]}${finalMidi / 12 - 1}"
+            editStatusText = "Manual: $label (${if (nextOff >= 0) "+$nextOff" else "$nextOff"} st)"
+        } else {
+            onMovePitchBlock(blockId, delta)
+            manualEditedIds = manualEditedIds + blockId
+            autoEditedIds = autoEditedIds - blockId
+            editStatusText = "Manual pitch adjustment applied"
+        }
+    }
+
+    fun resetSingleBlock(blockId: String) {
+        if (hasRealClipBlocks) {
+            localOffsets = localOffsets - blockId
+            manualEditedIds = manualEditedIds - blockId
+            autoEditedIds = autoEditedIds - blockId
+            editStatusText = "Note restored to original pitch"
+        } else {
+            val orig = baseFallbackBlocks.find { it.id == blockId } ?: return
+            onSetPitchBlocks?.invoke(pitchBlocks.map { if (it.id == blockId) orig else it })
+            manualEditedIds = manualEditedIds - blockId
+            autoEditedIds = autoEditedIds - blockId
+            editStatusText = "Note restored to original pitch"
+        }
+    }
+
+    fun runAutoEdit() {
+        val sourceBlocks = if (hasRealClipBlocks) initialClipBlocks else pitchBlocks
+        val deltas = computeAutoEditedOffsets(sourceBlocks, params.rootNote, effectiveScaleNotes)
+        val changedIds = deltas.filterValues { it != 0 }.keys
+        if (hasRealClipBlocks) {
+            localOffsets = deltas
+        } else if (onSetPitchBlocks != null) {
+            val updated = sourceBlocks.map { b ->
+                b.copy(midiNote = (b.midiNote + (deltas[b.id] ?: 0)).coerceIn(40, 72))
+            }
+            onSetPitchBlocks(updated)
+        }
+        autoEditedIds = changedIds
+        manualEditedIds = emptySet()
+        onUpdateFx {
+            it.copy(
+                grandTune = params.copy(
+                    enabled = true,
+                    enabledNotes = effectiveScaleNotes,
+                    retuneTimeMs = 20f,
+                    retuneAmount = 0.88f,
+                    formantCorr = params.formantCorr.coerceAtLeast(0.80f)
+                )
+            )
+        }
+        val keyLabel = "${NOTE_NAMES[params.rootNote]} ${params.scale.label}"
+        editStatusText = if (changedIds.isEmpty()) {
+            "All notes already in $keyLabel — drag or tap any bar to customize"
+        } else {
+            "AUTO EDIT: ${changedIds.size} notes snapped → $keyLabel • Drag or tap to adjust"
+        }
+    }
+
+    fun resetAllEdits() {
+        if (hasRealClipBlocks) {
+            localOffsets = emptyMap()
+        } else if (onSetPitchBlocks != null && baseFallbackBlocks.isNotEmpty()) {
+            onSetPitchBlocks(baseFallbackBlocks)
+        }
+        autoEditedIds = emptySet()
+        manualEditedIds = emptySet()
+        selectedBlockId = null
+        editStatusText = "Reset to original pitch"
     }
 
     Column(modifier = modifier.fillMaxSize().background(Color(0xFF0E121B))) {
-        // Top Header + Clip Name Badge + Amber Horizontal Pill Sliders
+        // Top Header + Clip Name Badge + Amber Horizontal Pill Sliders + AUTO KEY / AUTO EDIT
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
                 .background(Color(0xFF161B28))
                 .border(1.dp, Color(0xFF2B354A))
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             IconButton(onClick = { onUpdateFx { it.copy(grandTune = params.copy(enabled = !params.enabled)) } }) {
                 Icon(Icons.Filled.PowerSettingsNew, contentDescription = "Power", tint = if (params.enabled) AccentAmber else TextMuted)
@@ -559,7 +727,7 @@ private fun PitchEditorScreen(
             // Clear clip badge so user ALWAYS sees which exact clip is loaded
             Column(
                 modifier = Modifier
-                    .widthIn(max = 128.dp)
+                    .widthIn(max = 108.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(Color(0xFF0C1018))
                     .border(1.dp, AccentAmberSoft.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
@@ -567,7 +735,7 @@ private fun PitchEditorScreen(
             ) {
                 Text(
                     clip?.name ?: track.name,
-                    fontSize = 9.5.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     color = AccentGoldBright,
                     maxLines = 1,
@@ -604,8 +772,155 @@ private fun PitchEditorScreen(
                 onValueChange = { v -> onUpdateFx { it.copy(grandTune = params.copy(formantCorr = v / 100f)) } },
                 modifier = Modifier.weight(1f)
             )
+            Box(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(AccentGreen.copy(alpha = 0.2f))
+                    .border(1.dp, AccentGreen, RoundedCornerShape(4.dp))
+                    .clickable(onClick = onAutoDetectKey)
+                    .padding(horizontal = 7.dp)
+                    .testTag("pitch_editor_auto_key_btn"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("AUTO KEY", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = AccentGreen, maxLines = 1)
+            }
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(AccentAmber)
+                    .border(1.dp, AccentGoldBright, RoundedCornerShape(4.dp))
+                    .clickable(onClick = ::runAutoEdit)
+                    .padding(horizontal = 8.dp)
+                    .testTag("pitch_editor_auto_edit_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(Icons.Filled.AutoFixHigh, contentDescription = "Auto Edit", tint = ChassisDeep, modifier = Modifier.size(13.dp))
+                Text("AUTO EDIT", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = ChassisDeep, maxLines = 1)
+            }
             IconButton(onClick = onCloseEditor) {
                 Icon(Icons.Filled.Close, contentDescription = "Close Editor", tint = TextPrimary)
+            }
+        }
+
+        // Slim Smart-Edit Sub-Toolbar: Key/Scale selectors | Status | Selected Note Nudge (-1/+1/ORIG) | Reset
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .background(Color(0xFF121722))
+                .border(0.75.dp, Color(0xFF252E42))
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFF1B2334))
+                    .border(0.75.dp, Color(0xFF33415C), RoundedCornerShape(3.dp))
+                    .clickable {
+                        onUpdateFx { it.copy(grandTune = params.copy(rootNote = (params.rootNote + 1) % 12)) }
+                    }
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                    .testTag("pitch_editor_key_chip")
+            ) {
+                Text("KEY: ${NOTE_NAMES[params.rootNote]}", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = AccentGoldBright, maxLines = 1)
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFF1B2334))
+                    .border(0.75.dp, Color(0xFF33415C), RoundedCornerShape(3.dp))
+                    .clickable {
+                        val vals = MusicalScale.entries
+                        val next = vals[(vals.indexOf(params.scale) + 1) % vals.size]
+                        onUpdateFx { it.copy(grandTune = params.copy(scale = next, enabledNotes = next.intervals)) }
+                    }
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                    .testTag("pitch_editor_scale_chip")
+            ) {
+                Text(params.scale.label.uppercase(), fontSize = 8.sp, fontWeight = FontWeight.Bold, color = AccentAmber, maxLines = 1)
+            }
+
+            // Legend dots (Auto vs Manual)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(modifier = Modifier.size(6.dp).clip(RoundedCornerShape(2.dp)).background(AccentGreen))
+                Text("Auto", fontSize = 7.5.sp, color = TextSecondary, maxLines = 1)
+                Box(modifier = Modifier.size(6.dp).clip(RoundedCornerShape(2.dp)).background(AccentCyan))
+                Text("Manual", fontSize = 7.5.sp, color = TextSecondary, maxLines = 1)
+            }
+
+            Text(
+                text = editStatusText,
+                fontSize = 8.sp,
+                color = if (autoEditedIds.isNotEmpty()) AccentGreen else TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            // Fine nudge controls for the tapped note bar
+            val selBlock = selectedBlockId?.let { id -> displayBlocks.find { it.id == id } }
+            if (selBlock != null) {
+                val selNoteLabel = "${NOTE_NAMES[selBlock.midiNote % 12]}${selBlock.midiNote / 12 - 1}"
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(selNoteLabel, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = AccentCyan, maxLines = 1)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF1E293B))
+                            .border(0.75.dp, AccentCyan, RoundedCornerShape(3.dp))
+                            .clickable { applyManualDelta(selBlock.id, -1) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .testTag("pitch_editor_nudge_down_btn")
+                    ) {
+                        Text("-1", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF1E293B))
+                            .border(0.75.dp, AccentCyan, RoundedCornerShape(3.dp))
+                            .clickable { applyManualDelta(selBlock.id, 1) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .testTag("pitch_editor_nudge_up_btn")
+                    ) {
+                        Text("+1", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    }
+                    if ((localOffsets[selBlock.id] ?: 0) != 0 || selBlock.id in autoEditedIds || selBlock.id in manualEditedIds) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xFF28201E))
+                                .border(0.75.dp, AccentAmberSoft, RoundedCornerShape(3.dp))
+                                .clickable { resetSingleBlock(selBlock.id) }
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                .testTag("pitch_editor_note_orig_btn")
+                        ) {
+                            Text("ORIG", fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = AccentAmber)
+                        }
+                    }
+                }
+            }
+
+            if (hasAnyEdits) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFF2A1B1D))
+                        .border(0.75.dp, Color(0xFFEF4444).copy(alpha = 0.7f), RoundedCornerShape(3.dp))
+                        .clickable(onClick = ::resetAllEdits)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .testTag("pitch_editor_reset_btn")
+                ) {
+                    Text("RESET", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFCA5A5), maxLines = 1)
+                }
             }
         }
 
@@ -670,14 +985,14 @@ private fun PitchEditorScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .clipToBounds()
                         .background(Color(0xFF111621))
                 ) {
                     val midiSpan = (maxMidi - minMidi + 1).toFloat()
                     val laneH = maxHeight / midiSpan
                     val pxPerSec = maxWidth / totalSec
-                    val clipColor = if (clip != null) Color(clip.colorHex) else AccentCyan
 
-                    Canvas(modifier = Modifier.fillMaxSize()) {
+                    Canvas(modifier = Modifier.fillMaxSize().clipToBounds()) {
                         for (r in 0..midiSpan.toInt()) {
                             val y = (r / midiSpan) * size.height
                             drawLine(Color(0xFF1F2738), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
@@ -688,37 +1003,35 @@ private fun PitchEditorScreen(
                             drawLine(Color(0xFF29344A), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
                         }
 
-                        // Compact centered Grand Tune-style rounded amber bars behind note blocks
+                        // Full rich waveform bars across the entire clip behind the note blocks
                         if (clipBars.isNotEmpty()) {
-                            val gap = 3.dp.toPx()
-                            val barW = ((size.width - gap * (clipBars.size - 1)) / clipBars.size).coerceAtLeast(2f)
+                            val step = size.width / clipBars.size.toFloat()
+                            val barW = (step * 0.62f).coerceAtLeast(1.5f)
                             val cy = size.height / 2f
                             clipBars.forEachIndexed { i, amp ->
-                                val h = (amp * size.height * 0.36f).coerceIn(4f, size.height * 0.40f)
-                                val x = i * (barW + gap)
-                                drawRoundRect(
-                                    color = AccentAmber.copy(alpha = 0.14f + amp * 0.14f),
-                                    topLeft = Offset(x, cy - h / 2f),
-                                    size = Size(barW, h),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
+                                val h = (amp * size.height * 0.70f).coerceIn(3f, size.height * 0.74f)
+                                val x = i * step
+                                drawLine(
+                                    color = AccentAmber.copy(alpha = 0.24f),
+                                    start = Offset(x, cy - h / 2f),
+                                    end = Offset(x, cy + h / 2f),
+                                    strokeWidth = barW,
+                                    cap = StrokeCap.Round
                                 )
                             }
                         }
 
-                        // Short, clean amber pitch guide lines only between nearby consecutive notes
-                        for (idx in 0 until displayBlocks.size - 1) {
-                            val a = displayBlocks[idx]
-                            val b = displayBlocks[idx + 1]
-                            val gapSec = b.startSec - (a.startSec + a.durationSec)
-                            if (gapSec <= 0.55f) {
-                                val ax = ((a.startSec + a.durationSec) / totalSec) * size.width
-                                val ay = ((maxMidi - a.midiNote + 0.5f) / midiSpan) * size.height
-                                val bx = (b.startSec / totalSec) * size.width
-                                val by = ((maxMidi - b.midiNote + 0.5f) / midiSpan) * size.height
+                        // Subtle short pitch-center indicator strictly inside each note block's own bounds
+                        // (no long wild lines crossing across gaps or screen edges!)
+                        displayBlocks.forEach { block ->
+                            val bx1 = ((block.startSec / totalSec) * size.width).coerceIn(0f, size.width)
+                            val bx2 = (((block.startSec + block.durationSec) / totalSec) * size.width).coerceIn(bx1, size.width)
+                            val by = ((maxMidi - block.midiNote + 0.5f) / midiSpan) * size.height
+                            if (bx2 - bx1 > 4f) {
                                 drawLine(
-                                    color = AccentGoldBright.copy(alpha = 0.55f),
-                                    start = Offset(ax, ay),
-                                    end = Offset(bx, by),
+                                    color = AccentGoldBright.copy(alpha = 0.72f),
+                                    start = Offset(bx1 + 2f, by),
+                                    end = Offset(bx2 - 2f, by),
                                     strokeWidth = 1.4.dp.toPx(),
                                     cap = StrokeCap.Round
                                 )
@@ -728,39 +1041,54 @@ private fun PitchEditorScreen(
                         // Live Playhead line synced to the real clip position
                         val relPlay = ((playheadSec - (clip?.startSec ?: 0.0)) / totalSec).toFloat()
                         if (relPlay in 0f..1f) {
-                            val px = relPlay * size.width
+                            val px = (relPlay * size.width).coerceIn(0f, size.width)
                             drawLine(AccentGreen, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
                         }
                     }
 
-                    // Compact draggable Champagne-Gold Note Blocks matching Grand Tune style
+                    // Full-length draggable & tappable Champagne-Gold Note Blocks strictly clamped inside the screen
                     displayBlocks.forEach { block ->
                         val rowIdx = (maxMidi - block.midiNote).coerceIn(0, midiSpan.toInt() - 1)
+                        val startFrac = (block.startSec / totalSec).coerceIn(0f, 0.98f)
+                        val xDp = maxWidth * startFrac
+                        val maxRemain = (maxWidth - xDp).coerceAtLeast(18.dp)
+                        val wDp = (pxPerSec * block.durationSec).coerceIn(18.dp, maxRemain)
+                        val isAuto = block.id in autoEditedIds
+                        val isManual = block.id in manualEditedIds
+                        val isSelected = block.id == selectedBlockId
+                        val borderCol = when {
+                            isSelected -> Color.White
+                            isManual -> AccentCyan
+                            isAuto -> AccentGreen
+                            else -> Color(0xFF151820)
+                        }
                         var dragAccum by remember(block.id) { mutableFloatStateOf(0f) }
                         Box(
                             modifier = Modifier
-                                .offset(x = pxPerSec * block.startSec, y = laneH * rowIdx + 1.dp)
-                                .width((pxPerSec * block.durationSec).coerceIn(22.dp, 64.dp))
+                                .offset(x = xDp, y = laneH * rowIdx + 1.dp)
+                                .width(wDp)
                                 .height((laneH - 2.dp).coerceAtLeast(14.dp))
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(AccentAmber)
-                                .border(1.dp, Color(0xFF151820), RoundedCornerShape(4.dp))
+                                .background(if (isSelected) AccentGoldBright else AccentAmber)
+                                .border(if (isSelected) 1.5.dp else 1.dp, borderCol, RoundedCornerShape(4.dp))
+                                .pointerInput(block.id) {
+                                    detectTapGestures {
+                                        selectedBlockId = if (selectedBlockId == block.id) null else block.id
+                                    }
+                                }
                                 .pointerInput(block.id) {
                                     detectVerticalDragGestures(
+                                        onDragStart = { selectedBlockId = block.id },
                                         onDragEnd = { dragAccum = 0f },
                                         onVerticalDrag = { change, dy ->
                                             change.consume()
                                             dragAccum += dy
                                             val stepPx = laneH.toPx().coerceAtLeast(16f)
                                             if (dragAccum <= -stepPx) {
-                                                if (initialClipBlocks.isNotEmpty()) {
-                                                    localOffsets = localOffsets + (block.id to ((localOffsets[block.id] ?: 0) + 1))
-                                                } else onMovePitchBlock(block.id, 1)
+                                                applyManualDelta(block.id, 1)
                                                 dragAccum = 0f
                                             } else if (dragAccum >= stepPx) {
-                                                if (initialClipBlocks.isNotEmpty()) {
-                                                    localOffsets = localOffsets + (block.id to ((localOffsets[block.id] ?: 0) - 1))
-                                                } else onMovePitchBlock(block.id, -1)
+                                                applyManualDelta(block.id, -1)
                                                 dragAccum = 0f
                                             }
                                         }
@@ -768,6 +1096,15 @@ private fun PitchEditorScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
+                            if (isAuto || isManual) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .fillMaxWidth()
+                                        .height(2.5.dp)
+                                        .background(if (isManual) AccentCyan else AccentGreen)
+                                )
+                            }
                             Text(
                                 text = "${NOTE_NAMES[block.midiNote % 12]}${block.midiNote / 12 - 1}",
                                 fontSize = 7.sp,

@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -71,6 +72,11 @@ fun ArrangeView(
     onSelectClip: (String?) -> Unit,
     onMoveClipToTrack: (String, Double, Int) -> Unit,
     onFlexStretchClip: (String, Double) -> Unit = { _, _ -> },
+    onSetStretchMode: (TimelineTool) -> Unit = {},
+    onAutoStretchClip: () -> Unit = {},
+    onResetStretchClip: () -> Unit = {},
+    onSetStretchAlgorithm: (StretchAlgorithm) -> Unit = {},
+    onDismissStretchPanel: () -> Unit = {},
     onTrimClipEdge: (String, Boolean, Double) -> Unit = { _, _, _ -> },
     onUpdateClipFadeForId: (String, Float, Float) -> Unit = { _, _, _ -> },
     onCycleTrackRole: (String) -> Unit = {},
@@ -971,6 +977,7 @@ fun ArrangeView(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 ClipQuickBtn("Gain", Icons.Filled.VolumeUp, AccentAmber, "clip_btn_gain") { showClipGainSheet = true }
+                ClipQuickBtn("Stretch", Icons.Filled.OpenInFull, Color(0xFF38BDF8), "clip_btn_stretch") { onSetStretchMode(TimelineTool.FLEXTIME) }
                 ClipQuickBtn("Normalize", Icons.Filled.GraphicEq, AccentAmber, "clip_btn_normalize", onNormalizeClip)
                 ClipQuickBtn("Transpose", Icons.Filled.MusicNote, AccentCyan, "clip_btn_transpose") { showClipTransposeSheet = true }
                 ClipQuickBtn("Fade", Icons.Filled.LinearScale, AccentAmber, "clip_btn_fade") { showClipFadeSheet = true }
@@ -990,6 +997,22 @@ fun ArrangeView(
                     Icon(Icons.Filled.Close, contentDescription = "Close Clip Menu", tint = TextMuted, modifier = Modifier.size(16.dp))
                 }
             }
+        }
+
+        // Cubasis-style Floating Dark Time Stretch Panel (matching user screenshot)
+        if (state.showTimeStretchPanel) {
+            TimeStretchFloatingPanel(
+                isManualActive = state.timelineTool == TimelineTool.FLEXTIME,
+                selectedAlgo = state.stretchAlgorithm,
+                onSelectManual = { onSetStretchMode(TimelineTool.FLEXTIME) },
+                onAutoStretch = onAutoStretchClip,
+                onResetStretch = onResetStretchClip,
+                onSelectAlgorithm = onSetStretchAlgorithm,
+                onDismiss = onDismissStretchPanel,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp)
+            )
         }
 
         // Bottom-right Compact Zoom Controls (matching Cubasis corner slider vibe)
@@ -1332,7 +1355,7 @@ private fun AeClipBlock(
     val borderCol = when {
         canMove && isSelected -> AccentGoldBright
         canMove -> AccentAmber.copy(alpha = 0.85f)
-        isFlexMode && isSelected -> Color(0xFF5F9BE6)
+        isFlexMode -> Color(0xFF38BDF8)
         isSelected -> Color(0xFF7CF0A8)
         else -> Color.Black.copy(alpha = 0.65f)
     }
@@ -1349,7 +1372,7 @@ private fun AeClipBlock(
                 )
             )
             .border(
-                if (isSelected || canMove) 1.8.dp else 1.dp,
+                if (isSelected || canMove || isFlexMode) 1.8.dp else 1.dp,
                 borderCol,
                 RoundedCornerShape(4.dp)
             )
@@ -1554,14 +1577,32 @@ private fun AeClipBlock(
             }
         }
 
-        // Stretch Mode / Flextime right-edge stretch handle (active in FLEXTIME mode!)
+        // Cubasis-style Stretch Mode visuals: white top-right ◄ 100% ► readout + bottom-right blue corner ► handle
         if (isFlexMode) {
+            val pct = (clip.stretchRatio * 100f).roundToInt()
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 3.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.White.copy(alpha = 0.96f))
+                    .border(0.8.dp, Color(0xFF0E1726), RoundedCornerShape(3.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                    .testTag("clip_stretch_pct_${clip.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text("◄", fontSize = 7.sp, color = Color(0xFF0E1726), fontWeight = FontWeight.Bold)
+                Text("$pct%", fontSize = 8.sp, color = Color(0xFF0E1726), fontWeight = FontWeight.ExtraBold)
+                Text("►", fontSize = 7.sp, color = Color(0xFF0E1726), fontWeight = FontWeight.Bold)
+            }
+
+            // Wide transparent right-edge drag zone for effortless stretching
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .width(18.dp)
-                    .background(Color(0xFF5F9BE6).copy(alpha = 0.92f))
+                    .width(26.dp)
                     .pointerInput(clip.id, pxPerSec) {
                         detectHorizontalDragGestures { change, dragAmount ->
                             change.consume()
@@ -1570,10 +1611,186 @@ private fun AeClipBlock(
                         }
                     }
                     .testTag("clip_flex_handle_${clip.id}"),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.BottomEnd
             ) {
-                Icon(Icons.Filled.SwapHoriz, contentDescription = "Stretch Clip", tint = Color.White, modifier = Modifier.size(13.dp))
+                // Bright sky-blue corner triangle handle (►) matching screenshot
+                Box(
+                    modifier = Modifier
+                        .padding(end = 2.dp, bottom = 2.dp)
+                        .size(18.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFF38BDF8))
+                        .border(0.8.dp, Color(0xFF0E1726), RoundedCornerShape(3.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("►", fontSize = 10.sp, color = Color(0xFF0E1726), fontWeight = FontWeight.ExtraBold)
+                }
             }
         }
     }
 }
+
+@Composable
+private fun TimeStretchFloatingPanel(
+    isManualActive: Boolean,
+    selectedAlgo: StretchAlgorithm,
+    onSelectManual: () -> Unit,
+    onAutoStretch: () -> Unit,
+    onResetStretch: () -> Unit,
+    onSelectAlgorithm: (StretchAlgorithm) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var algoExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .width(236.dp)
+            .shadow(10.dp, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xF5343A43))
+            .border(1.dp, Color(0xFF555E6B), RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .testTag("time_stretch_panel"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Header row: centered title + close icon
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Time Stretch",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.Center)
+            )
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = "Close Time Stretch",
+                tint = TextSecondary,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(20.dp)
+                    .clickable(onClick = onDismiss)
+            )
+        }
+
+        // Action row: MANUAL (glowing sky-blue) | AUTO | RESET
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TimeStretchModeTile(
+                label = "MANUAL",
+                active = isManualActive,
+                tag = "stretch_btn_manual",
+                modifier = Modifier.weight(1f),
+                onClick = onSelectManual
+            ) { tint ->
+                Icon(Icons.Filled.OpenInFull, contentDescription = "Manual Stretch", tint = tint, modifier = Modifier.size(18.dp))
+            }
+            TimeStretchModeTile(
+                label = "AUTO",
+                active = false,
+                tag = "stretch_btn_auto",
+                modifier = Modifier.weight(1f),
+                onClick = onAutoStretch
+            ) { tint ->
+                Box(
+                    modifier = Modifier
+                        .border(1.3.dp, tint, RoundedCornerShape(3.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text("A", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = tint)
+                }
+            }
+            TimeStretchModeTile(
+                label = "RESET",
+                active = false,
+                tag = "stretch_btn_reset",
+                modifier = Modifier.weight(1f),
+                onClick = onResetStretch
+            ) { tint ->
+                Icon(Icons.Filled.HighlightOff, contentDescription = "Reset Stretch", tint = tint, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        // Algorithm selector dropdown row matching screenshot
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Algorithm:", fontSize = 12.sp, color = Color(0xFFCBD5E1))
+            Box(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF232830))
+                        .border(1.dp, Color(0xFF6B7280), RoundedCornerShape(4.dp))
+                        .clickable { algoExpanded = true }
+                        .padding(horizontal = 8.dp)
+                        .testTag("stretch_algo_dropdown"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(selectedAlgo.label, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    Text("▾", fontSize = 11.sp, color = Color(0xFFCBD5E1))
+                }
+                DropdownMenu(
+                    expanded = algoExpanded,
+                    onDismissRequest = { algoExpanded = false },
+                    modifier = Modifier.background(Color(0xFF232830))
+                ) {
+                    StretchAlgorithm.entries.forEach { algo ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = algo.label,
+                                    color = if (algo == selectedAlgo) Color(0xFF38BDF8) else Color.White,
+                                    fontWeight = if (algo == selectedAlgo) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            onClick = {
+                                algoExpanded = false
+                                onSelectAlgorithm(algo)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeStretchModeTile(
+    label: String,
+    active: Boolean,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    icon: @Composable (Color) -> Unit
+) {
+    val bg = if (active) Color(0xFF38BDF8) else Color(0xFF2B313A)
+    val fg = if (active) Color(0xFF0E1726) else Color(0xFFD1D5DB)
+    Column(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(bg)
+            .border(1.dp, if (active) Color(0xFF7DD3FC) else Color(0xFF4B5563), RoundedCornerShape(5.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        icon(fg)
+        Spacer(Modifier.height(2.dp))
+        Text(label, fontSize = 7.5.sp, fontWeight = FontWeight.ExtraBold, color = fg, maxLines = 1)
+    }
+}
+

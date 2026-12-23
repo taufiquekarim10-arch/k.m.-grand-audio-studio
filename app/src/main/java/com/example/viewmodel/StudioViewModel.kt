@@ -19,6 +19,7 @@ import android.content.Intent
 import java.io.File
 import java.util.UUID
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 class StudioViewModel : ViewModel() {
     private val engine = AudioEngine()
@@ -348,9 +349,30 @@ class StudioViewModel : ViewModel() {
             TimelineTool.SELECT -> "Selection mode — clips locked"
             TimelineTool.MOVE_CLIPS -> "Move clips mode — drag enabled"
             TimelineTool.DRAW_ENVELOPES -> "Draw envelopes mode — tap lane to draw"
-            TimelineTool.FLEXTIME -> "Flextime — drag clip right edge to stretch"
+            TimelineTool.FLEXTIME -> "Stretch mode — drag clip right handle"
         }
         st.copy(timelineTool = tool, automationMode = nextAuto, statusMessage = msg)
+    }
+
+    fun toggleTimeStretchPanel() = pushState { st ->
+        val nextOpen = !st.showTimeStretchPanel
+        val nextTool = if (nextOpen) TimelineTool.FLEXTIME else st.timelineTool
+        st.copy(
+            showTimeStretchPanel = nextOpen,
+            timelineTool = nextTool,
+            statusMessage = if (nextOpen) "Time Stretch ON — drag right corner handle" else "Time Stretch panel closed"
+        )
+    }
+
+    fun setTimeStretchPanelOpen(open: Boolean) = pushState { st ->
+        st.copy(
+            showTimeStretchPanel = open,
+            timelineTool = if (open) TimelineTool.FLEXTIME else st.timelineTool
+        )
+    }
+
+    fun setStretchAlgorithm(algo: StretchAlgorithm) = pushState { st ->
+        st.copy(stretchAlgorithm = algo, statusMessage = "Stretch algorithm: ${algo.label}")
     }
     fun selectTrack(trackId: String) = pushState { it.copy(selectedTrackId = trackId) }
     fun openTrackFx(trackId: String) = pushState {
@@ -375,6 +397,9 @@ class StudioViewModel : ViewModel() {
         st.copy(pitchBlocks = st.pitchBlocks.map { b ->
             if (b.id == blockId) b.copy(midiNote = (b.midiNote + deltaMidi).coerceIn(36, 72)) else b
         })
+    }
+    fun setPitchBlocks(blocks: List<PitchNoteBlock>) = pushState { st ->
+        st.copy(pitchBlocks = blocks)
     }
     fun selectClip(clipId: String?) = pushState { it.copy(selectedClipId = clipId) }
     fun selectFx(fx: FxType) = pushState {
@@ -857,6 +882,54 @@ class StudioViewModel : ViewModel() {
             )
         }
         st.copy(tracks = updated, selectedClipId = clipId)
+    }
+
+    fun autoStretchSelectedClip() = pushState(recordUndo = true) { st ->
+        val targetClipId = st.selectedClipId ?: st.tracks.find { it.id == st.selectedTrackId }?.clips?.firstOrNull()?.id
+            ?: return@pushState st.copy(statusMessage = "Select a clip first to Auto Stretch")
+        val barSec = (4.0 * 60.0) / st.bpm.coerceIn(40, 240)
+        var snappedPct = 100
+        val updated = st.tracks.map { tr ->
+            if (tr.clips.none { it.id == targetClipId }) tr else tr.copy(
+                clips = tr.clips.map { clip ->
+                    if (clip.id != targetClipId) clip else {
+                        val rawSourceDur = (clip.samples.size.toDouble() / clip.sampleRate.coerceAtLeast(8000) - clip.offsetSec)
+                            .coerceAtLeast(0.35)
+                        val bars = (clip.durationSec / barSec).roundToInt().coerceAtLeast(1)
+                        val targetDur = (bars * barSec).coerceIn(0.35, 90.0)
+                        val nextStretch = (targetDur / rawSourceDur).toFloat().coerceIn(0.4f, 3.0f)
+                        snappedPct = (nextStretch * 100f).roundToInt()
+                        clip.copy(durationSec = rawSourceDur * nextStretch, stretchRatio = nextStretch)
+                    }
+                }
+            )
+        }
+        st.copy(
+            tracks = updated,
+            selectedClipId = targetClipId,
+            statusMessage = "Auto-stretched clip to grid ($snappedPct%)"
+        )
+    }
+
+    fun resetSelectedClipStretch() = pushState(recordUndo = true) { st ->
+        val targetClipId = st.selectedClipId ?: st.tracks.find { it.id == st.selectedTrackId }?.clips?.firstOrNull()?.id
+            ?: return@pushState st.copy(statusMessage = "Select a clip first to Reset")
+        val updated = st.tracks.map { tr ->
+            if (tr.clips.none { it.id == targetClipId }) tr else tr.copy(
+                clips = tr.clips.map { clip ->
+                    if (clip.id != targetClipId) clip else {
+                        val rawSourceDur = (clip.samples.size.toDouble() / clip.sampleRate.coerceAtLeast(8000) - clip.offsetSec)
+                            .coerceAtLeast(0.25)
+                        clip.copy(durationSec = rawSourceDur, stretchRatio = 1.0f)
+                    }
+                }
+            )
+        }
+        st.copy(
+            tracks = updated,
+            selectedClipId = targetClipId,
+            statusMessage = "Clip stretch reset to 100%"
+        )
     }
 
     fun trimClipEdge(clipId: String, isLeft: Boolean, deltaSec: Double) = pushState { st ->

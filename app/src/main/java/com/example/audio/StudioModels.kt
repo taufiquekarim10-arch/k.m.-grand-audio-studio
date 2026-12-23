@@ -239,7 +239,7 @@ data class PitchNoteBlock(
 )
 
 data class GrandTuneParams(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val autoDetect: Boolean = true,
     val rootNote: Int = 7, // G
     val scale: MusicalScale = MusicalScale.MAJOR,
@@ -487,7 +487,7 @@ data class StereoReverbParams(
 )
 
 data class PingPongDelayParams(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val timeMs: Float = 375f,
     val feedback: Float = 0.42f,
     val tone: Float = 0.6f,
@@ -906,8 +906,8 @@ data class StudioTrack(
     val colorHex: Long,
     val volume: Float = 0.80f,
     val pan: Float = 0f,
-    val sendReverb: Float = 0.14f,
-    val sendDelay: Float = 0.10f,
+    val sendReverb: Float = 0f,
+    val sendDelay: Float = 0f,
     val muted: Boolean = false,
     val solo: Boolean = false,
     val armed: Boolean = false,
@@ -940,6 +940,12 @@ data class MeterSnapshot(
     val recordingTrackId: String? = null,
     val recordingLivePeaks: FloatArray = FloatArray(0)
 )
+
+enum class StretchAlgorithm(val label: String) {
+    MOBILE("Mobile"),
+    SOLO("Solo"),
+    MIX("Mix")
+}
 
 enum class FxRackPanel {
     INSERT_FX,
@@ -999,7 +1005,9 @@ data class StudioUiState(
     val loopStartSec: Double = 0.0,
     val loopEndSec: Double = 8.27,
     val automationMode: AutomationMode = AutomationMode.OFF,
-    val showExportDialog: Boolean = false
+    val showExportDialog: Boolean = false,
+    val showTimeStretchPanel: Boolean = false,
+    val stretchAlgorithm: StretchAlgorithm = StretchAlgorithm.MOBILE
 )
 
 // Audio Evolution Mobile iconic clip colors (Crimson drums, Magenta guitar, Violet piano, Royal Blue bass/vocal)

@@ -90,6 +90,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
             showNewProjectDialog -> showNewProjectDialog = false
             state.showExportDialog -> viewModel.setExportDialogOpen(false)
             state.settingsOpen -> viewModel.closeSettings()
+            state.showTimeStretchPanel -> viewModel.setTimeStretchPanelOpen(false)
             showSplash -> Unit
             showOnboarding -> showExitDialog = true
             state.showLauncherHub -> showExitDialog = true
@@ -317,6 +318,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                     ArrangeActionBar(
                         state = state,
                         onSetTool = viewModel::setTimelineTool,
+                        onToggleStretch = viewModel::toggleTimeStretchPanel,
                         onSplit = viewModel::splitSelectedClip,
                         onUndo = viewModel::undo,
                         onRedo = viewModel::redo,
@@ -352,6 +354,11 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onSelectClip = viewModel::selectClip,
                             onMoveClipToTrack = viewModel::moveClipToTrack,
                             onFlexStretchClip = viewModel::flexStretchClip,
+                            onSetStretchMode = viewModel::setTimelineTool,
+                            onAutoStretchClip = viewModel::autoStretchSelectedClip,
+                            onResetStretchClip = viewModel::resetSelectedClipStretch,
+                            onSetStretchAlgorithm = viewModel::setStretchAlgorithm,
+                            onDismissStretchPanel = { viewModel.setTimeStretchPanelOpen(false) },
                             onTrimClipEdge = viewModel::trimClipEdge,
                             onUpdateClipFadeForId = viewModel::updateClipFadeForId,
                             onCycleTrackRole = viewModel::cycleTrackRole,
@@ -394,6 +401,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onUpdateFx = viewModel::updateSelectedTrackFx,
                             onToggleEditorMode = viewModel::setTuneEditorMode,
                             onMovePitchBlock = viewModel::movePitchBlock,
+                            onSetPitchBlocks = viewModel::setPitchBlocks,
                             onAutoDetectKey = viewModel::autoDetectVocalKey,
                             onOpenFxGrid = { viewModel.selectTab(StudioTab.FX) },
                             onSelectFx = viewModel::selectFx,

@@ -228,6 +228,7 @@ fun StudioTopToolbar(
 fun ArrangeActionBar(
     state: StudioUiState,
     onSetTool: (TimelineTool) -> Unit,
+    onToggleStretch: () -> Unit = {},
     onSplit: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -310,6 +311,16 @@ fun ArrangeActionBar(
         }
 
         ActionToolItem("SPLIT", Icons.Filled.ContentCut, false, state.selectedClipId != null, "btn_split", onSplit)
+        val stretchActive = state.timelineTool == TimelineTool.FLEXTIME || state.showTimeStretchPanel
+        ActionToolItem(
+            label = "STRETCH",
+            icon = Icons.Filled.OpenInFull,
+            active = stretchActive,
+            enabled = true,
+            tag = "btn_stretch",
+            onClick = onToggleStretch,
+            accentOverride = Color(0xFF38BDF8)
+        )
         ActionToolItem("UNDO", Icons.AutoMirrored.Filled.Undo, false, state.canUndo, "btn_undo", onUndo)
         ActionToolItem("REDO", Icons.AutoMirrored.Filled.Redo, false, state.canRedo, "btn_redo", onRedo)
 

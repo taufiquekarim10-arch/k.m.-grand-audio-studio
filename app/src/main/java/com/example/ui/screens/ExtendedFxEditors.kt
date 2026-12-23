@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.*
+import com.example.ui.components.AmberPillSlider
 import com.example.ui.components.RotaryKnob
 import com.example.ui.theme.*
 import kotlin.math.PI
@@ -929,7 +930,8 @@ internal fun OneKnobBigEditor(
 @Composable
 internal fun VocalHarmonizer2Editor(
     p: VocalHarmonizer2Params,
-    onChange: (VocalHarmonizer2Params) -> Unit
+    onChange: (VocalHarmonizer2Params) -> Unit,
+    onAutoDetectKey: () -> Unit = {}
 ) {
     var selVoiceIdx by remember { mutableIntStateOf(0) }
     val safeIdx = selVoiceIdx.coerceIn(0, (p.voices.size - 1).coerceAtLeast(0))
@@ -1090,15 +1092,19 @@ internal fun VocalHarmonizer2Editor(
                     ExtTogglePill(if (p.autoKey) "Auto Key: ON" else "Manual Key", p.autoKey, AccentCyan, Modifier.weight(1f)) {
                         onChange(p.copy(autoKey = !p.autoKey))
                     }
+                    ExtTogglePill("AUTO KEY", true, AccentGreen, Modifier.weight(1f)) {
+                        onChange(p.copy(autoKey = true))
+                        onAutoDetectKey()
+                    }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    RotaryKnob("Dry", p.dryDb, -24f..12f, 0f, { onChange(p.copy(dryDb = it)) }, AccentCyan, 44.dp, String.format("%.1fdB", p.dryDb), bipolar = true)
-                    RotaryKnob("Wet", p.wetDb, -24f..12f, 0f, { onChange(p.copy(wetDb = it)) }, AccentCyan, 44.dp, String.format("%.1fdB", p.wetDb), bipolar = true)
-                    RotaryKnob("Spread", p.spread * 100f, 0f..100f, 65f, { onChange(p.copy(spread = it / 100f)) }, AccentCyan, 44.dp, "${(p.spread * 100).toInt()}%")
+                    AmberPillSlider("Dry", p.dryDb, -24f..12f, String.format("%.1fdB", p.dryDb), { onChange(p.copy(dryDb = it)) }, AccentCyan, Modifier.weight(1f))
+                    AmberPillSlider("Wet", p.wetDb, -24f..12f, String.format("%.1fdB", p.wetDb), { onChange(p.copy(wetDb = it)) }, AccentCyan, Modifier.weight(1f))
                 }
+                AmberPillSlider("Spread", p.spread * 100f, 0f..100f, "${(p.spread * 100).toInt()}%", { onChange(p.copy(spread = it / 100f)) }, AccentCyan, Modifier.fillMaxWidth())
             }
 
             if (selVoice != null) {
@@ -1108,26 +1114,20 @@ internal fun VocalHarmonizer2Editor(
                         .weight(1f)
                         .background(Color(0xFF252830), RoundedCornerShape(4.dp))
                         .border(1.dp, Color(0xFFEB8A35).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        RotaryKnob("Interval", selVoice.intervalSemitones.toFloat(), -12f..12f, 5f, { val semi = it.toInt(); onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(intervalSemitones = semi) else v })) }, Color(0xFFEB8A35), 42.dp, selVoice.label, bipolar = true)
-                        RotaryKnob("Fine", selVoice.fineTuneCents, -50f..50f, 0f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(fineTuneCents = it) else v })) }, Color(0xFFEB8A35), 42.dp, "${selVoice.fineTuneCents.toInt()}ct", bipolar = true)
-                        RotaryKnob("Gain", selVoice.gainDb, -18f..6f, -3f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(gainDb = it) else v })) }, Color(0xFFEB8A35), 42.dp, String.format("%.0fdB", selVoice.gainDb))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AmberPillSlider("Interval", selVoice.intervalSemitones.toFloat(), -12f..12f, selVoice.label, { val semi = it.toInt(); onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(intervalSemitones = semi) else v })) }, Color(0xFFEB8A35), Modifier.weight(1f))
+                        AmberPillSlider("Fine", selVoice.fineTuneCents, -50f..50f, "${selVoice.fineTuneCents.toInt()}ct", { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(fineTuneCents = it) else v })) }, Color(0xFFEB8A35), Modifier.weight(1f))
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RotaryKnob("Delay", selVoice.delayMs, 0f..80f, 0f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(delayMs = it) else v })) }, Color(0xFFEB8A35), 42.dp, "${selVoice.delayMs.toInt()}ms")
-                        RotaryKnob("Formant", selVoice.formantPct, 50f..150f, 100f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(formantPct = it) else v })) }, Color(0xFFEB8A35), 42.dp, "${selVoice.formantPct.toInt()}%")
-                        RotaryKnob("Pan", selVoice.pan, -1f..1f, 0f, { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(pan = it) else v })) }, Color(0xFFEB8A35), 42.dp, "${(selVoice.pan * 100).toInt()}", bipolar = true)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AmberPillSlider("Gain", selVoice.gainDb, -18f..6f, String.format("%.0fdB", selVoice.gainDb), { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(gainDb = it) else v })) }, Color(0xFFEB8A35), Modifier.weight(1f))
+                        AmberPillSlider("Delay", selVoice.delayMs, 0f..80f, "${selVoice.delayMs.toInt()}ms", { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(delayMs = it) else v })) }, Color(0xFFEB8A35), Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AmberPillSlider("Formant", selVoice.formantPct, 50f..150f, "${selVoice.formantPct.toInt()}%", { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(formantPct = it) else v })) }, Color(0xFFEB8A35), Modifier.weight(1f))
+                        AmberPillSlider("Pan", selVoice.pan, -1f..1f, "${(selVoice.pan * 100).toInt()}%", { onChange(p.copy(voices = p.voices.mapIndexed { i, v -> if (i == safeIdx) v.copy(pan = it) else v })) }, Color(0xFFEB8A35), Modifier.weight(1f))
                         if (p.voices.size > 1) {
                             ExtTogglePill("DEL", false, AccentRed) {
                                 onChange(p.copy(voices = p.voices.filterIndexed { i, _ -> i != safeIdx }))
