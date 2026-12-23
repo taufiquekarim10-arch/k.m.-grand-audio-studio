@@ -159,7 +159,7 @@ object WavCodec {
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {
-                        val buf = codec.getInputBuffer(inIdx)!!
+                        val buf = codec.getInputBuffer(inIdx) ?: continue
                         buf.clear()
                         if (inputFrame >= encFrames) {
                             codec.queueInputBuffer(inIdx, 0, 0, (inputFrame * 1_000_000L) / encSr, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
@@ -257,7 +257,7 @@ object WavCodec {
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {
-                        val buf = codec.getInputBuffer(inIdx)!!
+                        val buf = codec.getInputBuffer(inIdx) ?: continue
                         buf.clear()
                         if (inputFrame >= frames) {
                             codec.queueInputBuffer(inIdx, 0, 0, (inputFrame * 1_000_000L) / sampleRate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)

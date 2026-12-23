@@ -160,10 +160,14 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
     }
 
     LaunchedEffect(Unit) {
-        val granted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        viewModel.startEngine(context, granted)
+        try {
+            val granted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            viewModel.startEngine(context, granted)
+        } catch (_: Throwable) {
+            try { viewModel.startEngine(context, false) } catch (_: Throwable) {}
+        }
     }
 
     LaunchedEffect(state.statusMessage) {

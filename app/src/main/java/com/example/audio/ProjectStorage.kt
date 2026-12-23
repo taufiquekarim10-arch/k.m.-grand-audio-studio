@@ -26,8 +26,12 @@ object ProjectStorage {
     private fun projectDir(context: Context, id: String): File = File(rootDir(context), id).apply { mkdirs() }
 
     fun getLastProjectId(context: Context): String? {
-        val f = File(rootDir(context), FILE_LAST)
-        return if (f.exists()) f.readText().trim().takeIf { it.isNotEmpty() } else null
+        return try {
+            val f = File(rootDir(context), FILE_LAST)
+            if (f.exists()) f.readText().trim().takeIf { it.isNotEmpty() } else null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun setLastProjectId(context: Context, id: String) {
@@ -357,7 +361,8 @@ object ProjectStorage {
     }
 
     private fun readMonoPcm16(file: File): FloatArray {
-        val lenBytes = file.length().toInt().coerceAtLeast(0)
+        val maxBytes = 64L * 1024L * 1024L
+        val lenBytes = file.length().coerceIn(0L, maxBytes).toInt()
         val count = lenBytes / 2
         if (count == 0) return FloatArray(0)
         val bytes = ByteArray(count * 2)

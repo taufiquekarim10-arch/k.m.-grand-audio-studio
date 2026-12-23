@@ -242,14 +242,22 @@ class AudioEngine {
     }
 
     private fun queryNativeSampleRate(fallback: Int): Int {
-        val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return fallback
-        val prop = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()
-        return if (prop == 44100 || prop == 48000) prop else fallback
+        return try {
+            val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return fallback
+            val prop = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()
+            if (prop == 44100 || prop == 48000) prop else fallback
+        } catch (_: Throwable) {
+            fallback
+        }
     }
 
     private fun queryNativeBurst(): Int {
-        val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 192
-        return am.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.coerceIn(64, 512) ?: 192
+        return try {
+            val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 192
+            am.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.coerceIn(64, 512) ?: 192
+        } catch (_: Throwable) {
+            192
+        }
     }
 
     /**
@@ -374,9 +382,10 @@ class AudioEngine {
         try {
             val minOut = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(block * 2)
             outTrack = createStudioAudioTrack(sr, AudioFormat.CHANNEL_OUT_MONO, minOut * 2, useFloat = false, settings = settings)
+                ?: return null
             val minIn = AudioRecord.getMinBufferSize(sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(block * 2)
             inRec = createBestAudioRecord(sr, minIn * 2, settings) ?: run {
-                outTrack.release()
+                try { outTrack.release() } catch (_: Throwable) {}
                 return null
             }
         } catch (_: Throwable) {
@@ -450,39 +459,74 @@ class AudioEngine {
         bufferBytes: Int,
         useFloat: Boolean,
         settings: AudioIoSettings
-    ): AudioTrack {
+    ): AudioTrack? {
+        val safeBuf = bufferBytes.coerceAtLeast(8192)
         val encoding = if (useFloat) AudioFormat.ENCODING_PCM_FLOAT else AudioFormat.ENCODING_PCM_16BIT
-        val builder = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(encoding)
-                    .setSampleRate(sr)
-                    .setChannelMask(channelMask)
-                    .build()
-            )
-            .setBufferSizeInBytes(bufferBytes)
-            .setTransferMode(AudioTrack.MODE_STREAM)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings.lowLatencyMode) {
-            builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-        }
-        val track = builder.build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && settings.lowLatencyMode) {
+        // Attempt 1: requested settings (optional low-latency mode)
+        if (settings.lowLatencyMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                // Safer FastMixer PCM16 floor (6x burst, min 1024 frames) to prevent burst truncation crackle
-                val burst = queryNativeBurst()
-                val targetFrames = max(burst * 6, 1024).coerceAtMost(track.bufferCapacityInFrames)
-                track.setBufferSizeInFrames(targetFrames)
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(encoding)
+                            .setSampleRate(sr)
+                            .setChannelMask(channelMask)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(safeBuf)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                    .build()
+                if (track.state == AudioTrack.STATE_INITIALIZED) {
+                    try {
+                        val burst = queryNativeBurst()
+                        val targetFrames = max(burst * 6, 1024).coerceAtMost(track.bufferCapacityInFrames)
+                        track.setBufferSizeInFrames(targetFrames)
+                    } catch (_: Throwable) {}
+                    applyPreferredOutputDevice(track, settings.outputDeviceId)
+                    return track
+                }
+                track.release()
             } catch (_: Throwable) {}
         }
-        applyPreferredOutputDevice(track, settings.outputDeviceId)
-        return track
+
+        // Attempt 2: Universal rock-solid standard PCM16 AudioTrack fallback for Android 13 vendor HALs
+        return try {
+            val fallbackBytes = max(safeBuf, 16384)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sr)
+                        .setChannelMask(channelMask)
+                        .build()
+                )
+                .setBufferSizeInBytes(fallbackBytes)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            if (track.state == AudioTrack.STATE_INITIALIZED) {
+                applyPreferredOutputDevice(track, settings.outputDeviceId)
+                track
+            } else {
+                track.release()
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -604,7 +648,11 @@ class AudioEngine {
                     }
                 }
 
-                val read = recorder.read(recBuf, 0, readChunk)
+                val read = try {
+                    recorder.read(recBuf, 0, readChunk)
+                } catch (_: Throwable) {
+                    -1
+                }
                 if (read < 0) {
                     // Recover cleanly from dead/invalid AudioRecord on Android 13 route switches
                     try { recorder.stop() } catch (_: Throwable) {}
@@ -696,6 +744,8 @@ class AudioEngine {
                     wasRecordingCapture = false
                 }
             }
+        } catch (_: Throwable) {
+            // Never allow an Android 13 audio capture HAL fault to kill the app process
         } finally {
             try { if (started) recorder?.stop() } catch (_: Throwable) {}
             try { recorder?.release() } catch (_: Throwable) {}
@@ -716,13 +766,18 @@ class AudioEngine {
 
         // Rock-solid 16-bit stereo PCM buffer matched to hardware native sample rate (zero crackle on Android 13)
         // Extra headroom prevents crackling when leaving the app to reply to messages.
-        val min16 = AudioTrack.getMinBufferSize(
-            sr, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(blockSize * 4)
+        val min16 = try {
+            AudioTrack.getMinBufferSize(
+                sr, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
+            ).coerceAtLeast(blockSize * 4)
+        } catch (_: Throwable) {
+            blockSize * 8
+        }
         val bufferBytes = max(min16 * 2, blockSize * 4 * 8)
-        var track = createStudioAudioTrack(
+        var track: AudioTrack? = createStudioAudioTrack(
             sr, AudioFormat.CHANNEL_OUT_STEREO, bufferBytes, useFloat = false, settings = startSettings
         )
+        if (track == null) return
 
         val micFloat = FloatArray(blockSize)
         val tL = FloatArray(blockSize)
@@ -745,7 +800,9 @@ class AudioEngine {
         var lastMicGen = micSessionGen.get()
         var micPrimed = false
         var lastMeterPublishMs = 0L
-        var lastUnderrunCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) track.underrunCount else 0
+        var lastUnderrunCount = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) track.underrunCount else 0
+        } catch (_: Throwable) { 0 }
         var underrunCheckTick = 0
         var wasInBackground = appInBackground
         var outputEnv = 1.0f
@@ -785,12 +842,26 @@ class AudioEngine {
                         (!inBg && state.settingsOpen && state.settingsTab == 0)
                     )
 
+                val activeTrack = track ?: run {
+                    val rebuilt = createStudioAudioTrack(
+                        sr, AudioFormat.CHANNEL_OUT_STEREO, bufferBytes, useFloat = false, settings = io
+                    )
+                    if (rebuilt == null) {
+                        try { Thread.sleep(60) } catch (_: InterruptedException) { break }
+                        continue
+                    }
+                    track = rebuilt
+                    trackPlaying = false
+                    writtenFramesTotal = 0L
+                    rebuilt
+                }
+
                 if (!activeAudio && (io.idlePowerSaver || focusPaused)) {
                     if (!wasIdle) {
                         if (trackPlaying) {
                             try {
-                                track.pause()
-                                track.flush()
+                                activeTrack.pause()
+                                activeTrack.flush()
                             } catch (_: Throwable) {}
                             trackPlaying = false
                             writtenFramesTotal = 0L
@@ -816,14 +887,14 @@ class AudioEngine {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                         try {
                             val targetFrames = if (inBg) {
-                                track.bufferCapacityInFrames
+                                activeTrack.bufferCapacityInFrames
                             } else if (io.lowLatencyMode) {
-                                max(queryNativeBurst() * 6, 1024).coerceAtMost(track.bufferCapacityInFrames)
+                                max(queryNativeBurst() * 6, 1024).coerceAtMost(activeTrack.bufferCapacityInFrames)
                             } else {
-                                (bufferBytes / 4).coerceAtMost(track.bufferCapacityInFrames)
+                                (bufferBytes / 4).coerceAtMost(activeTrack.bufferCapacityInFrames)
                             }
-                            track.setBufferSizeInFrames(targetFrames)
-                            activeBufferFrames = track.bufferSizeInFrames
+                            activeTrack.setBufferSizeInFrames(targetFrames)
+                            activeBufferFrames = activeTrack.bufferSizeInFrames
                         } catch (_: Throwable) {}
                     }
                     if (inBg) {
@@ -839,34 +910,36 @@ class AudioEngine {
                     writtenFramesTotal = 0L
                     audiblePlayheadSample = currentPlayheadSample
                     // Pre-roll 3 clean blocks of silence before track.play() so DMA never wakes dry!
-                    writePcmChecked(track, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
-                    writePcmChecked(track, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
-                    writePcmChecked(track, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
-                    try { track.play() } catch (_: Throwable) {}
+                    writePcmChecked(activeTrack, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
+                    writePcmChecked(activeTrack, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
+                    writePcmChecked(activeTrack, silencePcm, silencePcm.size); writtenFramesTotal += blockSize
+                    try { activeTrack.play() } catch (_: Throwable) {}
                     trackPlaying = true
                     outputEnv = 0f
                 }
                 wasIdle = false
 
                 activeLowLatency = io.lowLatencyMode && !inBg
-                activeBufferFrames = track.bufferSizeInFrames
+                activeBufferFrames = try { activeTrack.bufferSizeInFrames } catch (_: Throwable) { blockSize * 4 }
 
                 // Track underruns cleanly & self-heal in BOTH low-latency and normal/background modes
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ++underrunCheckTick >= 24) {
                     underrunCheckTick = 0
-                    val ur = track.underrunCount
-                    activeUnderruns = ur
-                    if (ur > lastUnderrunCount) {
-                        val cap = track.bufferCapacityInFrames
-                        val cur = track.bufferSizeInFrames
-                        val nativeBurst = queryNativeBurst()
-                        if (cur < cap) {
-                            val next = (cur + nativeBurst * 3).coerceAtMost(cap)
-                            try { track.setBufferSizeInFrames(next) } catch (_: Throwable) {}
-                            activeBufferFrames = track.bufferSizeInFrames
+                    try {
+                        val ur = activeTrack.underrunCount
+                        activeUnderruns = ur
+                        if (ur > lastUnderrunCount) {
+                            val cap = activeTrack.bufferCapacityInFrames
+                            val cur = activeTrack.bufferSizeInFrames
+                            val nativeBurst = queryNativeBurst()
+                            if (cur < cap) {
+                                val next = (cur + nativeBurst * 3).coerceAtMost(cap)
+                                activeTrack.setBufferSizeInFrames(next)
+                                activeBufferFrames = activeTrack.bufferSizeInFrames
+                            }
                         }
-                    }
-                    lastUnderrunCount = ur
+                        lastUnderrunCount = ur
+                    } catch (_: Throwable) {}
                 }
 
                 // Sync capture session resets safely from the playback thread (single-owner ringReadIdx!)
@@ -977,9 +1050,12 @@ class AudioEngine {
                     micFloat.fill(0f)
                 }
 
-                // TRUE ZERO-OVERHEAD DIRECT MONITOR FAST PATH (only when NO track FX or Sends are enabled!)
-                val anyFxOrSendActive = state.sendReverb.enabled || state.sendDelay.enabled ||
-                    state.tracks.any { it.fx.hasAnyEnabled() }
+                // TRUE ZERO-OVERHEAD DIRECT MONITOR FAST PATH (only when NO track FX or Sends are actually receiving audio!)
+                val anyFxOrSendActive = state.tracks.any {
+                    it.fx.hasAnyEnabled() ||
+                        (state.sendReverb.enabled && it.sendReverb > 0.005f) ||
+                        (state.sendDelay.enabled && it.sendDelay > 0.005f)
+                }
                 if (!state.isPlaying && !state.isRecording && (anyTrackMonitor || state.isMonitoring) &&
                     io.directMonitorBypassFx && !anyFxOrSendActive && pulseSamplesLeft == 0
                 ) {
@@ -990,7 +1066,7 @@ class AudioEngine {
                         outFloat[i * 2] = safe
                         outFloat[i * 2 + 1] = safe
                     }
-                    writeBlockToTrack(track, outFloat, outPcm, blockSize)
+                    writeBlockToTrack(activeTrack, outFloat, outPcm, blockSize)
 
                     val nowMs = System.currentTimeMillis()
                     if (nowMs - lastMeterPublishMs >= 50L) {
@@ -1166,29 +1242,32 @@ class AudioEngine {
                     outFloat[i * 2] = sL
                     outFloat[i * 2 + 1] = sR
                 }
-                val wroteOk = writeBlockToTrack(track, outFloat, outPcm, blockSize)
+                val wroteOk = writeBlockToTrack(activeTrack, outFloat, outPcm, blockSize)
                 if (!wroteOk && running.get()) {
                     // Cleanly recreate AudioTrack on Android 13 route switch / ERROR_DEAD_OBJECT
-                    try { track.stop(); track.release() } catch (_: Throwable) {}
+                    try { activeTrack.stop(); activeTrack.release() } catch (_: Throwable) {}
                     track = createStudioAudioTrack(
                         sr, AudioFormat.CHANNEL_OUT_STEREO, bufferBytes, useFloat = false, settings = io
                     )
-                    if (inBg && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        try { track.setBufferSizeInFrames(track.bufferCapacityInFrames) } catch (_: Throwable) {}
+                    val recreated = track
+                    if (recreated != null && inBg && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        try { recreated.setBufferSizeInFrames(recreated.bufferCapacityInFrames) } catch (_: Throwable) {}
                     }
                     trackPlaying = false
                     writtenFramesTotal = 0L
                     outputEnv = 0f
-                    try { Thread.sleep(25) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(35) } catch (_: InterruptedException) { break }
                     continue
                 }
                 writtenFramesTotal += blockSize
 
                 // Compute exact real-time audible DAC playhead from hardware playbackHeadPosition
                 if (playing) {
-                    val hwHead = try { track.playbackHeadPosition.toLong() and 0xFFFFFFFFL } catch (_: Throwable) { writtenFramesTotal }
-                    val maxBufCap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) track.bufferCapacityInFrames.toLong() else (bufferBytes / 4).toLong()
-                    val queuedFrames = (writtenFramesTotal - hwHead).coerceIn(0L, maxBufCap)
+                    val hwHead = try { activeTrack.playbackHeadPosition.toLong() and 0xFFFFFFFFL } catch (_: Throwable) { writtenFramesTotal }
+                    val maxBufCap = try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) activeTrack.bufferCapacityInFrames.toLong() else (bufferBytes / 4).toLong()
+                    } catch (_: Throwable) { (bufferBytes / 4).toLong() }
+                    val queuedFrames = (writtenFramesTotal - hwHead).coerceIn(0L, maxBufCap.coerceAtLeast(0L))
                     audiblePlayheadSample = (currentPlayheadSample - queuedFrames).coerceAtLeast(0L)
                 }
 
@@ -1235,9 +1314,11 @@ class AudioEngine {
                     }
                 }
             }
+        } catch (_: Throwable) {
+            // Never allow an Android 13 audio HAL fault to kill the app process
         } finally {
             abandonAudioFocusIfHeld()
-            try { track.stop(); track.release() } catch (_: Throwable) {}
+            try { track?.stop(); track?.release() } catch (_: Throwable) {}
         }
     }
 
@@ -1259,7 +1340,11 @@ class AudioEngine {
         var offset = 0
         var retries = 0
         while (offset < count && running.get()) {
-            val written = track.write(buf, offset, count - offset)
+            val written = try {
+                track.write(buf, offset, count - offset)
+            } catch (_: Throwable) {
+                return false
+            }
             if (written == AudioTrack.ERROR_DEAD_OBJECT || written == AudioTrack.ERROR_INVALID_OPERATION) {
                 return false
             }
@@ -1323,7 +1408,7 @@ class AudioEngine {
             val clipEnd = (clip.endSec * srD).toLong()
             if (clipEnd <= startSample || clipStart >= startSample + count) continue
 
-            val offsetSamples = (clip.offsetSec * srD).toLong()
+            val offsetSrcSamples = clip.offsetSec.coerceAtLeast(0.0) * clip.sampleRate.toDouble()
             val from = max(startSample, clipStart)
             val to = min(startSample + count, clipEnd)
             val src = clip.samples
@@ -1337,8 +1422,8 @@ class AudioEngine {
             val clipGain = clip.gain.coerceIn(0f, 2.5f)
             for (s in from until to) {
                 val rel = s - clipStart
-                // Smooth linear sample-rate interpolation when clip SR != native Android 13 hardware SR
-                val rawPos = (rel + offsetSamples) * ratio
+                // Smooth linear sample-rate interpolation with stretch-independent trim offset
+                val rawPos = offsetSrcSamples + rel * ratio
                 val idx0 = rawPos.toInt()
                 val frac = (rawPos - idx0).toFloat()
                 val srcIdx0 = if (clip.reversed) (src.size - 1 - idx0) else idx0

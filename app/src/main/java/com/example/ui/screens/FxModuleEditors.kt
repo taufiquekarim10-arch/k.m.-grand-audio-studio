@@ -173,6 +173,7 @@ fun FxModuleEditorContent(
         )
         FxType.DENOISER -> DenoiserEditor(
             p = chain.denoiser,
+            livePeak = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(denoiser = next) } }
         )
         FxType.DE_REVERB -> DeReverbEditor(
@@ -746,72 +747,50 @@ private fun MultibandCompEditor(
     }
 }
 
-// --- Image 4 Bottom-Right: REVERB (Orange curve + right knobs + bottom amber pill bars) ---
+// --- Non-Linear Reverb (Gunmetal steel rack + LCD + chicken-head knobs + bottom slotted MIX) ---
 @Composable
 fun StereoReverbEditor(p: StereoReverbParams, onChange: (StereoReverbParams) -> Unit) {
-    val curveBands = remember(p.damping, p.mass, p.depth, p.roomSize) {
-        listOf(
-            EqBand(140f, (p.mass - 0.5f) * 8f, 0.9f, FilterType.LOW_SHELF),
-            EqBand(420f, (p.depth - 0.3f) * 10f, 1.1f, FilterType.PEAK),
-            EqBand(2200f, -(p.damping - 0.4f) * 12f, 1.0f, FilterType.PEAK),
-            EqBand(8500f, -p.damping * 14f, 0.8f, FilterType.HIGH_SHELF)
-        )
-    }
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EqCurveDisplay(
-                bands = curveBands,
-                accentColor = AccentAmber,
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
-            Column(
-                modifier = Modifier
-                    .width(96.dp)
-                    .fillMaxHeight()
-                    .background(Color(0xFF282828))
-                    .border(1.dp, Color(0xFF3E3E3E))
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                RotaryKnob("Size", p.roomSize, 0.1f..1f, 0.62f, { onChange(p.copy(roomSize = it)) }, AccentAmber, 44.dp, String.format("%.2fs", 0.3f + p.roomSize * 5.7f))
-                ToggleTag("Freeze", p.freeze, AccentCyan) { onChange(p.copy(freeze = !p.freeze)) }
-                RotaryKnob("Mass", p.mass, 0f..1f, 0.72f, { onChange(p.copy(mass = it)) }, AccentAmber, 44.dp, "${(p.mass * 200).toInt()}%")
-                RotaryKnob("Depth", p.depth, 0f..1f, 0.5f, { onChange(p.copy(depth = it)) }, AccentAmber, 44.dp, "${(p.depth * 100).toInt()}%")
-                RotaryKnob("Comp", p.comp, 0f..1f, 0.18f, { onChange(p.copy(comp = it)) }, AccentAmber, 44.dp, "${(p.comp * 100).toInt()}%")
+    val timeMs = (30 + (p.roomSize * 1200).toInt())
+    NonLinearReverbHardwarePanel(
+        modelName = "non-linear-reverb",
+        lowEq = p.mass,
+        highEq = (1f - p.damping).coerceIn(0f, 1f),
+        timeMs = p.roomSize,
+        timeLabel = "$timeMs ms",
+        mix = p.mix,
+        onLowEqChange = { onChange(p.copy(mass = it)) },
+        onHighEqChange = { onChange(p.copy(damping = (1f - it).coerceIn(0f, 1f))) },
+        onTimeChange = { onChange(p.copy(roomSize = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) },
+        extraControls = {
+            GrandTogglePill(if (p.freeze) "FREEZE ON" else "FREEZE", p.freeze, AccentCyan) {
+                onChange(p.copy(freeze = !p.freeze))
             }
         }
-        // Bottom Amber Pill Bars matching Image 4 REVERB (`Dry`, `Wet`, `Width`, `Delay`)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF262626))
-                .border(1.dp, Color(0xFF3E3E3E))
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AmberPillSlider("Dry", p.dry, 0f..1f, "${(p.dry * 100).toInt()}%", { onChange(p.copy(dry = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Wet", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Width", p.width, 0f..1.5f, "${(p.width * 100).toInt()}%", { onChange(p.copy(width = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Delay", p.preDelayMs, 0f..120f, "${p.preDelayMs.toInt()}ms", { onChange(p.copy(preDelayMs = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-    }
+    )
 }
 
-// --- Send B / Insert: Stereo Ping-Pong Delay ---
+// --- Send B / Insert: Delay (Dark carbon + Timing/Beat/Feedback + vertical Mix fader) ---
 @Composable
 fun PingPongDelayEditor(p: PingPongDelayParams, onChange: (PingPongDelayParams) -> Unit) {
-    SliderDeckPanel("STEREO PING-PONG DELAY", "Cross-fed L/R rhythmic echo with analog tone filter", AccentAmber) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Time", p.timeMs, 40f..1200f, "${p.timeMs.toInt()}ms", { onChange(p.copy(timeMs = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Feedback", p.feedback, 0f..0.92f, "${(p.feedback * 100).toInt()}%", { onChange(p.copy(feedback = it)) }, Color(0xFFFB923C), Modifier.weight(1f))
+    DelayHardwarePanel(
+        modelName = "delay",
+        timeMs = p.timeMs,
+        feedback = p.feedback,
+        mix = p.mix,
+        onTimeChange = { onChange(p.copy(timeMs = it)) },
+        onFeedbackChange = { onChange(p.copy(feedback = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) },
+        extraRow = {
+            BrushedHorizontalSlider(
+                label = "Tone",
+                value = p.tone,
+                valueRange = 0f..1f,
+                valueText = "${(p.tone * 100).toInt()} %",
+                onValueChange = { onChange(p.copy(tone = it)) }
+            )
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Tone", p.tone, 0f..1f, "${(p.tone * 100).toInt()}%", { onChange(p.copy(tone = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    )
 }
 
 // --- 3-Band Console EQ, Noise Gate, Tremolo, Guitar Amp ---
@@ -840,43 +819,50 @@ private fun ThreeBandEqEditor(p: ThreeBandEqParams, onChange: (ThreeBandEqParams
 
 @Composable
 private fun GateExpanderEditor(p: GateExpanderParams, onChange: (GateExpanderParams) -> Unit) {
-    SliderDeckPanel("NOISE GATE / EXPANDER", "Cleans room noise & headphone bleed between vocal phrases", AccentGreen) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Threshold", p.thresholdDb, -72f..-6f, "${p.thresholdDb.toInt()}dB", { onChange(p.copy(thresholdDb = it)) }, AccentGreen, Modifier.weight(1f))
-            AmberPillSlider("Ratio", p.ratio, 1.5f..20f, String.format("%.1f:1", p.ratio), { onChange(p.copy(ratio = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Attack", p.attackMs, 0.5f..40f, String.format("%.1fms", p.attackMs), { onChange(p.copy(attackMs = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Release", p.releaseMs, 10f..400f, "${p.releaseMs.toInt()}ms", { onChange(p.copy(releaseMs = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    GateRackFaceplate(
+        modelName = "noise gate",
+        thresholdDb = p.thresholdDb,
+        attackMs = p.attackMs,
+        releaseMs = p.releaseMs,
+        ratioOrRange = p.ratio,
+        ratioOrRangeLabel = "RATIO",
+        ratioOrRangeRange = 1.5f..20f,
+        ratioOrRangeText = String.format("%.1f:1", p.ratio),
+        onThresholdChange = { onChange(p.copy(thresholdDb = it)) },
+        onAttackChange = { onChange(p.copy(attackMs = it)) },
+        onReleaseChange = { onChange(p.copy(releaseMs = it)) },
+        onRatioOrRangeChange = { onChange(p.copy(ratio = it)) }
+    )
 }
 
 @Composable
 private fun TremoloEditor(p: TremoloParams, onChange: (TremoloParams) -> Unit) {
-    SliderDeckPanel("STEREO TREMOLO", "Rhythmic amplitude modulation with stereo L/R phase offset", AccentAmber) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Rate", p.rateHz, 0.2f..18f, String.format("%.1fHz", p.rateHz), { onChange(p.copy(rateHz = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Depth", p.depth, 0f..1f, "${(p.depth * 100).toInt()}%", { onChange(p.copy(depth = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-        AmberPillSlider("Stereo Phase", p.stereoPhase, 0f..1f, "${(p.stereoPhase * 180).toInt()}°", { onChange(p.copy(stereoPhase = it)) }, AccentGreen, Modifier.fillMaxWidth())
-    }
+    PanTremoloHardwarePanel(
+        rateHz = p.rateHz,
+        depth = p.depth,
+        stereoPhase = p.stereoPhase,
+        onRateChange = { onChange(p.copy(rateHz = it)) },
+        onDepthChange = { onChange(p.copy(depth = it)) },
+        onPhaseChange = { onChange(p.copy(stereoPhase = it)) }
+    )
 }
 
 @Composable
 private fun GuitarAmpEditor(p: GuitarAmpParams, onChange: (GuitarAmpParams) -> Unit) {
-    SliderDeckPanel("GUITAR AMP / OVERDRIVE", "Tube preamp saturation with 3-band tone stack & cabinet filter", AccentRed) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Gain", p.gain, 0f..1f, "${(p.gain * 100).toInt()}%", { onChange(p.copy(gain = it)) }, AccentRed, Modifier.weight(1f))
-            AmberPillSlider("Bass", p.bass, 0f..1f, "${(p.bass * 100).toInt()}%", { onChange(p.copy(bass = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Mid", p.mid, 0f..1f, "${(p.mid * 100).toInt()}%", { onChange(p.copy(mid = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Treble", p.treble, 0f..1f, "${(p.treble * 100).toInt()}%", { onChange(p.copy(treble = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Cabinet", p.cabinet, 0f..1f, "${(p.cabinet * 100).toInt()}%", { onChange(p.copy(cabinet = it)) }, AccentGreen, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-    }
+    GuitarAmpFaceplate(
+        gain = p.gain,
+        bass = p.bass,
+        mid = p.mid,
+        treble = p.treble,
+        cabinet = p.cabinet,
+        mix = p.mix,
+        onGainChange = { onChange(p.copy(gain = it)) },
+        onBassChange = { onChange(p.copy(bass = it)) },
+        onMidChange = { onChange(p.copy(mid = it)) },
+        onTrebleChange = { onChange(p.copy(treble = it)) },
+        onCabinetChange = { onChange(p.copy(cabinet = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) }
+    )
 }
 
 // --- Grand Tune Inline Editor (pinned AUTO KEY button + zero-scroll sliders) ---
@@ -970,13 +956,16 @@ private fun DynamicEqEditor(p: DynamicEqParams, onChange: (DynamicEqParams) -> U
 
 @Composable
 private fun LimiterEditor(p: LimiterParams, liveGrDb: Float, onChange: (LimiterParams) -> Unit) {
-    SliderDeckPanel("BRICKWALL LIMITER", "Prevents clipping with transparent ceiling  •  GR: ${String.format("%.1f", liveGrDb)} dB", AccentRed) {
-        AmberPillSlider("Threshold", p.thresholdDb, -24f..0f, String.format("%.1fdB", p.thresholdDb), { onChange(p.copy(thresholdDb = it)) }, AccentRed, Modifier.fillMaxWidth())
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Ceiling", p.ceilingDb, -6f..0f, String.format("%.1fdB", p.ceilingDb), { onChange(p.copy(ceilingDb = it)) }, AccentRed, Modifier.weight(1f))
-            AmberPillSlider("Release", p.releaseMs, 10f..400f, "${p.releaseMs.toInt()}ms", { onChange(p.copy(releaseMs = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-    }
+    BrickwallHardwarePanel(
+        modelName = "brickwall",
+        thresholdDb = p.thresholdDb,
+        releaseMs = p.releaseMs,
+        liveGrDb = liveGrDb,
+        ceilingDb = p.ceilingDb,
+        onThresholdChange = { onChange(p.copy(thresholdDb = it)) },
+        onReleaseChange = { onChange(p.copy(releaseMs = it)) },
+        onCeilingChange = { onChange(p.copy(ceilingDb = it)) }
+    )
 }
 
 @Composable
@@ -987,182 +976,230 @@ private fun OneKnobPunchyEditor(p: OneKnobPunchyParams, onChange: (OneKnobPunchy
 }
 
 @Composable
-private fun DenoiserEditor(p: DenoiserParams, onChange: (DenoiserParams) -> Unit) {
-    SliderDeckPanel("DENOISER", "Adaptive broadband hum & hiss reduction", AccentGreen) {
-        AmberPillSlider("Threshold", p.thresholdDb, -70f..-18f, "${p.thresholdDb.toInt()}dB", { onChange(p.copy(thresholdDb = it)) }, AccentGreen, Modifier.fillMaxWidth())
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Reduction", p.reduction, 0f..1f, "${(p.reduction * 100).toInt()}%", { onChange(p.copy(reduction = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Smooth", p.smooth, 0f..1f, "${(p.smooth * 100).toInt()}%", { onChange(p.copy(smooth = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-    }
+private fun DenoiserEditor(p: DenoiserParams, livePeak: Float = 0.22f, onChange: (DenoiserParams) -> Unit) {
+    DenoiserHardwarePanel(
+        title = "DEnoiser",
+        thresholdDb = p.thresholdDb,
+        reduction = p.reduction,
+        smooth = p.smooth,
+        livePeak = livePeak,
+        onThresholdChange = { onChange(p.copy(thresholdDb = it)) },
+        onReductionChange = { onChange(p.copy(reduction = it)) },
+        onSmoothChange = { onChange(p.copy(smooth = it)) }
+    )
 }
 
 @Composable
 private fun DeReverbEditor(p: DeReverbParams, onChange: (DeReverbParams) -> Unit) {
-    SliderDeckPanel("DE-REVERB", "Tightens untreated room reflections & echo tails", AccentCyan) {
-        AmberPillSlider("Amount", p.amount, 0f..1f, "${(p.amount * 100).toInt()}%", { onChange(p.copy(amount = it)) }, AccentCyan, Modifier.fillMaxWidth())
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Sensitivity", p.sensitivity, 0f..1f, "${(p.sensitivity * 100).toInt()}%", { onChange(p.copy(sensitivity = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Tail Clamp", p.tailClamp, 0f..1f, "${(p.tailClamp * 100).toInt()}%", { onChange(p.copy(tailClamp = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    DeReverbRackFaceplate(
+        amount = p.amount,
+        sensitivity = p.sensitivity,
+        tailClamp = p.tailClamp,
+        onAmountChange = { onChange(p.copy(amount = it)) },
+        onSensitivityChange = { onChange(p.copy(sensitivity = it)) },
+        onTailClampChange = { onChange(p.copy(tailClamp = it)) }
+    )
 }
 
 @Composable
 private fun HarmonizerEditor(p: HarmonizerParams, onChange: (HarmonizerParams) -> Unit) {
-    SliderDeckPanel("VOCAL HARMONIZER", "Dual-voice pitch-shifted harmony stack with stereo width", AccentAmber) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Voice 1", p.interval1, -12f..12f, String.format("%+.0f st", p.interval1), { onChange(p.copy(interval1 = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Voice 2", p.interval2, -12f..12f, String.format("%+.0f st", p.interval2), { onChange(p.copy(interval2 = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Spread", p.spread, 0f..1f, "${(p.spread * 100).toInt()}%", { onChange(p.copy(spread = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    HarmonizerRackFaceplate(
+        modelName = "vocal harmonizer",
+        voices = listOf(
+            Triple("V1", p.interval1.toInt()) { onChange(p.copy(interval1 = it.toFloat())) },
+            Triple("V2", p.interval2.toInt()) { onChange(p.copy(interval2 = it.toFloat())) }
+        ),
+        spread = p.spread,
+        mix = p.mix,
+        onSpreadChange = { onChange(p.copy(spread = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) }
+    )
 }
 
 @Composable
 private fun TuneEqEditor(p: TuneEqParams, onChange: (TuneEqParams) -> Unit) {
-    SliderDeckPanel("TUNE EQ", "Vocal tone shaper: rumble cut, warmth, presence & air", AccentAmber) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Low Cut", p.lowCutHz, 40f..280f, "${p.lowCutHz.toInt()}Hz", { onChange(p.copy(lowCutHz = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Warmth", p.warmthDb, -6f..8f, String.format("%+.1fdB", p.warmthDb), { onChange(p.copy(warmthDb = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Presence", p.presenceDb, -6f..8f, String.format("%+.1fdB", p.presenceDb), { onChange(p.copy(presenceDb = it)) }, AccentGreen, Modifier.weight(1f))
-            AmberPillSlider("Air", p.airDb, -6f..10f, String.format("%+.1fdB", p.airDb), { onChange(p.copy(airDb = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-    }
+    GrandConsoleEqFaceplate(
+        lowDb = p.warmthDb,
+        lowMidDb = p.warmthDb * 0.5f,
+        midDb = p.presenceDb * 0.5f,
+        highMidDb = p.presenceDb,
+        airDb = p.airDb,
+        tiltDb = ((p.lowCutHz - 140f) / 30f).coerceIn(-6f, 6f),
+        onLowChange = { onChange(p.copy(warmthDb = it.coerceIn(-6f, 8f))) },
+        onLowMidChange = { onChange(p.copy(warmthDb = it.coerceIn(-6f, 8f))) },
+        onMidChange = { onChange(p.copy(presenceDb = it.coerceIn(-6f, 8f))) },
+        onHighMidChange = { onChange(p.copy(presenceDb = it.coerceIn(-6f, 8f))) },
+        onAirChange = { onChange(p.copy(airDb = it.coerceIn(-6f, 10f))) },
+        onTiltChange = { onChange(p.copy(lowCutHz = (140f + it * 20f).coerceIn(40f, 280f))) }
+    )
 }
 
 @Composable
 private fun VocalEnhancerEditor(p: VocalEnhancerParams, onChange: (VocalEnhancerParams) -> Unit) {
-    SliderDeckPanel("VOCAL ENHANCER", "Harmonic exciter adding body, studio clarity & silky top-end", AccentGreen) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Body", p.body, 0f..1f, "${(p.body * 100).toInt()}%", { onChange(p.copy(body = it)) }, AccentGreen, Modifier.weight(1f))
-            AmberPillSlider("Clarity", p.clarity, 0f..1f, "${(p.clarity * 100).toInt()}%", { onChange(p.copy(clarity = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Air", p.air, 0f..1f, "${(p.air * 100).toInt()}%", { onChange(p.copy(air = it)) }, AccentGreen, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-    }
+    val lowHz = (60 + (p.body * 180).toInt())
+    val highKhz = String.format("%.1f kHz", 3.5f + p.air * 8.5f)
+    EnhancerHardwarePanel(
+        lowDepth = p.body,
+        lowTune = p.clarity,
+        highDepth = p.air,
+        highTune = p.mix,
+        lowTuneLabel = "$lowHz Hz",
+        highTuneLabel = highKhz,
+        onLowDepthChange = { onChange(p.copy(body = it)) },
+        onLowTuneChange = { onChange(p.copy(clarity = it)) },
+        onHighDepthChange = { onChange(p.copy(air = it)) },
+        onHighTuneChange = { onChange(p.copy(mix = it)) }
+    )
 }
 
 @Composable
 private fun DeEsserEditor(p: DeEsserParams, onChange: (DeEsserParams) -> Unit) {
-    SliderDeckPanel("DE-ESSER", "Tames harsh S / T / Sh sibilance dynamically", AccentAmber) {
-        AmberPillSlider("Frequency", p.freqHz, 3500f..11000f, String.format("%.1fkHz", p.freqHz / 1000f), { onChange(p.copy(freqHz = it)) }, AccentAmber, Modifier.fillMaxWidth())
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Threshold", p.thresholdDb, -42f..-4f, "${p.thresholdDb.toInt()}dB", { onChange(p.copy(thresholdDb = it)) }, AccentRed, Modifier.weight(1f))
-            AmberPillSlider("Reduction", p.reduction, 0f..1f, "${(p.reduction * 100).toInt()}%", { onChange(p.copy(reduction = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-    }
+    DeEsserRackFaceplate(
+        modelName = "de-esser",
+        freqHz = p.freqHz,
+        thresholdDb = p.thresholdDb,
+        reduction = p.reduction,
+        onFreqChange = { onChange(p.copy(freqHz = it)) },
+        onThresholdChange = { onChange(p.copy(thresholdDb = it)) },
+        onReductionChange = { onChange(p.copy(reduction = it)) }
+    )
 }
 
 @Composable
 private fun VocalLevelerEditor(p: VocalLevelerParams, onChange: (VocalLevelerParams) -> Unit) {
-    SliderDeckPanel("VOCAL LEVELER", "Automatic volume rider keeping lead vocals evenly balanced", AccentCyan) {
-        AmberPillSlider("Target", p.targetDb, -30f..-4f, "${p.targetDb.toInt()}dB", { onChange(p.copy(targetDb = it)) }, AccentCyan, Modifier.fillMaxWidth())
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Speed", p.speed, 0f..1f, "${(p.speed * 100).toInt()}%", { onChange(p.copy(speed = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Range", p.rangeDb, 3f..24f, "${p.rangeDb.toInt()}dB", { onChange(p.copy(rangeDb = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    VocalLevelerFaceplate(
+        targetDb = p.targetDb,
+        speed = p.speed,
+        rangeDb = p.rangeDb,
+        onTargetChange = { onChange(p.copy(targetDb = it)) },
+        onSpeedChange = { onChange(p.copy(speed = it)) },
+        onRangeChange = { onChange(p.copy(rangeDb = it)) }
+    )
 }
 
 @Composable
 private fun ChorusEditor(p: ChorusParams, onChange: (ChorusParams) -> Unit) {
-    SliderDeckPanel("CHORUS", "Lush analog stereo chorus modulation", AccentViolet) {
-        AmberPillSlider("Rate", p.rateHz, 0.1f..5f, String.format("%.2fHz", p.rateHz), { onChange(p.copy(rateHz = it)) }, AccentViolet, Modifier.fillMaxWidth())
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Depth", p.depth, 0f..1f, "${(p.depth * 100).toInt()}%", { onChange(p.copy(depth = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-    }
+    ChorusHardwarePanel(
+        modelName = "chorus",
+        rateHz = p.rateHz,
+        depth = p.depth,
+        mix = p.mix,
+        onRateChange = { onChange(p.copy(rateHz = it)) },
+        onDepthChange = { onChange(p.copy(depth = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) }
+    )
 }
 
 @Composable
 private fun ChorusEnsembleEditor(p: ChorusEnsembleParams, onChange: (ChorusEnsembleParams) -> Unit) {
-    SliderDeckPanel("CHORUS ENSEMBLE", "Multi-voice lush ensemble shimmer & stereo widening", AccentViolet) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Rate", p.rateHz, 0.1f..4f, String.format("%.2fHz", p.rateHz), { onChange(p.copy(rateHz = it)) }, AccentViolet, Modifier.weight(1f))
-            AmberPillSlider("Depth", p.depth, 0f..1f, "${(p.depth * 100).toInt()}%", { onChange(p.copy(depth = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Voices", p.voices, 0f..1f, "${(p.voices * 100).toInt()}%", { onChange(p.copy(voices = it)) }, AccentViolet, Modifier.weight(1f))
+    ChorusHardwarePanel(
+        modelName = "chorus ensemble",
+        rateHz = p.rateHz,
+        depth = p.depth,
+        mix = p.mix,
+        onRateChange = { onChange(p.copy(rateHz = it)) },
+        onDepthChange = { onChange(p.copy(depth = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) },
+        extras = {
+            BrushedHorizontalSlider(
+                label = "Width",
+                value = p.width,
+                valueRange = 0f..1f,
+                valueText = "${(p.width * 100).toInt()}%",
+                onValueChange = { onChange(p.copy(width = it)) },
+                modifier = Modifier.weight(1f)
+            )
+            BrushedHorizontalSlider(
+                label = "Voices",
+                value = p.voices,
+                valueRange = 0f..1f,
+                valueText = "${(p.voices * 100).toInt()}%",
+                onValueChange = { onChange(p.copy(voices = it)) },
+                modifier = Modifier.weight(1f)
+            )
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Width", p.width, 0f..1f, "${(p.width * 100).toInt()}%", { onChange(p.copy(width = it)) }, AccentGreen, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-    }
+    )
 }
 
 @Composable
 private fun FlangerEditor(p: FlangerParams, onChange: (FlangerParams) -> Unit) {
-    SliderDeckPanel("FLANGER", "Jet-sweep resonant comb modulation", AccentViolet) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Rate", p.rateHz, 0.05f..4f, String.format("%.2fHz", p.rateHz), { onChange(p.copy(rateHz = it)) }, AccentViolet, Modifier.weight(1f))
-            AmberPillSlider("Depth", p.depth, 0f..1f, "${(p.depth * 100).toInt()}%", { onChange(p.copy(depth = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Feedback", p.feedback, 0f..0.9f, "${(p.feedback * 100).toInt()}%", { onChange(p.copy(feedback = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    StompboxModFaceplate(
+        modelName = "flanger",
+        bodyTop = Color(0xFF4C1D95),
+        bodyBottom = Color(0xFF2E1065),
+        ledColor = Color(0xFFC084FC),
+        rateHz = p.rateHz,
+        depth = p.depth,
+        feedback = p.feedback,
+        mix = p.mix,
+        onRateChange = { onChange(p.copy(rateHz = it)) },
+        onDepthChange = { onChange(p.copy(depth = it)) },
+        onFeedbackChange = { onChange(p.copy(feedback = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) }
+    )
 }
 
 @Composable
 private fun PhaserEditor(p: PhaserParams, onChange: (PhaserParams) -> Unit) {
-    SliderDeckPanel("PHASER", "Sweeping 4-stage all-pass filter phasing", AccentCyan) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Rate", p.rateHz, 0.05f..4f, String.format("%.2fHz", p.rateHz), { onChange(p.copy(rateHz = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Depth", p.depth, 0f..1f, "${(p.depth * 100).toInt()}%", { onChange(p.copy(depth = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Feedback", p.feedback, 0f..0.85f, "${(p.feedback * 100).toInt()}%", { onChange(p.copy(feedback = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    StompboxModFaceplate(
+        modelName = "phaser",
+        bodyTop = Color(0xFF155E75),
+        bodyBottom = Color(0xFF083344),
+        ledColor = Color(0xFF22D3EE),
+        rateHz = p.rateHz,
+        depth = p.depth,
+        feedback = p.feedback,
+        mix = p.mix,
+        onRateChange = { onChange(p.copy(rateHz = it)) },
+        onDepthChange = { onChange(p.copy(depth = it)) },
+        onFeedbackChange = { onChange(p.copy(feedback = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) }
+    )
 }
 
 @Composable
 private fun SaturatorEditor(p: SaturatorParams, onChange: (SaturatorParams) -> Unit) {
-    SliderDeckPanel("TAPE SATURATOR", "Warm analog magnetic tape harmonic drive & glue", AccentAmber) {
-        AmberPillSlider("Drive", p.drive, 0f..1f, "${(p.drive * 100).toInt()}%", { onChange(p.copy(drive = it)) }, Color(0xFFF97316), Modifier.fillMaxWidth())
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Tone", p.tone, 0f..1f, "${(p.tone * 100).toInt()}%", { onChange(p.copy(tone = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    TapeSaturatorFaceplate(
+        modelName = "tape saturator",
+        drive = p.drive,
+        tone = p.tone,
+        mix = p.mix,
+        onDriveChange = { onChange(p.copy(drive = it)) },
+        onToneChange = { onChange(p.copy(tone = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) }
+    )
 }
 
 @Composable
 private fun TelephoneEditor(p: TelephoneParams, onChange: (TelephoneParams) -> Unit) {
-    SliderDeckPanel("TELEPHONE FX", "Vintage bandpass lo-fi telephone vocal filter", AccentAmber) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Low Cut", p.lowCutHz, 200f..1200f, "${p.lowCutHz.toInt()}Hz", { onChange(p.copy(lowCutHz = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("High Cut", p.highCutHz, 1500f..5000f, "${p.highCutHz.toInt()}Hz", { onChange(p.copy(highCutHz = it)) }, AccentAmber, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Grit", p.grit, 0f..1f, "${(p.grit * 100).toInt()}%", { onChange(p.copy(grit = it)) }, AccentRed, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    TelephoneIntercomFaceplate(
+        lowCutHz = p.lowCutHz,
+        highCutHz = p.highCutHz,
+        grit = p.grit,
+        mix = p.mix,
+        onLowCutChange = { onChange(p.copy(lowCutHz = it)) },
+        onHighCutChange = { onChange(p.copy(highCutHz = it)) },
+        onGritChange = { onChange(p.copy(grit = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) }
+    )
 }
 
 @Composable
 private fun UnderwaterEditor(p: UnderwaterParams, onChange: (UnderwaterParams) -> Unit) {
-    SliderDeckPanel("UNDERWATER FX", "Submerged resonant low-pass sweep & wobble", AccentCyan) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Cutoff", p.cutoffHz, 150f..2000f, "${p.cutoffHz.toInt()}Hz", { onChange(p.copy(cutoffHz = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Resonance", p.resonance, 0f..1f, "${(p.resonance * 100).toInt()}%", { onChange(p.copy(resonance = it)) }, AccentCyan, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Wobble", p.wobble, 0f..1f, "${(p.wobble * 100).toInt()}%", { onChange(p.copy(wobble = it)) }, AccentViolet, Modifier.weight(1f))
-            AmberPillSlider("Mix", p.mix, 0f..1f, "${(p.mix * 100).toInt()}%", { onChange(p.copy(mix = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-    }
+    val pedalFrac = ((p.cutoffHz - 150f) / 1850f).coerceIn(0f, 1f)
+    WahPedalHardwarePanel(
+        modelName = "wahpedal • underwater",
+        rateHz = p.wobble,
+        depth = p.resonance,
+        emph = p.resonance,
+        mix = p.mix,
+        pedalPos = pedalFrac,
+        onRateChange = { onChange(p.copy(wobble = it)) },
+        onDepthChange = { onChange(p.copy(resonance = it)) },
+        onEmphChange = { onChange(p.copy(resonance = it)) },
+        onMixChange = { onChange(p.copy(mix = it)) },
+        onPedalChange = { onChange(p.copy(cutoffHz = 150f + it * 1850f)) }
+    )
 }
 
 @Composable
