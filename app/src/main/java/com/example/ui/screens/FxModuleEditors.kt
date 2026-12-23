@@ -317,7 +317,7 @@ fun FxModuleEditorContent(
     }
 }
 
-// --- COMPRESSOR (Transfer curve + Live GR trace + Zero-Scroll Studio Sliders) ---
+// --- COMPRESSOR (Transfer curve + Live GR trace + Zero-Scroll Circular Knobs) ---
 @Composable
 private fun CompressorEditor(
     p: CompressorParams,
@@ -336,32 +336,32 @@ private fun CompressorEditor(
             accentColor = AccentAmber,
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF1E222B))
-                .border(1.dp, Color(0xFF333A48))
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF1A1E27))
+                .border(1.dp, Color(0xFF333A48), RoundedCornerShape(6.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AmberPillSlider("Threshold", p.thresholdDb, -48f..0f, String.format("%.1fdB", p.thresholdDb), { onChange(p.copy(thresholdDb = it)) }, AccentAmber, Modifier.weight(1f))
-                AmberPillSlider("Ratio", p.ratio, 1f..20f, String.format("%.1f:1", p.ratio), { onChange(p.copy(ratio = it)) }, AccentAmber, Modifier.weight(1f))
-                AmberPillSlider("Make-up", p.makeupDb, 0f..18f, String.format("%.1fdB", p.makeupDb), { onChange(p.copy(makeupDb = it)) }, AccentGreen, Modifier.weight(1f))
-                AmberPillSlider("Amount", p.amount * 100f, 0f..100f, "${(p.amount * 100).toInt()}%", { onChange(p.copy(amount = it / 100f)) }, AccentCyan, Modifier.weight(1f))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AmberPillSlider("Attack", p.attackMs, 0.5f..120f, String.format("%.1fms", p.attackMs), { onChange(p.copy(attackMs = it)) }, AccentCyan, Modifier.weight(1f))
-                AmberPillSlider("Release", p.releaseMs, 10f..600f, "${p.releaseMs.toInt()}ms", { onChange(p.copy(releaseMs = it)) }, AccentCyan, Modifier.weight(1f))
-                AmberPillSlider("Knee", p.kneeDb, 0f..18f, "${p.kneeDb.toInt()}dB", { onChange(p.copy(kneeDb = it)) }, AccentAmber, Modifier.weight(1f))
-                ToggleTag("Lookahead", p.lookahead) { onChange(p.copy(lookahead = !p.lookahead)) }
-                ToggleTag("Adaptive", p.adaptive) { onChange(p.copy(adaptive = !p.adaptive)) }
+            RotaryKnob("Thresh", p.thresholdDb, -48f..0f, -18f, { onChange(p.copy(thresholdDb = it)) }, AccentAmber, 44.dp, String.format("%.1fdB", p.thresholdDb))
+            RotaryKnob("Ratio", p.ratio, 1f..20f, 4f, { onChange(p.copy(ratio = it)) }, AccentAmber, 44.dp, String.format("%.1f:1", p.ratio))
+            RotaryKnob("Make-up", p.makeupDb, 0f..18f, 2f, { onChange(p.copy(makeupDb = it)) }, AccentGreen, 44.dp, String.format("%.1fdB", p.makeupDb))
+            RotaryKnob("Amount", p.amount * 100f, 0f..100f, 100f, { onChange(p.copy(amount = it / 100f)) }, AccentCyan, 44.dp, "${(p.amount * 100).toInt()}%")
+            RotaryKnob("Attack", p.attackMs, 0.5f..120f, 12f, { onChange(p.copy(attackMs = it)) }, AccentCyan, 44.dp, String.format("%.0fms", p.attackMs))
+            RotaryKnob("Release", p.releaseMs, 10f..600f, 120f, { onChange(p.copy(releaseMs = it)) }, AccentCyan, 44.dp, "${p.releaseMs.toInt()}ms")
+            RotaryKnob("Knee", p.kneeDb, 0f..18f, 6f, { onChange(p.copy(kneeDb = it)) }, AccentAmber, 44.dp, "${p.kneeDb.toInt()}dB")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                ToggleTag("Look", p.lookahead) { onChange(p.copy(lookahead = !p.lookahead)) }
+                ToggleTag("Adapt", p.adaptive) { onChange(p.copy(adaptive = !p.adaptive)) }
             }
         }
     }
 }
 
-// --- EQUALIZER (Blue nodes, crisp white curve, Zero-Scroll Sliders) ---
+// --- EQUALIZER (Blue nodes, crisp white curve, Zero-Scroll Circular Knobs) ---
 @Composable
 private fun Peq2Editor(p: Peq2Params, onChange: (Peq2Params) -> Unit) {
     var selBand by remember { mutableIntStateOf(1) }
@@ -375,35 +375,60 @@ private fun Peq2Editor(p: Peq2Params, onChange: (Peq2Params) -> Unit) {
             onBandChange = { idx, b -> onChange(p.copy(bands = p.bands.toMutableList().apply { set(idx, b) })) },
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF1E222B))
-                .border(1.dp, Color(0xFF333A48))
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF1A1E27))
+                .border(1.dp, Color(0xFF333A48), RoundedCornerShape(6.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                p.bands.forEachIndexed { i, _ ->
-                    ToggleTag("B${i + 1}", i == selBand, AccentCyan) { selBand = i }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    p.bands.forEachIndexed { i, _ ->
+                        ToggleTag("B${i + 1}", i == selBand, AccentCyan) { selBand = i }
+                    }
                 }
-                Spacer(Modifier.weight(1f))
                 ToggleTag(band.type.name.replace("_", " "), true, AccentAmber) {
                     val vals = FilterType.entries
                     val next = vals[(vals.indexOf(band.type) + 1) % vals.size]
                     onChange(p.copy(bands = p.bands.toMutableList().apply { set(selBand, band.copy(type = next)) }))
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AmberPillSlider("FREQ", band.freqHz, 30f..18000f, if (band.freqHz >= 1000f) String.format("%.1fk", band.freqHz / 1000f) else "${band.freqHz.toInt()}Hz", { v ->
-                    onChange(p.copy(bands = p.bands.toMutableList().apply { set(selBand, band.copy(freqHz = v)) }))
-                }, AccentCyan, Modifier.weight(1f))
-                AmberPillSlider("GAIN", band.gainDb, -18f..18f, String.format("%+.1fdB", band.gainDb), { v ->
-                    onChange(p.copy(bands = p.bands.toMutableList().apply { set(selBand, band.copy(gainDb = v)) }))
-                }, AccentAmber, Modifier.weight(1f))
-                AmberPillSlider("Q", band.q, 0.3f..8f, String.format("%.2f", band.q), { v ->
-                    onChange(p.copy(bands = p.bands.toMutableList().apply { set(selBand, band.copy(q = v)) }))
-                }, AccentGreen, Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                RotaryKnob(
+                    label = "FREQ",
+                    value = band.freqHz,
+                    valueRange = 30f..18000f,
+                    defaultValue = 1000f,
+                    onValueChange = { v -> onChange(p.copy(bands = p.bands.toMutableList().apply { set(selBand, band.copy(freqHz = v)) })) },
+                    accentColor = AccentCyan,
+                    knobSize = 46.dp,
+                    valueText = if (band.freqHz >= 1000f) String.format("%.1fk", band.freqHz / 1000f) else "${band.freqHz.toInt()}Hz"
+                )
+                RotaryKnob(
+                    label = "GAIN",
+                    value = band.gainDb,
+                    valueRange = -18f..18f,
+                    defaultValue = 0f,
+                    onValueChange = { v -> onChange(p.copy(bands = p.bands.toMutableList().apply { set(selBand, band.copy(gainDb = v)) })) },
+                    accentColor = AccentAmber,
+                    knobSize = 46.dp,
+                    bipolar = true,
+                    valueText = String.format("%+.1fdB", band.gainDb)
+                )
+                RotaryKnob(
+                    label = "Q",
+                    value = band.q,
+                    valueRange = 0.3f..8f,
+                    defaultValue = 1.0f,
+                    onValueChange = { v -> onChange(p.copy(bands = p.bands.toMutableList().apply { set(selBand, band.copy(q = v)) })) },
+                    accentColor = AccentGreen,
+                    knobSize = 46.dp,
+                    valueText = String.format("%.2f", band.q)
+                )
             }
         }
     }
@@ -724,25 +749,23 @@ private fun MultibandCompEditor(
             }
         }
 
-        // Zero-Scroll Band Sliders (LOW / MID / HIGH Ratio & Gain)
-        Column(
+        // Zero-Scroll Band Circular Knobs (LOW / MID / HIGH Ratio & Gain)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
                 .background(Color(0xFF171C28))
-                .border(1.dp, Color(0xFF2B3448))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+                .border(1.dp, Color(0xFF2B3448), RoundedCornerShape(6.dp))
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AmberPillSlider("Low Rat", p.lowRatio, 1f..10f, String.format("%.1f:1", p.lowRatio), { onChange(p.copy(lowRatio = it)) }, lowCol, Modifier.weight(1f))
-                AmberPillSlider("Mid Rat", p.midRatio, 1f..10f, String.format("%.1f:1", p.midRatio), { onChange(p.copy(midRatio = it)) }, midCol, Modifier.weight(1f))
-                AmberPillSlider("High Rat", p.highRatio, 1f..10f, String.format("%.1f:1", p.highRatio), { onChange(p.copy(highRatio = it)) }, highCol, Modifier.weight(1f))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AmberPillSlider("Low Gain", p.lowGainDb, -12f..12f, String.format("%+.1fdB", p.lowGainDb), { onChange(p.copy(lowGainDb = it)) }, lowCol, Modifier.weight(1f))
-                AmberPillSlider("Mid Gain", p.midGainDb, -12f..12f, String.format("%+.1fdB", p.midGainDb), { onChange(p.copy(midGainDb = it)) }, midCol, Modifier.weight(1f))
-                AmberPillSlider("High Gain", p.highGainDb, -12f..12f, String.format("%+.1fdB", p.highGainDb), { onChange(p.copy(highGainDb = it)) }, highCol, Modifier.weight(1f))
-            }
+            RotaryKnob("Low Rat", p.lowRatio, 1f..10f, 3f, { onChange(p.copy(lowRatio = it)) }, lowCol, 44.dp, String.format("%.1f:1", p.lowRatio))
+            RotaryKnob("Mid Rat", p.midRatio, 1f..10f, 3f, { onChange(p.copy(midRatio = it)) }, midCol, 44.dp, String.format("%.1f:1", p.midRatio))
+            RotaryKnob("Hi Rat", p.highRatio, 1f..10f, 3f, { onChange(p.copy(highRatio = it)) }, highCol, 44.dp, String.format("%.1f:1", p.highRatio))
+            RotaryKnob("Low Gain", p.lowGainDb, -12f..12f, 0f, { onChange(p.copy(lowGainDb = it)) }, lowCol, 44.dp, String.format("%+.1fdB", p.lowGainDb), bipolar = true)
+            RotaryKnob("Mid Gain", p.midGainDb, -12f..12f, 0f, { onChange(p.copy(midGainDb = it)) }, midCol, 44.dp, String.format("%+.1fdB", p.midGainDb), bipolar = true)
+            RotaryKnob("Hi Gain", p.highGainDb, -12f..12f, 0f, { onChange(p.copy(highGainDb = it)) }, highCol, 44.dp, String.format("%+.1fdB", p.highGainDb), bipolar = true)
         }
     }
 }
@@ -806,13 +829,19 @@ private fun ThreeBandEqEditor(p: ThreeBandEqParams, onChange: (ThreeBandEqParams
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         EqCurveDisplay(bands, AccentCyan, Modifier.fillMaxWidth().weight(1f))
         Row(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF1E222B)).border(1.dp, Color(0xFF333A48)).padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF1A1E27))
+                .border(1.dp, Color(0xFF333A48), RoundedCornerShape(6.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            AmberPillSlider("LOW", p.lowGainDb, -15f..15f, String.format("%+.1fdB", p.lowGainDb), { onChange(p.copy(lowGainDb = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("MID FREQ", p.midFreqHz, 250f..5000f, "${p.midFreqHz.toInt()}Hz", { onChange(p.copy(midFreqHz = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("MID GAIN", p.midGainDb, -15f..15f, String.format("%+.1fdB", p.midGainDb), { onChange(p.copy(midGainDb = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("HIGH", p.highGainDb, -15f..15f, String.format("%+.1fdB", p.highGainDb), { onChange(p.copy(highGainDb = it)) }, AccentGreen, Modifier.weight(1f))
+            RotaryKnob("LOW", p.lowGainDb, -15f..15f, 0f, { onChange(p.copy(lowGainDb = it)) }, AccentCyan, 48.dp, String.format("%+.1fdB", p.lowGainDb), bipolar = true)
+            RotaryKnob("MID Hz", p.midFreqHz, 250f..5000f, 1000f, { onChange(p.copy(midFreqHz = it)) }, AccentAmber, 48.dp, "${p.midFreqHz.toInt()}Hz")
+            RotaryKnob("MID", p.midGainDb, -15f..15f, 0f, { onChange(p.copy(midGainDb = it)) }, AccentCyan, 48.dp, String.format("%+.1fdB", p.midGainDb), bipolar = true)
+            RotaryKnob("HIGH", p.highGainDb, -15f..15f, 0f, { onChange(p.copy(highGainDb = it)) }, AccentGreen, 48.dp, String.format("%+.1fdB", p.highGainDb), bipolar = true)
         }
     }
 }
@@ -895,15 +924,16 @@ private fun GrandTuneInlineEditor(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF1E222B))
-                .border(1.dp, Color(0xFF333A48))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF1A1E27))
+                .border(1.dp, Color(0xFF333A48), RoundedCornerShape(6.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            AmberPillSlider("Retune", p.retuneTimeMs, 0f..250f, "${p.retuneTimeMs.toInt()}ms", { onChange(p.copy(retuneTimeMs = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Amount", p.retuneAmount * 100f, 0f..100f, "${(p.retuneAmount * 100).toInt()}%", { onChange(p.copy(retuneAmount = it / 100f)) }, AccentGreen, Modifier.weight(1f))
-            AmberPillSlider("Formant", p.formantCorr * 100f, 0f..100f, "${(p.formantCorr * 100).toInt()}%", { onChange(p.copy(formantCorr = it / 100f)) }, AccentCyan, Modifier.weight(1f))
+            RotaryKnob("Retune", p.retuneTimeMs, 0f..250f, 35f, { onChange(p.copy(retuneTimeMs = it)) }, AccentAmber, 48.dp, "${p.retuneTimeMs.toInt()}ms")
+            RotaryKnob("Amount", p.retuneAmount * 100f, 0f..100f, 80f, { onChange(p.copy(retuneAmount = it / 100f)) }, AccentGreen, 48.dp, "${(p.retuneAmount * 100).toInt()}%")
+            RotaryKnob("Formant", p.formantCorr * 100f, 0f..100f, 50f, { onChange(p.copy(formantCorr = it / 100f)) }, AccentCyan, 48.dp, "${(p.formantCorr * 100).toInt()}%")
         }
     }
 }
@@ -920,36 +950,53 @@ private fun FourBandEqEditor(p: FourBandEqParams, onChange: (FourBandEqParams) -
     }
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         EqCurveDisplay(bands, AccentCyan, Modifier.fillMaxWidth().weight(1f))
-        Column(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF1E222B)).border(1.dp, Color(0xFF333A48)).padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF1A1E27))
+                .border(1.dp, Color(0xFF333A48), RoundedCornerShape(6.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AmberPillSlider("Low", p.lowGainDb, -15f..15f, String.format("%+.1f", p.lowGainDb), { onChange(p.copy(lowGainDb = it)) }, AccentCyan, Modifier.weight(1f))
-                AmberPillSlider("LowMid", p.lowMidGainDb, -15f..15f, String.format("%+.1f", p.lowMidGainDb), { onChange(p.copy(lowMidGainDb = it)) }, AccentCyan, Modifier.weight(1f))
-                AmberPillSlider("HiMid", p.highMidGainDb, -15f..15f, String.format("%+.1f", p.highMidGainDb), { onChange(p.copy(highMidGainDb = it)) }, AccentCyan, Modifier.weight(1f))
-                AmberPillSlider("High", p.highGainDb, -15f..15f, String.format("%+.1f", p.highGainDb), { onChange(p.copy(highGainDb = it)) }, AccentCyan, Modifier.weight(1f))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AmberPillSlider("Low Hz", p.lowFreqHz, 50f..400f, "${p.lowFreqHz.toInt()}Hz", { onChange(p.copy(lowFreqHz = it)) }, AccentAmber, Modifier.weight(1f))
-                AmberPillSlider("Mid Hz", p.midFreqHz, 300f..3500f, "${p.midFreqHz.toInt()}Hz", { onChange(p.copy(midFreqHz = it)) }, AccentAmber, Modifier.weight(1f))
-                AmberPillSlider("High Hz", p.highFreqHz, 3500f..14000f, "${(p.highFreqHz / 1000f).toInt()}kHz", { onChange(p.copy(highFreqHz = it)) }, AccentAmber, Modifier.weight(1f))
-            }
+            RotaryKnob("Low", p.lowGainDb, -15f..15f, 0f, { onChange(p.copy(lowGainDb = it)) }, AccentCyan, 44.dp, String.format("%+.1f", p.lowGainDb), bipolar = true)
+            RotaryKnob("LowMid", p.lowMidGainDb, -15f..15f, 0f, { onChange(p.copy(lowMidGainDb = it)) }, AccentCyan, 44.dp, String.format("%+.1f", p.lowMidGainDb), bipolar = true)
+            RotaryKnob("HiMid", p.highMidGainDb, -15f..15f, 0f, { onChange(p.copy(highMidGainDb = it)) }, AccentCyan, 44.dp, String.format("%+.1f", p.highMidGainDb), bipolar = true)
+            RotaryKnob("High", p.highGainDb, -15f..15f, 0f, { onChange(p.copy(highGainDb = it)) }, AccentCyan, 44.dp, String.format("%+.1f", p.highGainDb), bipolar = true)
+            RotaryKnob("Low Hz", p.lowFreqHz, 50f..400f, 120f, { onChange(p.copy(lowFreqHz = it)) }, AccentAmber, 44.dp, "${p.lowFreqHz.toInt()}Hz")
+            RotaryKnob("Mid Hz", p.midFreqHz, 300f..3500f, 1000f, { onChange(p.copy(midFreqHz = it)) }, AccentAmber, 44.dp, "${p.midFreqHz.toInt()}Hz")
+            RotaryKnob("High Hz", p.highFreqHz, 3500f..14000f, 7000f, { onChange(p.copy(highFreqHz = it)) }, AccentAmber, 44.dp, "${String.format("%.1f", p.highFreqHz / 1000f)}k")
         }
     }
 }
 
 @Composable
 private fun DynamicEqEditor(p: DynamicEqParams, onChange: (DynamicEqParams) -> Unit) {
-    SliderDeckPanel("DYNAMIC EQ", "Frequency-dependent attenuation that reacts to vocal resonance spikes", AccentCyan) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Low", p.lowGainDb, -12f..12f, String.format("%+.1fdB", p.lowGainDb), { onChange(p.copy(lowGainDb = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("Dyn Freq", p.midFreqHz, 300f..8000f, "${p.midFreqHz.toInt()}Hz", { onChange(p.copy(midFreqHz = it)) }, AccentCyan, Modifier.weight(1f))
-            AmberPillSlider("High", p.highGainDb, -12f..12f, String.format("%+.1fdB", p.highGainDb), { onChange(p.copy(highGainDb = it)) }, AccentGreen, Modifier.weight(1f))
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmberPillSlider("Threshold", p.midThreshDb, -42f..0f, "${p.midThreshDb.toInt()}dB", { onChange(p.copy(midThreshDb = it)) }, AccentAmber, Modifier.weight(1f))
-            AmberPillSlider("Range", p.midRangeDb, -16f..0f, "${p.midRangeDb.toInt()}dB", { onChange(p.copy(midRangeDb = it)) }, AccentAmber, Modifier.weight(1f))
+    val bands = remember(p) {
+        listOf(
+            EqBand(120f, p.lowGainDb, 0.9f, FilterType.LOW_SHELF),
+            EqBand(p.midFreqHz, (p.midRangeDb * 0.45f), 1.4f, FilterType.PEAK),
+            EqBand(8000f, p.highGainDb, 0.9f, FilterType.HIGH_SHELF)
+        )
+    }
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        EqCurveDisplay(bands, AccentCyan, Modifier.fillMaxWidth().weight(1f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF1A1E27))
+                .border(1.dp, AccentCyan.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RotaryKnob("Low", p.lowGainDb, -12f..12f, 0f, { onChange(p.copy(lowGainDb = it)) }, AccentCyan, 46.dp, String.format("%+.1fdB", p.lowGainDb), bipolar = true)
+            RotaryKnob("Dyn Hz", p.midFreqHz, 300f..8000f, 1800f, { onChange(p.copy(midFreqHz = it)) }, AccentCyan, 46.dp, "${p.midFreqHz.toInt()}Hz")
+            RotaryKnob("High", p.highGainDb, -12f..12f, 0f, { onChange(p.copy(highGainDb = it)) }, AccentGreen, 46.dp, String.format("%+.1fdB", p.highGainDb), bipolar = true)
+            RotaryKnob("Thresh", p.midThreshDb, -42f..0f, -18f, { onChange(p.copy(midThreshDb = it)) }, AccentAmber, 46.dp, "${p.midThreshDb.toInt()}dB")
+            RotaryKnob("Range", p.midRangeDb, -16f..0f, -6f, { onChange(p.copy(midRangeDb = it)) }, AccentAmber, 46.dp, "${p.midRangeDb.toInt()}dB")
         }
     }
 }

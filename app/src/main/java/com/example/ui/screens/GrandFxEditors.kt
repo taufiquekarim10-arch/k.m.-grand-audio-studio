@@ -19,7 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.*
-import com.example.ui.components.AmberPillSlider
 import com.example.ui.components.BrushedHorizontalSlider
 import com.example.ui.components.DarkMetalKnob
 import com.example.ui.components.RotaryKnob
@@ -371,7 +370,7 @@ internal fun VocalTuneLiteEditor(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             RotaryKnob(
@@ -381,26 +380,27 @@ internal fun VocalTuneLiteEditor(
                 defaultValue = 0.72f,
                 onValueChange = { onChange(p.copy(amount = it)) },
                 accentColor = AccentAmber,
-                knobSize = 62.dp,
+                knobSize = 58.dp,
                 valueText = "${(p.amount * 100).toInt()}%",
                 showValueInside = true
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                AmberPillSlider(
-                    label = "Root Key",
-                    value = p.rootNote.toFloat(),
-                    valueRange = 0f..11f,
-                    valueText = NOTE_NAMES.getOrElse(p.rootNote) { "G" },
-                    onValueChange = { onChange(p.copy(rootNote = it.toInt().coerceIn(0, 11))) },
-                    accentColor = AccentCyan,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("SCALE:", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            RotaryKnob(
+                label = "Root Key",
+                value = p.rootNote.toFloat(),
+                valueRange = 0f..11f,
+                defaultValue = 7f,
+                onValueChange = { onChange(p.copy(rootNote = it.toInt().coerceIn(0, 11))) },
+                accentColor = AccentCyan,
+                knobSize = 58.dp,
+                valueText = NOTE_NAMES.getOrElse(p.rootNote) { "G" },
+                showValueInside = true
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text("SCALE", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(MusicalScale.MAJOR, MusicalScale.MINOR, MusicalScale.CHROMATIC).forEach { sc ->
                         GrandTogglePill(sc.label, p.scale == sc, AccentAmber) {
                             onChange(p.copy(scale = sc))

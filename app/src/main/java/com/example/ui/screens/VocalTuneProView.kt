@@ -707,10 +707,10 @@ private fun PitchEditorScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(64.dp)
                 .background(Color(0xFF161B28))
                 .border(1.dp, Color(0xFF2B354A))
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -748,30 +748,41 @@ private fun PitchEditorScreen(
                     maxLines = 1
                 )
             }
-            AmberPillSlider(
-                label = "Retune Time",
+            Spacer(Modifier.weight(0.4f))
+            RotaryKnob(
+                label = "Retune",
                 value = params.retuneTimeMs,
                 valueRange = 0f..250f,
-                valueText = "${params.retuneTimeMs.toInt()} ms",
+                defaultValue = 35f,
                 onValueChange = { v -> onUpdateFx { it.copy(grandTune = params.copy(retuneTimeMs = v)) } },
-                modifier = Modifier.weight(1f)
+                accentColor = AccentAmber,
+                knobSize = 40.dp,
+                valueText = "${params.retuneTimeMs.toInt()}ms",
+                showValueInside = true
             )
-            AmberPillSlider(
+            RotaryKnob(
                 label = "Amount",
                 value = params.retuneAmount * 100f,
                 valueRange = 0f..100f,
-                valueText = "${(params.retuneAmount * 100).toInt()}%",
+                defaultValue = 80f,
                 onValueChange = { v -> onUpdateFx { it.copy(grandTune = params.copy(retuneAmount = v / 100f)) } },
-                modifier = Modifier.weight(1f)
+                accentColor = AccentGreen,
+                knobSize = 40.dp,
+                valueText = "${(params.retuneAmount * 100).toInt()}%",
+                showValueInside = true
             )
-            AmberPillSlider(
+            RotaryKnob(
                 label = "Formant",
                 value = params.formantCorr * 100f,
                 valueRange = 0f..100f,
-                valueText = "${(params.formantCorr * 100).toInt()}%",
+                defaultValue = 50f,
                 onValueChange = { v -> onUpdateFx { it.copy(grandTune = params.copy(formantCorr = v / 100f)) } },
-                modifier = Modifier.weight(1f)
+                accentColor = AccentCyan,
+                knobSize = 40.dp,
+                valueText = "${(params.formantCorr * 100).toInt()}%",
+                showValueInside = true
             )
+            Spacer(Modifier.weight(0.4f))
             Box(
                 modifier = Modifier
                     .height(30.dp)

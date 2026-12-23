@@ -18,6 +18,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.ViewSidebar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,6 +52,12 @@ private val FxRowBgActive = Brush.horizontalGradient(
     listOf(Color(0xFF2A241B), Color(0xFF181C26))
 )
 
+enum class FxScreenMode(val label: String, val desc: String) {
+    FULL("FULL", "Full Hardware View"),
+    SPLIT("SPLIT", "Cubasis Browser + FX"),
+    MINI("MINI", "Framed + Quick Chain")
+}
+
 /**
  * Full-screen luxury obsidian-navy & brushed-gold FX List & Editor overlay.
  * Follows the user's official FX List mockup:
@@ -76,6 +85,9 @@ fun FxRackView(
 ) {
     val track = state.tracks.find { it.id == state.selectedTrackId } ?: state.tracks.firstOrNull() ?: return
     var showGrid by remember { mutableStateOf(true) }
+    var screenMode by remember { mutableStateOf(FxScreenMode.SPLIT) }
+    var showModeMenu by remember { mutableStateOf(false) }
+    var sidebarTab by remember { mutableIntStateOf(0) } // 0=Presets, 1=All FX
 
     val selectedEnabled = when (state.fxPanelMode) {
         FxRackPanel.INSERT_FX -> track.fx.isEnabled(state.selectedFx)
@@ -199,6 +211,67 @@ fun FxRackView(
                 }
             }
 
+            // Cubasis-style Screen Mode Switcher (FULL / SPLIT / MINI)
+            if (!showGrid) {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF283142), Color(0xFF1A202D))))
+                            .border(1.dp, AccentAmberSoft.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
+                            .clickable { showModeMenu = true }
+                            .padding(horizontal = 8.dp)
+                            .testTag("fx_screen_mode_btn"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.ViewSidebar,
+                            contentDescription = "Screen Mode",
+                            tint = AccentAmber,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = screenMode.label,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showModeMenu,
+                        onDismissRequest = { showModeMenu = false },
+                        modifier = Modifier.background(Color(0xFF191F2C))
+                    ) {
+                        FxScreenMode.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = mode.label,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (mode == screenMode) AccentAmber else TextPrimary
+                                        )
+                                        Text(
+                                            text = mode.desc,
+                                            fontSize = 9.sp,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    screenMode = mode
+                                    showModeMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             FxTopPill("REV", !showGrid && state.fxPanelMode == FxRackPanel.SEND_REVERB) {
                 showGrid = false; onSetPanelMode(FxRackPanel.SEND_REVERB)
             }
@@ -283,13 +356,8 @@ fun FxRackView(
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .background(Color(0xFF111621))
-                    .padding(6.dp)
-            ) {
+            val activeInserts = track.fx.activeList()
+            val editorContent: @Composable () -> Unit = {
                 when (state.fxPanelMode) {
                     FxRackPanel.INSERT_FX -> FxModuleEditorContent(
                         fxType = state.selectedFx,
@@ -313,6 +381,292 @@ fun FxRackView(
                         onChange = { next -> onUpdateSendDelay { next } }
                     )
                 }
+            }
+
+            when (screenMode) {
+                FxScreenMode.FULL -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(Color(0xFF111621))
+                            .padding(4.dp)
+                    ) {
+                        editorContent()
+                    }
+                }
+                FxScreenMode.SPLIT -> {
+                    // Authentic Cubasis-style left browser sidebar + full FX editor
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(Color(0xFF111621))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .width(152.dp)
+                                .fillMaxHeight()
+                                .background(Color(0xFF161A22))
+                                .border(0.75.dp, Color(0xFF2B3242))
+                                .padding(vertical = 6.dp, horizontal = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                CubasisSideTab("Presets", sidebarTab == 0, Modifier.weight(1f)) { sidebarTab = 0 }
+                                CubasisSideTab("FX List", sidebarTab == 1, Modifier.weight(1f)) { sidebarTab = 1 }
+                            }
+                            if (sidebarTab == 0) {
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    val presets = listOf(
+                                        "Default" to "Neutral starting point",
+                                        "Warm Vocal" to "Smooth body & silky air",
+                                        "Crisp Bright" to "Present studio top-end",
+                                        "Deep Space" to "Wide lush ambience",
+                                        "Tight Punch" to "Focused dynamic glue"
+                                    )
+                                    items(presets) { (name, desc) ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(Color(0xFF1E232E))
+                                                .border(0.75.dp, Color(0xFF31394B), RoundedCornerShape(5.dp))
+                                                .clickable {
+                                                    applyQuickPreset(
+                                                        preset = name,
+                                                        panelMode = state.fxPanelMode,
+                                                        selectedFx = state.selectedFx,
+                                                        onUpdateFx = onUpdateFx,
+                                                        onUpdateSendReverb = onUpdateSendReverb,
+                                                        onUpdateSendDelay = onUpdateSendDelay
+                                                    )
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(name, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, maxLines = 1)
+                                            Text(desc, fontSize = 8.5.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    items(allFx, key = { it.name }) { fx ->
+                                        val en = track.fx.isEnabled(fx)
+                                        val cur = state.fxPanelMode == FxRackPanel.INSERT_FX && state.selectedFx == fx
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(30.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(if (cur) Color(0xFF2B241A) else Color(0xFF1C2029))
+                                                .border(0.75.dp, if (cur) AccentAmber else if (en) AccentGreen.copy(alpha = 0.55f) else Color(0xFF2B3242), RoundedCornerShape(4.dp))
+                                                .clickable {
+                                                    onSetPanelMode(FxRackPanel.INSERT_FX)
+                                                    onSelectFx(fx)
+                                                }
+                                                .padding(horizontal = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (en) AccentGreen else Color(0xFF475063))
+                                            )
+                                            Text(
+                                                fx.shortName,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = if (cur) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (cur) AccentAmber else TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(4.dp)
+                        ) {
+                            editorContent()
+                        }
+                    }
+                }
+                FxScreenMode.MINI -> {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(Color(0xFF0E121B))
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            editorContent()
+                        }
+                        // Bottom quick-jump chain bar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF151924))
+                                .border(1.dp, Color(0xFF2A3346), RoundedCornerShape(6.dp))
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("CHAIN:", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = TextMuted)
+                            val listToShow = if (activeInserts.isNotEmpty()) activeInserts else allFx.take(8)
+                            listToShow.forEach { fx ->
+                                val cur = state.fxPanelMode == FxRackPanel.INSERT_FX && state.selectedFx == fx
+                                GridWireNode(fx.shortName, cur || track.fx.isEnabled(fx), if (cur) AccentAmber else fx.accentColor) {
+                                    onSetPanelMode(FxRackPanel.INSERT_FX)
+                                    onSelectFx(fx)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CubasisSideTab(label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .height(26.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (active) FxGoldBrush else Brush.verticalGradient(listOf(Color(0xFF232834), Color(0xFF1A1E28))))
+            .border(0.75.dp, if (active) Color(0xFFFFE4B0) else Color(0xFF394153), RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (active) Color(0xFF151820) else TextPrimary,
+            maxLines = 1
+        )
+    }
+}
+
+private fun applyQuickPreset(
+    preset: String,
+    panelMode: FxRackPanel,
+    selectedFx: FxType,
+    onUpdateFx: ((TrackFxChain) -> TrackFxChain) -> Unit,
+    onUpdateSendReverb: ((StereoReverbParams) -> StereoReverbParams) -> Unit,
+    onUpdateSendDelay: ((PingPongDelayParams) -> PingPongDelayParams) -> Unit
+) {
+    val isWarm = preset == "Warm Vocal"
+    val isBright = preset == "Crisp Bright"
+    val isSpace = preset == "Deep Space"
+    val isPunch = preset == "Tight Punch"
+
+    when (panelMode) {
+        FxRackPanel.SEND_REVERB -> onUpdateSendReverb {
+            when {
+                isSpace -> it.copy(roomSize = 0.88f, damping = 0.28f, mix = 0.45f)
+                isWarm -> it.copy(roomSize = 0.60f, damping = 0.55f, mass = 0.72f, mix = 0.28f)
+                isBright -> it.copy(roomSize = 0.52f, damping = 0.18f, mix = 0.26f)
+                isPunch -> it.copy(roomSize = 0.32f, damping = 0.62f, mix = 0.18f)
+                else -> it.copy(roomSize = 0.55f, damping = 0.40f, mix = 0.25f)
+            }
+        }
+        FxRackPanel.SEND_DELAY -> onUpdateSendDelay {
+            when {
+                isSpace -> it.copy(timeMs = 460f, feedback = 0.62f, mix = 0.42f)
+                isWarm -> it.copy(timeMs = 340f, feedback = 0.38f, tone = 0.35f, mix = 0.26f)
+                isBright -> it.copy(timeMs = 260f, feedback = 0.40f, tone = 0.78f, mix = 0.24f)
+                isPunch -> it.copy(timeMs = 125f, feedback = 0.22f, mix = 0.18f)
+                else -> it.copy(timeMs = 320f, feedback = 0.35f, tone = 0.5f, mix = 0.25f)
+            }
+        }
+        FxRackPanel.INSERT_FX -> onUpdateFx { chain ->
+            when (selectedFx) {
+                FxType.EQ_4BAND -> chain.copy(
+                    eq4Band = when {
+                        isWarm -> chain.eq4Band.copy(lowGainDb = 2.5f, lowMidGainDb = 1.5f, highMidGainDb = -0.5f, highGainDb = 1.5f)
+                        isBright -> chain.eq4Band.copy(lowGainDb = -1.5f, lowMidGainDb = -1.0f, highMidGainDb = 2.5f, highGainDb = 4.0f)
+                        isPunch -> chain.eq4Band.copy(lowGainDb = 3.0f, lowMidGainDb = -1.5f, highMidGainDb = 2.0f, highGainDb = 1.0f)
+                        isSpace -> chain.eq4Band.copy(lowGainDb = -2.0f, lowMidGainDb = 0f, highMidGainDb = 1.0f, highGainDb = 3.5f)
+                        else -> chain.eq4Band.copy(lowGainDb = 0f, lowMidGainDb = 0f, highMidGainDb = 0f, highGainDb = 0f)
+                    }
+                )
+                FxType.EQ_3BAND -> chain.copy(
+                    eq3Band = when {
+                        isWarm -> chain.eq3Band.copy(lowGainDb = 2.5f, midGainDb = 0.5f, highGainDb = 1.5f)
+                        isBright -> chain.eq3Band.copy(lowGainDb = -1.5f, midGainDb = 1.5f, highGainDb = 4.0f)
+                        isPunch -> chain.eq3Band.copy(lowGainDb = 3.0f, midGainDb = -1.0f, highGainDb = 2.0f)
+                        else -> chain.eq3Band.copy(lowGainDb = 0f, midGainDb = 0f, highGainDb = 0f)
+                    }
+                )
+                FxType.COMPRESSOR -> chain.copy(
+                    compressor = when {
+                        isPunch -> chain.compressor.copy(thresholdDb = -20f, ratio = 5.5f, attackMs = 6f, releaseMs = 90f, makeupDb = 3.5f)
+                        isWarm -> chain.compressor.copy(thresholdDb = -16f, ratio = 3.0f, attackMs = 18f, releaseMs = 180f, makeupDb = 2.0f)
+                        else -> chain.compressor.copy(thresholdDb = -18f, ratio = 4.0f, attackMs = 12f, releaseMs = 120f, makeupDb = 2.0f)
+                    }
+                )
+                FxType.STEREO_REVERB -> chain.copy(
+                    stereoReverb = when {
+                        isSpace -> chain.stereoReverb.copy(roomSize = 0.88f, damping = 0.25f, mix = 0.45f)
+                        isWarm -> chain.stereoReverb.copy(roomSize = 0.58f, damping = 0.55f, mix = 0.28f)
+                        else -> chain.stereoReverb.copy(roomSize = 0.48f, damping = 0.40f, mix = 0.22f)
+                    }
+                )
+                FxType.PING_PONG_DELAY -> chain.copy(
+                    pingPongDelay = when {
+                        isSpace -> chain.pingPongDelay.copy(timeMs = 460f, feedback = 0.60f, mix = 0.40f)
+                        isPunch -> chain.pingPongDelay.copy(timeMs = 120f, feedback = 0.20f, mix = 0.16f)
+                        else -> chain.pingPongDelay.copy(timeMs = 300f, feedback = 0.35f, mix = 0.25f)
+                    }
+                )
+                FxType.VOCAL_ENHANCER -> chain.copy(
+                    vocalEnhancer = when {
+                        isBright -> chain.vocalEnhancer.copy(body = 0.25f, clarity = 0.72f, air = 0.80f, mix = 0.65f)
+                        isWarm -> chain.vocalEnhancer.copy(body = 0.70f, clarity = 0.45f, air = 0.35f, mix = 0.55f)
+                        else -> chain.vocalEnhancer.copy(body = 0.50f, clarity = 0.50f, air = 0.50f, mix = 0.50f)
+                    }
+                )
+                FxType.CHORUS -> chain.copy(
+                    chorus = when {
+                        isSpace -> chain.chorus.copy(rateHz = 0.55f, depth = 0.72f, mix = 0.52f)
+                        isWarm -> chain.chorus.copy(rateHz = 0.32f, depth = 0.45f, mix = 0.35f)
+                        else -> chain.chorus.copy(rateHz = 0.45f, depth = 0.50f, mix = 0.30f)
+                    }
+                )
+                FxType.DENOISER -> chain.copy(
+                    denoiser = when {
+                        isPunch -> chain.denoiser.copy(thresholdDb = -38f, reduction = 0.75f, smooth = 0.4f)
+                        else -> chain.denoiser.copy(thresholdDb = -46f, reduction = 0.50f, smooth = 0.5f)
+                    }
+                )
+                else -> chain
             }
         }
     }
