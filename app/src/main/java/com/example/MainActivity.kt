@@ -1,10 +1,12 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +35,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.audio.ExportFormat
+import com.example.audio.ExportQuality
 import com.example.audio.StudioTab
 import com.example.ui.screens.*
 import com.example.ui.theme.*
@@ -59,7 +62,48 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showNewProjectDialog by remember { mutableStateOf(false) }
+    var showExitDialog by remember { mutableStateOf(false) }
     var pendingDeleteTrackId by remember { mutableStateOf<String?>(null) }
+    val tabBackStack = remember { mutableStateListOf<StudioTab>() }
+    var lastObservedTab by remember { mutableStateOf(state.activeTab) }
+    var isPoppingTab by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.activeTab) {
+        val current = state.activeTab
+        if (current != lastObservedTab) {
+            if (isPoppingTab) {
+                isPoppingTab = false
+            } else {
+                tabBackStack.add(lastObservedTab)
+                if (tabBackStack.size > 16) tabBackStack.removeAt(0)
+            }
+            lastObservedTab = current
+        }
+    }
+
+    // Step-by-step Back navigation across dialogs, overlays, editors, tabs, and Hub;
+    // only asks to close the app once back at the root screen.
+    BackHandler(enabled = true) {
+        when {
+            showExitDialog -> showExitDialog = false
+            pendingDeleteTrackId != null -> pendingDeleteTrackId = null
+            showNewProjectDialog -> showNewProjectDialog = false
+            state.showExportDialog -> viewModel.setExportDialogOpen(false)
+            state.settingsOpen -> viewModel.closeSettings()
+            showSplash -> Unit
+            showOnboarding -> showExitDialog = true
+            state.showLauncherHub -> showExitDialog = true
+            state.activeTab == StudioTab.TUNE_PRO && state.tuneEditorMode -> viewModel.setTuneEditorMode(false)
+            tabBackStack.isNotEmpty() -> {
+                val prev = tabBackStack.removeAt(tabBackStack.lastIndex)
+                isPoppingTab = true
+                viewModel.selectTab(prev)
+            }
+            state.activeTab == StudioTab.TUNE_PRO || state.activeTab == StudioTab.FX -> viewModel.selectTab(StudioTab.MIXER)
+            state.activeTab == StudioTab.MIXER || state.activeTab == StudioTab.MASTER -> viewModel.selectTab(StudioTab.ARRANGE)
+            else -> viewModel.openHub()
+        }
+    }
 
     val micPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -75,29 +119,39 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         uri?.let { viewModel.importAudio(context, it) }
     }
 
+    var pendingExportQuality by remember { mutableStateOf(ExportQuality.GRAND) }
+
     val exportWavLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("audio/wav")
     ) { uri ->
-        uri?.let { viewModel.exportMaster(context, ExportFormat.WAV, it) }
+        uri?.let { viewModel.exportMaster(context, ExportFormat.WAV, pendingExportQuality, it) }
     }
 
     val exportM4aLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("audio/mp4")
     ) { uri ->
-        uri?.let { viewModel.exportMaster(context, ExportFormat.M4A, it) }
+        uri?.let { viewModel.exportMaster(context, ExportFormat.M4A, pendingExportQuality, it) }
     }
 
     val exportMp3Launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("audio/mpeg")
     ) { uri ->
-        uri?.let { viewModel.exportMaster(context, ExportFormat.MP3, it) }
+        uri?.let { viewModel.exportMaster(context, ExportFormat.MP3, pendingExportQuality, it) }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.autoSaveNow(context)
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> viewModel.autoSaveNow(context)
+                Lifecycle.Event.ON_STOP -> {
+                    viewModel.autoSaveNow(context)
+                    viewModel.setAppInBackground(true)
+                }
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> {
+                    viewModel.setAppInBackground(false)
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -120,7 +174,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
 
     if (showSplash) {
         StudioSplashView(
-            versionName = "3.4",
+            versionName = "3.5",
             onFinished = { showSplash = false }
         )
         return
@@ -138,6 +192,25 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                 viewModel.openHub()
             }
         )
+        if (showExitDialog) {
+            AlertDialog(
+                onDismissRequest = { showExitDialog = false },
+                containerColor = Color(0xFF242424),
+                titleContentColor = AccentAmber,
+                textContentColor = TextPrimary,
+                title = { Text("Funga App?") },
+                text = { Text("Je, unataka kufunga app hii?") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showExitDialog = false
+                        (context as? Activity)?.finish()
+                    }) { Text("Funga App", color = AccentRed) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExitDialog = false }) { Text("Hapana", color = AccentAmber) }
+                }
+            )
+        }
         return
     }
 
@@ -149,7 +222,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
-        val isFullscreenOverlay = state.showLauncherHub || state.settingsOpen || state.activeTab == StudioTab.FX || state.activeTab == StudioTab.TUNE_PRO
+        val isFullscreenOverlay = state.showLauncherHub || state.settingsOpen || state.showExportDialog || state.activeTab == StudioTab.FX || state.activeTab == StudioTab.TUNE_PRO
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -189,6 +262,27 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                     onRunAutoMix = viewModel::runAutoMix,
                     onRunAutoMaster = viewModel::runAutoMaster,
                     onClose = viewModel::closeSettings
+                )
+                return@Column
+            }
+
+            if (state.showExportDialog) {
+                val mp3Ok = remember { viewModel.isMp3ExportSupported() }
+                ExportStudioView(
+                    state = state,
+                    mp3Supported = mp3Ok,
+                    onExport = { fileName, format, quality ->
+                        pendingExportQuality = quality
+                        when (format) {
+                            ExportFormat.WAV -> exportWavLauncher.launch(fileName)
+                            ExportFormat.M4A -> exportM4aLauncher.launch(fileName)
+                            ExportFormat.MP3 -> exportMp3Launcher.launch(fileName)
+                        }
+                    },
+                    onShare = { fileName, format, quality ->
+                        viewModel.shareMaster(context, fileName, format, quality)
+                    },
+                    onClose = { viewModel.setExportDialogOpen(false) }
                 )
                 return@Column
             }
@@ -258,6 +352,9 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onSelectClip = viewModel::selectClip,
                             onMoveClipToTrack = viewModel::moveClipToTrack,
                             onFlexStretchClip = viewModel::flexStretchClip,
+                            onTrimClipEdge = viewModel::trimClipEdge,
+                            onUpdateClipFadeForId = viewModel::updateClipFadeForId,
+                            onCycleTrackRole = viewModel::cycleTrackRole,
                             onSeek = viewModel::seekTo,
                             onZoomIn = viewModel::zoomIn,
                             onZoomOut = viewModel::zoomOut,
@@ -318,6 +415,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onOpenTunePro = viewModel::openTunePro,
                             onTogglePlay = viewModel::togglePlay,
                             onSeek = viewModel::seekTo,
+                            onAutoDetectKey = viewModel::autoDetectVocalKey,
                             onClose = { viewModel.selectTab(StudioTab.MIXER) }
                         )
                         StudioTab.MASTER -> MasterView(
@@ -362,7 +460,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
             titleContentColor = AccentAmber,
             textContentColor = TextPrimary,
             title = { Text("New Project?") },
-            text = { Text("Start a clean empty project with 1 vocal track? Unexported clips will be cleared.") },
+            text = { Text("Start a clean empty project with 0 tracks? Unexported clips will be cleared.") },
             confirmButton = {
                 TextButton(onClick = {
                     showNewProjectDialog = false
@@ -396,65 +494,23 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         )
     }
 
-    if (state.showExportDialog) {
-        val mp3Ok = remember { viewModel.isMp3ExportSupported() }
-        val baseName = remember(state.currentProjectName) {
-            state.currentProjectName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "best_classic_master" }
-        }
+    if (showExitDialog) {
         AlertDialog(
-            onDismissRequest = { viewModel.setExportDialogOpen(false) },
+            onDismissRequest = { showExitDialog = false },
             containerColor = Color(0xFF242424),
             titleContentColor = AccentAmber,
-            title = { Text("Export Master Mix", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Choose audio export format:", color = TextSecondary, fontSize = 11.sp)
-                    ExportFormat.entries.forEach { fmt ->
-                        val supported = fmt != ExportFormat.MP3 || mp3Ok
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (supported) Color(0xFF303030) else Color(0xFF262626))
-                                .border(1.dp, if (fmt == ExportFormat.WAV) AccentAmber else Color(0xFF454545), RoundedCornerShape(6.dp))
-                                .clickable(enabled = supported) {
-                                    viewModel.setExportDialogOpen(false)
-                                    val fileName = "${baseName}_master.${fmt.ext}"
-                                    when (fmt) {
-                                        ExportFormat.WAV -> exportWavLauncher.launch(fileName)
-                                        ExportFormat.M4A -> exportM4aLauncher.launch(fileName)
-                                        ExportFormat.MP3 -> exportMp3Launcher.launch(fileName)
-                                    }
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    fmt.label,
-                                    color = if (supported) TextPrimary else TextMuted,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    if (supported) fmt.subtitle else "Unavailable on this Android device (use M4A/WAV)",
-                                    color = TextMuted,
-                                    fontSize = 9.5.sp
-                                )
-                            }
-                            Text(
-                                ".${fmt.ext.uppercase()}",
-                                color = if (supported) AccentAmber else TextMuted,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            },
+            textContentColor = TextPrimary,
+            title = { Text("Funga App?") },
+            text = { Text("Mradi wako umehifadhiwa. Je, unataka kufunga app hii?") },
             confirmButton = {
-                TextButton(onClick = { viewModel.setExportDialogOpen(false) }) { Text("Close", color = TextSecondary) }
+                TextButton(onClick = {
+                    showExitDialog = false
+                    viewModel.autoSaveNow(context)
+                    (context as? Activity)?.finish()
+                }) { Text("Funga App", color = AccentRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitDialog = false }) { Text("Hapana", color = AccentAmber) }
             }
         )
     }

@@ -167,11 +167,12 @@ fun StudioTopToolbar(
                         .background(if (state.isRecording) Color.White else AccentRed)
                 )
             }
-            TopTransportKey(state.metronomeEnabled, AccentAmber, "btn_clk", onToggleMetronome) {
+            val clkAudible = state.metronomeEnabled || (state.isRecording && state.audioSettings.metronomeInRecord)
+            TopTransportKey(clkAudible, AccentAmber, "btn_clk", onToggleMetronome) {
                 Icon(
-                    Icons.Filled.AvTimer,
-                    contentDescription = "Metronome",
-                    tint = if (state.metronomeEnabled) Color(0xFF10131C) else AccentAmber,
+                    if (clkAudible) Icons.Filled.AvTimer else Icons.Filled.VolumeOff,
+                    contentDescription = if (clkAudible) "Mute Metronome" else "Metronome Off",
+                    tint = if (clkAudible) Color(0xFF10131C) else AccentRed,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -323,12 +324,13 @@ fun ArrangeActionBar(
         Box(Modifier.width(0.8.dp).height(18.dp).background(Color(0xFF2B3448)))
 
         ActionToolItem(
-            label = if (state.audioSettings.metronomeInRecord) "REC CLK" else "MUTE CLK",
+            label = if (state.audioSettings.metronomeInRecord) "CLK ON" else "CLK OFF",
             icon = if (state.audioSettings.metronomeInRecord) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
             active = state.audioSettings.metronomeInRecord,
             enabled = true,
             tag = "btn_rec_clk",
-            onClick = onToggleRecClick
+            onClick = onToggleRecClick,
+            accentOverride = if (state.audioSettings.metronomeInRecord) AccentAmber else AccentRed
         )
         ActionToolItem(
             label = if (state.audioSettings.snapToGrid) "1/8 SNAP" else "FREE",

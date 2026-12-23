@@ -39,10 +39,34 @@ enum class MasterProfile(val label: String, val subtitle: String) {
     GRAND_STUDIO("Grand Studio", "Flagship analog console mastering")
 }
 
+enum class TrackRole(val label: String, val badge: String, val accentHex: Long) {
+    AUTO("Auto", "AUTO", 0xFF94A3B8),
+    INSTRUMENT("Beat / Inst", "BEAT", 0xFF38BDF8),
+    LEAD_VOCAL("Lead Vocal", "LEAD", 0xFFF5A65B),
+    BACK_VOCAL("Back Vocal", "BACK", 0xFFC084FC),
+    ADLIBS("Adlibs", "ADLIB", 0xFF34D399),
+    CHORUS("Chorus / Hook", "HOOK", 0xFFFB7185),
+    BASS("Bass / 808", "BASS", 0xFF60A5FA),
+    DRUMS("Drums / Perc", "DRUM", 0xFFEF4444)
+}
+
 enum class ExportFormat(val label: String, val ext: String, val mime: String, val subtitle: String) {
-    WAV("WAV", "wav", "audio/wav", "Lossless 16-bit PCM Studio Master"),
-    M4A("M4A (AAC)", "m4a", "audio/mp4", "High-quality 256 kbps AAC for streaming"),
-    MP3("MP3", "mp3", "audio/mpeg", "Universal sharing format (if supported)")
+    WAV("WAV", "wav", "audio/wav", "Lossless PCM Studio Master"),
+    MP3("MP3", "mp3", "audio/mpeg", "Universal compressed sharing format"),
+    M4A("M4A (AAC)", "m4a", "audio/mp4", "High-efficiency AAC for streaming")
+}
+
+enum class ExportQuality(
+    val title: String,
+    val specLabel: String,
+    val tierBadge: String,
+    val sampleRate: Int,
+    val bitDepth: Int,
+    val bitRate: Int
+) {
+    HIGH("HIGH QUALITY", "44.1 kHz / 16-bit", "Good", 44100, 16, 192_000),
+    GRAND("GRAND QUALITY", "48 kHz / 24-bit", "Better", 48000, 24, 256_000),
+    GRAND_PRO("GRAND PRO QUALITY", "96 kHz / 32-bit", "Best", 96000, 32, 320_000)
 }
 
 enum class AutomationMode(val label: String) {
@@ -86,7 +110,7 @@ data class AudioIoSettings(
     val inputGainDb: Float = 0f,
     val softwareMonitoring: Boolean = true,
     val directMonitorBypassFx: Boolean = false,
-    val latencyOffsetMs: Float = 24f,
+    val latencyOffsetMs: Float = 0f,
     val countInBars: CountInBars = CountInBars.OFF,
     val metronomeInRecord: Boolean = false,
     val metronomeVolume: Float = 0.24f,
@@ -870,7 +894,8 @@ data class AudioClip(
     val fadeInSec: Float = 0f,
     val fadeOutSec: Float = 0f,
     val transposeSemitones: Int = 0,
-    val reversed: Boolean = false
+    val reversed: Boolean = false,
+    val stretchRatio: Float = 1.0f
 ) {
     val endSec: Double get() = startSec + durationSec
 }
@@ -892,7 +917,8 @@ data class StudioTrack(
     val fx: TrackFxChain = TrackFxChain(),
     val mixerPage: Int = 0, // 0=Fader/Pan, 1=Inserts+3BandEQ, 2=Routing+Sends
     val volumePoints: List<AutomationPoint> = emptyList(),
-    val panPoints: List<AutomationPoint> = emptyList()
+    val panPoints: List<AutomationPoint> = emptyList(),
+    val role: TrackRole = TrackRole.AUTO
 )
 
 data class MeterSnapshot(
@@ -908,7 +934,11 @@ data class MeterSnapshot(
     val detectedPitchNote: Int = -1,
     val detectedPitchHz: Float = 0f,
     val inputPeak: Float = 0f,
-    val grHistory: FloatArray = FloatArray(0)
+    val grHistory: FloatArray = FloatArray(0),
+    val isActivelyRecording: Boolean = false,
+    val recordingStartSec: Double = 0.0,
+    val recordingTrackId: String? = null,
+    val recordingLivePeaks: FloatArray = FloatArray(0)
 )
 
 enum class FxRackPanel {

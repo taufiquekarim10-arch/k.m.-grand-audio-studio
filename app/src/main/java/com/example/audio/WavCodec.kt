@@ -38,13 +38,20 @@ object WavCodec {
         out: OutputStream,
         left: FloatArray,
         right: FloatArray,
-        sampleRate: Int = SAMPLE_RATE
+        sampleRate: Int = SAMPLE_RATE,
+        bitDepth: Int = 16
     ) {
+        val bitsPerSample = when (bitDepth) {
+            24 -> 24
+            32 -> 32
+            else -> 16
+        }
+        val audioFormat: Short = if (bitsPerSample == 32) 3 else 1 // 3 = IEEE Float, 1 = Linear PCM
         val frames = min(left.size, right.size)
         val numChannels = 2
-        val bitsPerSample = 16
-        val byteRate = sampleRate * numChannels * bitsPerSample / 8
-        val dataSize = frames * numChannels * (bitsPerSample / 8)
+        val blockAlign = numChannels * (bitsPerSample / 8)
+        val byteRate = sampleRate * blockAlign
+        val dataSize = frames * blockAlign
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
 
         header.put("RIFF".toByteArray(Charsets.US_ASCII))
@@ -52,32 +59,62 @@ object WavCodec {
         header.put("WAVE".toByteArray(Charsets.US_ASCII))
         header.put("fmt ".toByteArray(Charsets.US_ASCII))
         header.putInt(16)
-        header.putShort(1) // PCM
+        header.putShort(audioFormat)
         header.putShort(numChannels.toShort())
         header.putInt(sampleRate)
         header.putInt(byteRate)
-        header.putShort((numChannels * bitsPerSample / 8).toShort())
+        header.putShort(blockAlign.toShort())
         header.putShort(bitsPerSample.toShort())
         header.put("data".toByteArray(Charsets.US_ASCII))
         header.putInt(dataSize)
         out.write(header.array())
 
         val chunkFrames = 2048
-        val buf = ByteBuffer.allocate(chunkFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
+        val buf = ByteBuffer.allocate(chunkFrames * blockAlign).order(ByteOrder.LITTLE_ENDIAN)
         var offset = 0
         while (offset < frames) {
             val n = min(chunkFrames, frames - offset)
             buf.clear()
-            for (i in 0 until n) {
-                val l = (left[offset + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                val r = (right[offset + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                buf.putShort(l)
-                buf.putShort(r)
+            when (bitsPerSample) {
+                32 -> {
+                    for (i in 0 until n) {
+                        buf.putFloat(left[offset + i].coerceIn(-1f, 1f))
+                        buf.putFloat(right[offset + i].coerceIn(-1f, 1f))
+                    }
+                }
+                24 -> {
+                    for (i in 0 until n) {
+                        val l = (left[offset + i].coerceIn(-1f, 1f) * 8_388_607f).roundToInt().coerceIn(-8_388_608, 8_388_607)
+                        val r = (right[offset + i].coerceIn(-1f, 1f) * 8_388_607f).roundToInt().coerceIn(-8_388_608, 8_388_607)
+                        buf.put((l and 0xFF).toByte())
+                        buf.put(((l shr 8) and 0xFF).toByte())
+                        buf.put(((l shr 16) and 0xFF).toByte())
+                        buf.put((r and 0xFF).toByte())
+                        buf.put(((r shr 8) and 0xFF).toByte())
+                        buf.put(((r shr 16) and 0xFF).toByte())
+                    }
+                }
+                else -> {
+                    for (i in 0 until n) {
+                        val l = (left[offset + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                        val r = (right[offset + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                        buf.putShort(l)
+                        buf.putShort(r)
+                    }
+                }
             }
-            out.write(buf.array(), 0, n * 4)
+            out.write(buf.array(), 0, n * blockAlign)
             offset += n
         }
         out.flush()
+    }
+
+    fun estimateExportSizeBytes(durationSec: Double, format: ExportFormat, quality: ExportQuality): Long {
+        val sec = durationSec.coerceAtLeast(1.0)
+        return when (format) {
+            ExportFormat.WAV -> (sec * quality.sampleRate * 2 * (quality.bitDepth / 8)).toLong() + 44L
+            ExportFormat.M4A, ExportFormat.MP3 -> ((sec * quality.bitRate) / 8.0).toLong() + 4096L
+        }
     }
 
     /**
@@ -96,7 +133,11 @@ object WavCodec {
         var codec: MediaCodec? = null
         var muxer: android.media.MediaMuxer? = null
         return try {
-            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 2).apply {
+            val encSr = if (sampleRate > 48000) 48000 else sampleRate
+            val encL = if (encSr != sampleRate) resampleFloat(left, sampleRate, encSr) else left
+            val encR = if (encSr != sampleRate) resampleFloat(right, sampleRate, encSr) else right
+            val encFrames = min(encL.size, encR.size)
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, encSr, 2).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
                 setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
@@ -120,20 +161,20 @@ object WavCodec {
                     if (inIdx >= 0) {
                         val buf = codec.getInputBuffer(inIdx)!!
                         buf.clear()
-                        if (inputFrame >= frames) {
-                            codec.queueInputBuffer(inIdx, 0, 0, (inputFrame * 1_000_000L) / sampleRate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        if (inputFrame >= encFrames) {
+                            codec.queueInputBuffer(inIdx, 0, 0, (inputFrame * 1_000_000L) / encSr, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
                             val maxCapFrames = (buf.remaining() / 4).coerceAtMost(maxSamplesPerBuf)
-                            val count = min(maxCapFrames, frames - inputFrame)
+                            val count = min(maxCapFrames, encFrames - inputFrame)
                             buf.order(ByteOrder.LITTLE_ENDIAN)
                             for (i in 0 until count) {
-                                val l = (left[inputFrame + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                                val r = (right[inputFrame + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                                val l = (encL[inputFrame + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                                val r = (encR[inputFrame + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
                                 buf.putShort(l)
                                 buf.putShort(r)
                             }
-                            val ptsUs = (inputFrame * 1_000_000L) / sampleRate
+                            val ptsUs = (inputFrame * 1_000_000L) / encSr
                             codec.queueInputBuffer(inIdx, 0, count * 4, ptsUs, 0)
                             inputFrame += count
                         }
@@ -348,7 +389,7 @@ object WavCodec {
 
             val raw = acc.copyOf(outLen)
             val resampled = if (srcRate != SAMPLE_RATE && raw.isNotEmpty()) {
-                resampleLinear(raw, srcRate, SAMPLE_RATE)
+                resampleFloat(raw, srcRate, SAMPLE_RATE)
             } else raw
             resampled to SAMPLE_RATE
         } catch (_: Throwable) {
@@ -358,7 +399,8 @@ object WavCodec {
         }
     }
 
-    private fun resampleLinear(input: FloatArray, srcRate: Int, dstRate: Int): FloatArray {
+    fun resampleFloat(input: FloatArray, srcRate: Int, dstRate: Int): FloatArray {
+        if (input.isEmpty() || srcRate == dstRate || srcRate <= 0 || dstRate <= 0) return input
         val ratio = srcRate.toDouble() / dstRate.toDouble()
         val outLen = (input.size / ratio).toInt().coerceAtLeast(1)
         val out = FloatArray(outLen)

@@ -15,115 +15,254 @@ import kotlin.math.sqrt
 object SmartStudioDsp {
 
     /**
-     * One-tap smart mixing (Voloco-inspired workflow):
-     * Measures true RMS energy per track and balances faders, stereo panning, Vocal EQ/Comp/De-Ess,
-     * drum punch, and tight bass center — while strictly using our Audio Evolution FX suite.
+     * Automatic role detector combining English/Swahili filename keywords with lightweight
+     * audio DSP heuristics (duration, low-end bass energy, crest factor & vocal mid focus).
+     */
+    fun detectTrackRole(name: String, samples: FloatArray = FloatArray(0), sampleRate: Int = 44100): TrackRole {
+        val n = name.lowercase()
+        return when {
+            listOf("adlib", "ad-lib", "ad lib", "shout", "hype", "echo").any { n.contains(it) } -> TrackRole.ADLIBS
+            listOf("back", "bgv", "bv", "harmony", "harm", "double", "duet", "stack", "nyuma").any { n.contains(it) } -> TrackRole.BACK_VOCAL
+            listOf("chorus", "hook", "kiitikio", "refrain", "bridge").any { n.contains(it) } -> TrackRole.CHORUS
+            listOf("beat", "inst", "instrumental", "type beat", "riddim", "karaoke", "loop", "piano", "guitar", "synth", "rhodes", "melody", "chord", "music", "ala").any { n.contains(it) } -> TrackRole.INSTRUMENT
+            listOf("drum", "kick", "snare", "perc", "hat", "clap", "ngoma").any { n.contains(it) } -> TrackRole.DRUMS
+            listOf("bass", "sub", "808").any { n.contains(it) } -> TrackRole.BASS
+            listOf("vocal", "vox", "lead", "mic", "sauti", "verse", "rap", "take", "rec").any { n.contains(it) } -> TrackRole.LEAD_VOCAL
+            samples.isNotEmpty() -> {
+                val durSec = samples.size.toFloat() / sampleRate.coerceAtLeast(8000)
+                val stride = (samples.size / 4096).coerceAtLeast(1)
+                var prev = 0f
+                var lowSq = 0.0
+                var totalSq = 0.0
+                var absSum = 0.0
+                var peak = 0f
+                var lp = 0f
+                var count = 0
+                var i = 0
+                while (i < samples.size) {
+                    val s = samples[i]
+                    val a = abs(s)
+                    if (a > peak) peak = a
+                    absSum += a
+                    totalSq += s * s
+                    lp += 0.14f * (s - lp)
+                    lowSq += lp * lp
+                    prev = s
+                    count++
+                    i += stride
+                }
+                val rms = if (count > 0) sqrt(totalSq / count).toFloat() else 0.1f
+                val lowRatio = if (totalSq > 1e-6) (lowSq / totalSq).toFloat() else 0f
+                val crest = if (rms > 1e-4f) peak / rms else 2f
+                when {
+                    durSec >= 18f && lowRatio > 0.34f -> TrackRole.INSTRUMENT
+                    durSec >= 24f && crest > 3.6f -> TrackRole.INSTRUMENT
+                    lowRatio > 0.62f -> TrackRole.BASS
+                    crest > 5.8f && lowRatio > 0.25f -> TrackRole.DRUMS
+                    else -> TrackRole.LEAD_VOCAL
+                }
+            }
+            else -> TrackRole.AUTO
+        }
+    }
+
+    private fun resolveRole(tr: StudioTrack): TrackRole {
+        if (tr.role != TrackRole.AUTO) return tr.role
+        val firstClip = tr.clips.firstOrNull()
+        val combinedName = listOfNotNull(tr.name, firstClip?.name).joinToString(" ")
+        val detected = detectTrackRole(combinedName, firstClip?.samples ?: FloatArray(0), firstClip?.sampleRate ?: 44100)
+        return if (detected == TrackRole.AUTO) TrackRole.LEAD_VOCAL else detected
+    }
+
+    fun summarizeAutoMix(tracks: List<StudioTrack>): String {
+        val roles = tracks.map { resolveRole(it) }.groupingBy { it }.eachCount()
+        if (roles.isEmpty()) return "Auto Mix ready — add tracks first"
+        val parts = mutableListOf<String>()
+        roles[TrackRole.INSTRUMENT]?.let { parts += "$it Beat" }
+        roles[TrackRole.LEAD_VOCAL]?.let { parts += "$it Lead" }
+        roles[TrackRole.BACK_VOCAL]?.let { parts += "$it Back" }
+        roles[TrackRole.ADLIBS]?.let { parts += "$it Adlib" }
+        roles[TrackRole.CHORUS]?.let { parts += "$it Chorus" }
+        roles[TrackRole.DRUMS]?.let { parts += "$it Drums" }
+        roles[TrackRole.BASS]?.let { parts += "$it Bass" }
+        return "Studio Auto Mix balanced: ${parts.joinToString(", ")}"
+    }
+
+    /**
+     * Studio-grade role-aware Auto Mix:
+     * Balances Beat/Instrument (mid-pocket carve so vocals shine), Lead Vocal (front & center),
+     * Back Vocals (panned stereo, tucked warm), Adlibs (wide airy delay), Chorus (wide punchy hook),
+     * Drums (centered punch), and Bass/808 (tight centered sub).
      */
     fun autoMixTracks(tracks: List<StudioTrack>): List<StudioTrack> {
         if (tracks.isEmpty()) return tracks
         val rmsById = tracks.associate { tr -> tr.id to computeTrackRms(tr) }
-        var instrumentPanToggle = 0
+        var backIdx = 0
+        var adlibIdx = 0
+        var chorusIdx = 0
 
         return tracks.map { tr ->
-            val name = tr.name.lowercase()
+            val role = resolveRole(tr)
             val rms = (rmsById[tr.id] ?: 0.16f).coerceIn(0.02f, 0.85f)
 
-            val isVocal = name.contains("vocal") || name.contains("vox") || name.contains("lead") || name.contains("mic") || name.contains("sauti")
-            val isDrums = name.contains("drum") || name.contains("beat") || name.contains("kick") || name.contains("snare") || name.contains("perc")
-            val isBass = name.contains("bass") || name.contains("sub") || name.contains("808")
-
-            when {
-                isVocal -> {
-                    val targetRms = 0.22f
-                    val gain = if (tr.clips.isEmpty()) 0.90f else (targetRms / rms * 0.90f).coerceIn(0.65f, 1.0f)
+            when (role) {
+                TrackRole.INSTRUMENT -> {
+                    val targetRms = 0.17f
+                    val gain = if (tr.clips.isEmpty()) 0.72f else (targetRms / rms * 0.76f).coerceIn(0.48f, 0.84f)
                     tr.copy(
+                        role = role,
+                        routing = RoutingBus.BEAT,
                         volume = gain,
                         pan = 0f,
-                        sendReverb = 0.24f,
-                        sendDelay = 0.14f,
+                        sendReverb = 0.04f,
+                        sendDelay = 0.0f,
                         fx = tr.fx.copy(
+                            // Carve gentle pocket at 2.4kHz so Lead Vocal sits cleanly inside the beat
+                            peq2 = tr.fx.peq2.copy(
+                                enabled = true,
+                                bands = listOf(
+                                    EqBand(55f, 1.0f, 0.8f, FilterType.LOW_SHELF),
+                                    EqBand(120f, 0.5f, 1.2f, FilterType.PEAK),
+                                    EqBand(310f, -1.6f, 1.5f, FilterType.PEAK),
+                                    EqBand(1000f, -0.8f, 1.4f, FilterType.PEAK),
+                                    EqBand(2400f, -2.8f, 1.8f, FilterType.PEAK),
+                                    EqBand(6000f, 0.0f, 1.4f, FilterType.PEAK),
+                                    EqBand(12000f, 0.6f, 0.8f, FilterType.HIGH_SHELF)
+                                )
+                            ),
                             compressor = tr.fx.compressor.copy(
                                 enabled = true,
-                                thresholdDb = -18f,
-                                ratio = 3.5f,
-                                attackMs = 3.0f,
-                                releaseMs = 110f,
-                                makeupDb = 2.5f
-                            ),
-                            deEsser = tr.fx.deEsser.copy(
-                                enabled = true,
-                                freqHz = 6500f,
-                                thresholdDb = -21f,
-                                reduction = 0.50f
-                            ),
-                            tuneEq = tr.fx.tuneEq.copy(
-                                enabled = true,
-                                lowCutHz = 95f,
-                                warmthDb = 1.0f,
-                                presenceDb = 2.5f,
-                                airDb = 2.0f
+                                thresholdDb = -16f,
+                                ratio = 2.2f,
+                                attackMs = 14f,
+                                releaseMs = 130f,
+                                makeupDb = 0.5f
                             )
                         )
                     )
                 }
 
-                isDrums -> {
-                    val targetRms = 0.20f
-                    val gain = (targetRms / rms * 0.84f).coerceIn(0.55f, 0.92f)
+                TrackRole.LEAD_VOCAL -> {
+                    val targetRms = 0.24f
+                    val gain = if (tr.clips.isEmpty()) 0.94f else (targetRms / rms * 0.92f).coerceIn(0.70f, 1.05f)
                     tr.copy(
+                        role = role,
+                        routing = RoutingBus.VOC,
+                        volume = gain,
+                        pan = 0f,
+                        sendReverb = 0.22f,
+                        sendDelay = 0.14f,
+                        fx = tr.fx.copy(
+                            tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 105f, warmthDb = 1.4f, presenceDb = 3.0f, airDb = 2.6f),
+                            vocalLeveler = tr.fx.vocalLeveler.copy(enabled = true, targetDb = -14f, speed = 0.45f, rangeDb = 10f),
+                            compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -18f, ratio = 3.6f, attackMs = 3.5f, releaseMs = 105f, makeupDb = 2.8f),
+                            deEsser = tr.fx.deEsser.copy(enabled = true, freqHz = 6600f, thresholdDb = -22f, reduction = 0.56f),
+                            vocalEnhancer = tr.fx.vocalEnhancer.copy(enabled = true, body = 0.38f, clarity = 0.62f, air = 0.58f, mix = 0.65f)
+                        )
+                    )
+                }
+
+                TrackRole.BACK_VOCAL -> {
+                    val targetRms = 0.15f
+                    val gain = if (tr.clips.isEmpty()) 0.62f else (targetRms / rms * 0.64f).coerceIn(0.42f, 0.76f)
+                    val pan = if (backIdx % 2 == 0) -0.45f else 0.45f
+                    backIdx++
+                    tr.copy(
+                        role = role,
+                        routing = RoutingBus.VOC,
+                        volume = gain,
+                        pan = pan,
+                        sendReverb = 0.38f,
+                        sendDelay = 0.18f,
+                        fx = tr.fx.copy(
+                            tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 185f, warmthDb = -0.5f, presenceDb = 1.2f, airDb = 1.8f),
+                            compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -21f, ratio = 4.0f, attackMs = 4.0f, releaseMs = 130f, makeupDb = 1.8f),
+                            deEsser = tr.fx.deEsser.copy(enabled = true, freqHz = 6300f, thresholdDb = -24f, reduction = 0.62f),
+                            chorus = tr.fx.chorus.copy(enabled = true, rateHz = 0.7f, depth = 0.42f, mix = 0.28f)
+                        )
+                    )
+                }
+
+                TrackRole.ADLIBS -> {
+                    val targetRms = 0.14f
+                    val gain = if (tr.clips.isEmpty()) 0.60f else (targetRms / rms * 0.62f).coerceIn(0.40f, 0.74f)
+                    val pan = if (adlibIdx % 2 == 0) 0.68f else -0.68f
+                    adlibIdx++
+                    tr.copy(
+                        role = role,
+                        routing = RoutingBus.VOC,
+                        volume = gain,
+                        pan = pan,
+                        sendReverb = 0.44f,
+                        sendDelay = 0.36f,
+                        fx = tr.fx.copy(
+                            tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 230f, warmthDb = -1.2f, presenceDb = 2.4f, airDb = 3.2f),
+                            compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -20f, ratio = 4.2f, attackMs = 2.5f, releaseMs = 95f, makeupDb = 2.0f),
+                            deEsser = tr.fx.deEsser.copy(enabled = true, freqHz = 6800f, thresholdDb = -23f, reduction = 0.58f)
+                        )
+                    )
+                }
+
+                TrackRole.CHORUS -> {
+                    val targetRms = 0.22f
+                    val gain = if (tr.clips.isEmpty()) 0.86f else (targetRms / rms * 0.86f).coerceIn(0.62f, 0.98f)
+                    val pan = when (chorusIdx % 3) {
+                        1 -> -0.32f
+                        2 -> 0.32f
+                        else -> 0f
+                    }
+                    chorusIdx++
+                    tr.copy(
+                        role = role,
+                        routing = RoutingBus.VOC,
+                        volume = gain,
+                        pan = pan,
+                        sendReverb = 0.30f,
+                        sendDelay = 0.20f,
+                        fx = tr.fx.copy(
+                            tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 135f, warmthDb = 0.8f, presenceDb = 2.8f, airDb = 3.0f),
+                            compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -19f, ratio = 4.0f, attackMs = 3.0f, releaseMs = 115f, makeupDb = 2.8f),
+                            deEsser = tr.fx.deEsser.copy(enabled = true, freqHz = 6600f, thresholdDb = -22f, reduction = 0.55f),
+                            chorus = tr.fx.chorus.copy(enabled = true, rateHz = 0.55f, depth = 0.35f, mix = 0.22f),
+                            vocalEnhancer = tr.fx.vocalEnhancer.copy(enabled = true, body = 0.32f, clarity = 0.60f, air = 0.68f, mix = 0.65f)
+                        )
+                    )
+                }
+
+                TrackRole.DRUMS -> {
+                    val targetRms = 0.20f
+                    val gain = if (tr.clips.isEmpty()) 0.80f else (targetRms / rms * 0.84f).coerceIn(0.55f, 0.92f)
+                    tr.copy(
+                        role = role,
+                        routing = RoutingBus.BEAT,
                         volume = gain,
                         pan = 0f,
                         sendReverb = 0.06f,
                         sendDelay = 0.0f,
                         fx = tr.fx.copy(
-                            compressor = tr.fx.compressor.copy(
-                                enabled = true,
-                                thresholdDb = -15f,
-                                ratio = 3.2f,
-                                attackMs = 8.0f,
-                                releaseMs = 90f,
-                                makeupDb = 1.5f
-                            ),
-                            oneKnobPunchy = tr.fx.oneKnobPunchy.copy(
-                                enabled = true,
-                                punch = 0.38f
-                            )
+                            compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -15f, ratio = 3.2f, attackMs = 8.0f, releaseMs = 90f, makeupDb = 1.5f),
+                            oneKnobPunchy = tr.fx.oneKnobPunchy.copy(enabled = true, punch = 0.38f)
                         )
                     )
                 }
 
-                isBass -> {
+                TrackRole.BASS -> {
                     val targetRms = 0.19f
-                    val gain = (targetRms / rms * 0.78f).coerceIn(0.52f, 0.88f)
+                    val gain = if (tr.clips.isEmpty()) 0.76f else (targetRms / rms * 0.78f).coerceIn(0.52f, 0.88f)
                     tr.copy(
+                        role = role,
+                        routing = RoutingBus.BEAT,
                         volume = gain,
                         pan = 0f,
                         sendReverb = 0.0f,
                         sendDelay = 0.0f,
                         fx = tr.fx.copy(
-                            eq4Band = tr.fx.eq4Band.copy(
-                                enabled = true,
-                                lowGainDb = 2.0f,
-                                lowMidGainDb = -1.0f,
-                                highMidGainDb = 0.5f,
-                                highGainDb = -2.0f
-                            )
+                            eq4Band = tr.fx.eq4Band.copy(enabled = true, lowGainDb = 2.0f, lowMidGainDb = -1.2f, highMidGainDb = 0.5f, highGainDb = -2.2f)
                         )
                     )
                 }
 
-                else -> {
-                    val targetRms = 0.15f
-                    val gain = (targetRms / rms * 0.68f).coerceIn(0.42f, 0.82f)
-                    val spreadPan = if (instrumentPanToggle % 2 == 0) -0.28f else 0.28f
-                    instrumentPanToggle++
-                    tr.copy(
-                        volume = gain,
-                        pan = spreadPan,
-                        sendReverb = 0.26f,
-                        sendDelay = 0.16f
-                    )
-                }
+                TrackRole.AUTO -> tr
             }
         }
     }
@@ -211,19 +350,20 @@ object SmartStudioDsp {
      * Fast on-device Auto Key & Scale Detector using zero-allocation autocorrelation
      * pitch-class histogram matching against Krumhansl Major/Minor profiles.
      */
-    fun detectKeyAndScale(tracks: List<StudioTrack>): Pair<Int, MusicalScale> {
+    fun detectKeyAndScale(tracks: List<StudioTrack>, preferredTrackId: String? = null): Pair<Int, MusicalScale> {
         val chroma = FloatArray(12)
         val majorProfile = floatArrayOf(6.35f, 2.23f, 3.48f, 2.33f, 4.38f, 4.09f, 2.52f, 5.19f, 2.39f, 3.66f, 2.29f, 2.88f)
         val minorProfile = floatArrayOf(6.33f, 2.68f, 3.52f, 5.38f, 2.60f, 3.53f, 2.54f, 4.75f, 3.98f, 2.69f, 3.34f, 3.17f)
 
-        val candidates = tracks.filter { !it.muted && it.clips.isNotEmpty() }
+        val preferred = preferredTrackId?.let { id -> tracks.filter { it.id == id && it.clips.isNotEmpty() } }.orEmpty()
+        val candidates = if (preferred.isNotEmpty()) preferred else tracks.filter { !it.muted && it.clips.isNotEmpty() }
         for (tr in candidates) {
             for (clip in tr.clips) {
                 val pcm = clip.samples
                 val sr = clip.sampleRate.coerceAtLeast(8000)
                 val win = 1024
                 if (pcm.size < win) continue
-                val step = (pcm.size / 18).coerceAtLeast(win)
+                val step = (pcm.size / 36).coerceAtLeast(win)
                 var pos = 0
                 while (pos + win <= pcm.size) {
                     val f0 = detectFramePitchHz(pcm, pos, win, sr)

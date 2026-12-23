@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.Intent
 import java.io.File
 import java.util.UUID
 import kotlin.math.round
@@ -28,6 +29,8 @@ class StudioViewModel : ViewModel() {
     private var autoSaveJob: Job? = null
     private var appContext: Context? = null
     private var didRestoreInitial = false
+    @Volatile
+    private var appInBackground = false
 
     private val _uiState = MutableStateFlow(
         run {
@@ -46,6 +49,10 @@ class StudioViewModel : ViewModel() {
         viewModelScope.launch {
             var lastWasActive = true
             while (true) {
+                if (appInBackground) {
+                    delay(400L)
+                    continue
+                }
                 val s = _uiState.value
                 val anyMonitor = s.tracks.any { it.monitor }
                 val active = s.isPlaying || s.isRecording || s.isMonitoring || anyMonitor || (s.settingsOpen && s.settingsTab == 0)
@@ -92,6 +99,11 @@ class StudioViewModel : ViewModel() {
             val list = ProjectStorage.listProjects(ctx)
             _uiState.update { it.copy(recentProjects = list) }
         }
+    }
+
+    fun setAppInBackground(inBackground: Boolean) {
+        appInBackground = inBackground
+        engine.setAppInBackground(inBackground)
     }
 
     fun autoSaveNow(context: Context? = appContext) {
@@ -403,11 +415,20 @@ class StudioViewModel : ViewModel() {
         pushState { it.copy(playheadSec = clamped) }
     }
     fun adjustBpm(delta: Int) = pushState { it.copy(bpm = (it.bpm + delta).coerceIn(50, 220)) }
-    fun toggleMetronome() = pushState { it.copy(metronomeEnabled = !it.metronomeEnabled) }
+    fun toggleMetronome() = pushState { st ->
+        val anyOn = st.metronomeEnabled || (st.isRecording && st.audioSettings.metronomeInRecord)
+        val next = !anyOn
+        st.copy(
+            metronomeEnabled = next,
+            audioSettings = if (!next) st.audioSettings.copy(metronomeInRecord = false) else st.audioSettings,
+            statusMessage = if (next) "Metronome ON" else "Metronome MUTED"
+        )
+    }
     fun toggleRecClick() = pushState { st ->
         val next = !st.audioSettings.metronomeInRecord
         st.copy(
             audioSettings = st.audioSettings.copy(metronomeInRecord = next),
+            metronomeEnabled = if (!next) false else st.metronomeEnabled,
             statusMessage = if (next) "Recording Click ON" else "Recording Click OFF (silent rec)"
         )
     }
@@ -473,7 +494,9 @@ class StudioViewModel : ViewModel() {
                     tracks = updatedTracks,
                     selectedClipId = clip?.id ?: st.selectedClipId,
                     statusMessage = if (clip != null) {
-                        "Recorded ${String.format("%.1f", clip.durationSec)}s (comp -${current.audioSettings.latencyOffsetMs.toInt()}ms)"
+                        val off = current.audioSettings.latencyOffsetMs.toInt()
+                        val syncNote = if (off == 0) "on beat" else "offset ${if (off > 0) "+" else ""}${off}ms"
+                        "Recorded ${String.format("%.1f", clip.durationSec)}s ($syncNote)"
                     } else "Take too short"
                 )
             }
@@ -573,9 +596,10 @@ class StudioViewModel : ViewModel() {
 
     fun runAutoMix() = pushState(recordUndo = true) { st ->
         val balanced = SmartStudioDsp.autoMixTracks(st.tracks)
+        val summary = SmartStudioDsp.summarizeAutoMix(balanced)
         st.copy(
             tracks = balanced,
-            statusMessage = "Auto Mix complete (levels, pan & vocal clarity balanced)"
+            statusMessage = summary
         )
     }
 
@@ -590,10 +614,11 @@ class StudioViewModel : ViewModel() {
 
     fun autoDetectVocalKey() {
         val snapshot = _uiState.value.tracks
+        val preferredId = _uiState.value.selectedTrackId
         viewModelScope.launch {
-            _uiState.update { it.copy(statusMessage = "Detecting song key...") }
+            _uiState.update { it.copy(statusMessage = "Analyzing recorded vocal key...") }
             val (root, scale) = withContext(Dispatchers.Default) {
-                SmartStudioDsp.detectKeyAndScale(snapshot)
+                SmartStudioDsp.detectKeyAndScale(snapshot, preferredTrackId = preferredId)
             }
             pushState { st ->
                 val updatedTracks = st.tracks.map { tr ->
@@ -601,9 +626,14 @@ class StudioViewModel : ViewModel() {
                         tr.copy(
                             fx = tr.fx.copy(
                                 grandTune = tr.fx.grandTune.copy(
+                                    enabled = true,
                                     rootNote = root,
                                     scale = scale,
                                     enabledNotes = scale.intervals
+                                ),
+                                vocalTuneLite = tr.fx.vocalTuneLite.copy(
+                                    rootNote = root,
+                                    scale = scale
                                 )
                             )
                         )
@@ -612,7 +642,7 @@ class StudioViewModel : ViewModel() {
                 val noteName = NOTE_NAMES.getOrElse(root) { "G" }
                 st.copy(
                     tracks = updatedTracks,
-                    statusMessage = "Detected Key: $noteName ${scale.label}"
+                    statusMessage = "Detected Key: $noteName ${scale.label} (locked)"
                 )
             }
         }
@@ -681,6 +711,17 @@ class StudioViewModel : ViewModel() {
         val curIdx = TRACK_PALETTE.indexOf(tr.colorHex)
         val nextColor = TRACK_PALETTE[(curIdx + 1) % TRACK_PALETTE.size]
         tr.copy(colorHex = nextColor)
+    }
+
+    fun cycleTrackRole(trackId: String) = updateTrack(trackId) { tr ->
+        val roles = TrackRole.entries
+        val next = roles[(roles.indexOf(tr.role) + 1) % roles.size]
+        val nextBus = when (next) {
+            TrackRole.INSTRUMENT, TrackRole.DRUMS, TrackRole.BASS -> RoutingBus.BEAT
+            TrackRole.LEAD_VOCAL, TrackRole.BACK_VOCAL, TrackRole.ADLIBS, TrackRole.CHORUS -> RoutingBus.VOC
+            TrackRole.AUTO -> tr.routing
+        }
+        tr.copy(role = next, routing = nextBus)
     }
 
     fun updateSelectedTrackFx(transform: (TrackFxChain) -> TrackFxChain) = pushState { st ->
@@ -802,15 +843,58 @@ class StudioViewModel : ViewModel() {
     }
 
     fun flexStretchClip(clipId: String, newDurationSec: Double) = pushState { st ->
-        val targetDur = newDurationSec.coerceIn(0.35, 60.0)
+        val targetDur = newDurationSec.coerceIn(0.35, 90.0)
         val updated = st.tracks.map { tr ->
             if (tr.clips.none { it.id == clipId }) tr else tr.copy(
                 clips = tr.clips.map { clip ->
-                    if (clip.id != clipId) clip else clip.copy(durationSec = targetDur)
+                    if (clip.id != clipId) clip else {
+                        val rawSourceDur = (clip.samples.size.toDouble() / clip.sampleRate.coerceAtLeast(8000) - clip.offsetSec)
+                            .coerceAtLeast(0.35)
+                        val nextStretch = (targetDur / rawSourceDur).toFloat().coerceIn(0.4f, 3.0f)
+                        clip.copy(durationSec = rawSourceDur * nextStretch, stretchRatio = nextStretch)
+                    }
                 }
             )
         }
         st.copy(tracks = updated, selectedClipId = clipId)
+    }
+
+    fun trimClipEdge(clipId: String, isLeft: Boolean, deltaSec: Double) = pushState { st ->
+        val updated = st.tracks.map { tr ->
+            if (tr.clips.none { it.id == clipId }) tr else tr.copy(
+                clips = tr.clips.map { clip ->
+                    if (clip.id != clipId) clip else {
+                        val sourceTotalSec = (clip.samples.size.toDouble() / clip.sampleRate.coerceAtLeast(8000)) *
+                            clip.stretchRatio.coerceIn(0.4f, 3.0f)
+                        if (isLeft) {
+                            val maxRightTrim = (clip.durationSec - 0.25).coerceAtLeast(0.0)
+                            val clampedDelta = deltaSec.coerceIn(-clip.offsetSec, maxRightTrim)
+                            val nextStart = (clip.startSec + clampedDelta).coerceAtLeast(0.0)
+                            val actualDelta = nextStart - clip.startSec
+                            val nextOffset = (clip.offsetSec + actualDelta / clip.stretchRatio.coerceIn(0.4f, 3.0f)).coerceAtLeast(0.0)
+                            val nextDur = (clip.durationSec - actualDelta).coerceAtLeast(0.25)
+                            clip.copy(startSec = nextStart, offsetSec = nextOffset, durationSec = nextDur)
+                        } else {
+                            val maxDur = (sourceTotalSec - clip.offsetSec * clip.stretchRatio.coerceIn(0.4f, 3.0f)).coerceAtLeast(0.25)
+                            val nextDur = (clip.durationSec + deltaSec).coerceIn(0.25, maxDur)
+                            clip.copy(durationSec = nextDur)
+                        }
+                    }
+                }
+            )
+        }
+        st.copy(tracks = updated, selectedClipId = clipId)
+    }
+
+    fun updateClipFadeForId(clipId: String, fadeInSec: Float, fadeOutSec: Float) = pushState { st ->
+        st.copy(tracks = st.tracks.map { tr ->
+            tr.copy(clips = tr.clips.map { c ->
+                if (c.id == clipId) {
+                    val maxFade = (c.durationSec * 0.5).toFloat().coerceAtLeast(0f)
+                    c.copy(fadeInSec = fadeInSec.coerceIn(0f, maxFade), fadeOutSec = fadeOutSec.coerceIn(0f, maxFade))
+                } else c
+            })
+        })
     }
 
     fun splitSelectedClip() = pushState(recordUndo = true) { st ->
@@ -996,38 +1080,61 @@ class StudioViewModel : ViewModel() {
             }
             val (pcm, sr) = decodedPair
             val clipName = result.second.substringBeforeLast(".")
+            val detectedRole = withContext(Dispatchers.Default) {
+                SmartStudioDsp.detectTrackRole(clipName, pcm, sr)
+            }
+            val detectedBus = when (detectedRole) {
+                TrackRole.INSTRUMENT, TrackRole.DRUMS, TrackRole.BASS -> RoutingBus.BEAT
+                else -> RoutingBus.VOC
+            }
             val curState = _uiState.value
-            val existingTargetId = curState.selectedTrackId.takeIf { id -> curState.tracks.any { it.id == id } }
-            val color = curState.tracks.find { it.id == existingTargetId }?.colorHex ?: TRACK_PALETTE[0]
+            val existingTarget = curState.tracks.find { it.id == curState.selectedTrackId }
+            val placeOnNewBeatTrack = existingTarget == null || (detectedRole == TrackRole.INSTRUMENT && existingTarget.clips.isNotEmpty())
+            val color = when (detectedRole) {
+                TrackRole.INSTRUMENT -> 0xFF0E7490L
+                TrackRole.DRUMS -> TRACK_PALETTE[1]
+                TrackRole.BASS -> TRACK_PALETTE[3]
+                else -> if (!placeOnNewBeatTrack && existingTarget != null) existingTarget.colorHex else TRACK_PALETTE[curState.tracks.size % TRACK_PALETTE.size]
+            }
             val clip = AudioClip(
                 name = clipName,
-                startSec = curState.playheadSec,
+                startSec = if (detectedRole == TrackRole.INSTRUMENT) 0.0 else curState.playheadSec,
                 durationSec = pcm.size.toDouble() / sr.toDouble(),
                 samples = pcm,
                 sampleRate = sr,
-                peaks = WavCodec.computePeaks(pcm, 128),
+                peaks = WavCodec.computePeaks(pcm, 160),
                 colorHex = color
             )
             pushState(recordUndo = true) { st ->
-                if (st.tracks.isEmpty() || existingTargetId == null) {
+                if (placeOnNewBeatTrack || st.tracks.isEmpty()) {
                     val newTrack = StudioTrack(
-                        name = clipName.take(16).ifBlank { "Audio 1" },
+                        name = clipName.take(16).ifBlank { if (detectedRole == TrackRole.INSTRUMENT) "Beat / Inst" else "Audio 1" },
                         colorHex = color,
-                        volume = 0.80f,
-                        routing = RoutingBus.MST,
+                        volume = if (detectedRole == TrackRole.INSTRUMENT) 0.72f else 0.84f,
+                        routing = detectedBus,
+                        role = detectedRole,
                         clips = listOf(clip)
                     )
                     st.copy(
                         tracks = st.tracks + newTrack,
                         selectedTrackId = newTrack.id,
                         selectedClipId = clip.id,
-                        statusMessage = "Imported ${clip.name}"
+                        statusMessage = "Imported ${clip.name} • Detected: ${detectedRole.label}"
                     )
                 } else {
+                    val targetId = existingTarget.id
                     st.copy(
-                        tracks = st.tracks.map { tr -> if (tr.id == existingTargetId) tr.copy(clips = tr.clips + clip) else tr },
+                        tracks = st.tracks.map { tr ->
+                            if (tr.id == targetId) {
+                                tr.copy(
+                                    clips = tr.clips + clip,
+                                    role = if (tr.role == TrackRole.AUTO) detectedRole else tr.role,
+                                    routing = if (tr.role == TrackRole.AUTO) detectedBus else tr.routing
+                                )
+                            } else tr
+                        },
                         selectedClipId = clip.id,
-                        statusMessage = "Imported ${clip.name}"
+                        statusMessage = "Imported ${clip.name} • Detected: ${detectedRole.label}"
                     )
                 }
             }
@@ -1040,14 +1147,19 @@ class StudioViewModel : ViewModel() {
 
     fun isMp3ExportSupported(): Boolean = WavCodec.isMp3EncoderAvailable()
 
-    fun exportMasterWav(context: Context, uri: Uri) = exportMaster(context, ExportFormat.WAV, uri)
+    fun exportMasterWav(context: Context, uri: Uri) = exportMaster(context, ExportFormat.WAV, ExportQuality.HIGH, uri)
 
-    fun exportMaster(context: Context, format: ExportFormat, uri: Uri) {
+    fun exportMaster(
+        context: Context,
+        format: ExportFormat,
+        quality: ExportQuality = ExportQuality.GRAND,
+        uri: Uri
+    ) {
         if (format == ExportFormat.MP3 && !WavCodec.isMp3EncoderAvailable()) {
             _uiState.update {
                 it.copy(
                     isExporting = false,
-                    statusMessage = "This device has no native MP3 encoder — choose M4A (AAC) or WAV"
+                    statusMessage = "This device has no native MP3 encoder — choose WAV or M4A (AAC)"
                 )
             }
             return
@@ -1056,23 +1168,22 @@ class StudioViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     isExporting = true,
-                    showExportDialog = false,
-                    statusMessage = "Rendering Master ${format.label}..."
+                    statusMessage = "Rendering ${format.label} (${quality.specLabel})..."
                 )
             }
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val (left, right, sr) = engine.renderStereoPcm(_uiState.value)
+                    val (left, right, sr) = engine.renderStereoPcmAtRate(_uiState.value, quality.sampleRate)
                     when (format) {
                         ExportFormat.WAV -> {
                             val out = context.contentResolver.openOutputStream(uri) ?: return@withContext false
-                            out.use { stream -> WavCodec.writeStereoWav(stream, left, right, sr) }
+                            out.use { stream -> WavCodec.writeStereoWav(stream, left, right, sr, quality.bitDepth) }
                             true
                         }
                         ExportFormat.M4A -> {
                             val tmp = File(context.cacheDir, "export_master_${System.currentTimeMillis()}.m4a")
                             try {
-                                val encoded = WavCodec.writeStereoM4a(tmp, left, right, sr, 256_000)
+                                val encoded = WavCodec.writeStereoM4a(tmp, left, right, sr, quality.bitRate)
                                 if (!encoded) return@withContext false
                                 val out = context.contentResolver.openOutputStream(uri) ?: return@withContext false
                                 tmp.inputStream().use { inp -> out.use { stream -> inp.copyTo(stream) } }
@@ -1083,7 +1194,7 @@ class StudioViewModel : ViewModel() {
                         }
                         ExportFormat.MP3 -> {
                             val out = context.contentResolver.openOutputStream(uri) ?: return@withContext false
-                            out.use { stream -> WavCodec.writeStereoMp3IfSupported(stream, left, right, sr, 192_000) }
+                            out.use { stream -> WavCodec.writeStereoMp3IfSupported(stream, left, right, sr, quality.bitRate) }
                         }
                     }
                 } catch (_: Throwable) { false }
@@ -1091,8 +1202,55 @@ class StudioViewModel : ViewModel() {
             _uiState.update {
                 it.copy(
                     isExporting = false,
-                    statusMessage = if (result) "Master ${format.label} exported successfully" else "${format.label} export failed"
+                    showExportDialog = if (result) false else it.showExportDialog,
+                    statusMessage = if (result) "Exported ${format.label} (${quality.title})" else "${format.label} export failed"
                 )
+            }
+        }
+    }
+
+    fun shareMaster(context: Context, fileName: String, format: ExportFormat, quality: ExportQuality) {
+        if (format == ExportFormat.MP3 && !WavCodec.isMp3EncoderAvailable()) {
+            _uiState.update { it.copy(statusMessage = "No native MP3 encoder — use WAV or M4A") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true, statusMessage = "Preparing share file...") }
+            val outFile = withContext(Dispatchers.IO) {
+                try {
+                    val shareDir = File(context.cacheDir, "shared_exports").apply { mkdirs() }
+                    val file = File(shareDir, fileName)
+                    val (left, right, sr) = engine.renderStereoPcmAtRate(_uiState.value, quality.sampleRate)
+                    val ok = when (format) {
+                        ExportFormat.WAV -> {
+                            file.outputStream().use { WavCodec.writeStereoWav(it, left, right, sr, quality.bitDepth) }
+                            true
+                        }
+                        ExportFormat.M4A -> WavCodec.writeStereoM4a(file, left, right, sr, quality.bitRate)
+                        ExportFormat.MP3 -> file.outputStream().use { WavCodec.writeStereoMp3IfSupported(it, left, right, sr, quality.bitRate) }
+                    }
+                    if (ok && file.exists()) file else null
+                } catch (_: Throwable) { null }
+            }
+            _uiState.update { it.copy(isExporting = false) }
+            if (outFile == null) {
+                _uiState.update { it.copy(statusMessage = "Share render failed") }
+                return@launch
+            }
+            try {
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    outFile
+                )
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = format.mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(sendIntent, "Share Master Mix"))
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(statusMessage = "File rendered — use EXPORT NOW to save") }
             }
         }
     }

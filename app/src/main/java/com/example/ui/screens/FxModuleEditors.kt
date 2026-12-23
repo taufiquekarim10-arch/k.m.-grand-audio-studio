@@ -50,7 +50,8 @@ fun FxModuleEditorContent(
     track: StudioTrack? = null,
     selectedClipId: String? = null,
     playheadSec: Double = 0.0,
-    onSeek: ((Double) -> Unit)? = null
+    onSeek: ((Double) -> Unit)? = null,
+    onAutoDetectKey: () -> Unit = {}
 ) {
     val grDb = meters.trackGrDb[trackId] ?: 0f
     val mbGr = meters.trackMbGr[trackId] ?: Triple(0f, 0f, 0f)
@@ -60,6 +61,7 @@ fun FxModuleEditorContent(
             p = chain.grandTune,
             meters = meters,
             onChange = { next -> onUpdateFx { it.copy(grandTune = next) } },
+            onAutoDetectKey = onAutoDetectKey,
             onOpenTunePro = onOpenTunePro
         )
         FxType.VOCAL_TUNE_LITE -> VocalTuneLiteEditor(
@@ -865,18 +867,20 @@ private fun GrandTuneInlineEditor(
     p: GrandTuneParams,
     meters: MeterSnapshot,
     onChange: (GrandTuneParams) -> Unit,
+    onAutoDetectKey: () -> Unit,
     onOpenTunePro: (Boolean) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         VocalTuneMeterBars(meters.detectedPitchNote, meters.detectedPitchHz, p.rootNote, p.scale, Modifier.fillMaxWidth().weight(1f))
         Row(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF2B2B2B)).border(1.dp, Color(0xFF3F3F3F)).padding(8.dp),
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF2B2B2B)).border(1.dp, Color(0xFF3F3F3F)).horizontalScroll(rememberScrollState()).padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             RotaryKnob("Retune", p.retuneTimeMs, 0f..250f, 25f, { onChange(p.copy(retuneTimeMs = it)) }, AccentAmber, 48.dp, "${p.retuneTimeMs.toInt()}ms")
             RotaryKnob("Amount", p.retuneAmount * 100f, 0f..100f, 100f, { onChange(p.copy(retuneAmount = it / 100f)) }, AccentAmber, 48.dp, "${(p.retuneAmount * 100).toInt()}%")
             RotaryKnob("Formant", p.formantCorr * 100f, 0f..100f, 100f, { onChange(p.copy(formantCorr = it / 100f)) }, AccentAmber, 48.dp, "${(p.formantCorr * 100).toInt()}%")
+            ToggleTag("AUTO KEY", true, AccentCyan, onAutoDetectKey)
             ToggleTag("Open Console", true, AccentAmber) { onOpenTunePro(false) }
             ToggleTag("Pitch Editor", false, AccentGreen) { onOpenTunePro(true) }
         }

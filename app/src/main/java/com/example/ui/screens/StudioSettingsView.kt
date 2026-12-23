@@ -367,20 +367,25 @@ private fun CalibrationTab(
         }
     }
 
-    SettingsCard("MANUAL RECORDING OFFSET") {
+    SettingsCard("MANUAL VOCAL TIMING ALIGN") {
+        Text(
+            text = "0 ms = inalingana na beat. (+) inasogeza sauti nyuma/mapema, (-) inachelewesha kidogo kama inawahi mbele ya beat.",
+            fontSize = 9.5.sp,
+            color = TextMuted
+        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Offset", fontSize = 10.sp, color = TextSecondary, modifier = Modifier.width(50.dp))
             HorizontalGrooveSlider(
-                value = io.latencyOffsetMs,
-                valueRange = 0f..250f,
+                value = io.latencyOffsetMs.coerceIn(-150f, 150f),
+                valueRange = -150f..150f,
                 onValueChange = { ms -> onUpdate(false) { it.copy(latencyOffsetMs = ms) } },
                 modifier = Modifier.weight(1f)
             )
-            Text("${io.latencyOffsetMs.toInt()} ms", fontSize = 10.5.sp, color = LcdText, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp))
+            Text(String.format("%+.0f ms", io.latencyOffsetMs), fontSize = 10.5.sp, color = LcdText, fontWeight = FontWeight.Bold, modifier = Modifier.width(58.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(18f to "USB / Wired", 42f to "Built-in Mic", 95f to "Headset", 160f to "Bluetooth").forEach { (ms, lbl) ->
-                OptionChip("$lbl (${ms.toInt()}ms)", kotlin.math.abs(io.latencyOffsetMs - ms) < 2f) {
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(-30f to "Later (-30ms)", 0f to "On Beat (0ms)", 18f to "Wired (18ms)", 42f to "Mic (42ms)", 95f to "Headset (95ms)").forEach { (ms, lbl) ->
+                OptionChip(lbl, kotlin.math.abs(io.latencyOffsetMs - ms) < 2f) {
                     onUpdate(false) { it.copy(latencyOffsetMs = ms) }
                 }
             }

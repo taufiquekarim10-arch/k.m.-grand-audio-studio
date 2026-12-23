@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -47,9 +48,35 @@ class AudioEngine {
 
     private val running = AtomicBoolean(false)
     private val playTestPulseFlag = AtomicBoolean(false)
+    @Volatile
+    private var appInBackground = false
+    @Volatile
+    private var focusPaused = false
+    @Volatile
+    private var focusTargetGain = 1.0f
+    @Volatile
+    private var focusHeld = false
+    private var audioFocusRequest: AudioFocusRequest? = null
     private var audioThread: Thread? = null
     private var captureThread: Thread? = null
     private var appContext: Context? = null
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                focusPaused = false
+                focusTargetGain = 1.0f
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                focusTargetGain = 0.28f
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                focusTargetGain = 0.0f
+                focusPaused = true
+            }
+        }
+    }
 
     private val snapshotRef = AtomicReference(StudioUiState())
     private val metersRef = AtomicReference(MeterSnapshot())
@@ -71,6 +98,14 @@ class AudioEngine {
     private var recordingLen = 0
     private var recordingStartSec = 0.0
     private var recordingTrackId: String? = null
+    private val recLiveBins = FloatArray(64)
+    @Volatile
+    private var recLiveCount = 0
+    @Volatile
+    private var recLiveTrackIdSnap: String? = null
+    @Volatile
+    private var recLiveStartSecSnap = 0.0
+    private var wasRecordingCapture = false
 
     private val trackProcessors = ConcurrentHashMap<String, TrackDspProcessor>()
     private var sendReverbProc = StereoReverbProcessor(48000)
@@ -105,6 +140,63 @@ class AudioEngine {
 
     fun attachContext(context: Context) {
         appContext = context.applicationContext
+    }
+
+    fun setAppInBackground(inBackground: Boolean) {
+        appInBackground = inBackground
+        if (!inBackground && focusPaused) {
+            // Returning to the app re-enables clean focus acquisition on next block
+            focusPaused = false
+            focusTargetGain = 1.0f
+        }
+    }
+
+    private fun requestAudioFocusIfNeeded() {
+        if (focusHeld) return
+        val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setWillPauseWhenDucked(false)
+                    .setAcceptsDelayedFocusGain(true)
+                    .setOnAudioFocusChangeListener(audioFocusListener)
+                    .build()
+                    .also { audioFocusRequest = it }
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    audioFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN
+                )
+            }
+            if (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                focusHeld = true
+                focusPaused = false
+                focusTargetGain = 1.0f
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun abandonAudioFocusIfHeld() {
+        if (!focusHeld) return
+        val am = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(audioFocusListener)
+            }
+        } catch (_: Throwable) {}
+        focusHeld = false
     }
 
     fun syncState(state: StudioUiState) {
@@ -225,6 +317,7 @@ class AudioEngine {
         try {
             captureThread?.join(700)
         } catch (_: InterruptedException) {}
+        abandonAudioFocusIfHeld()
         audioThread = null
         captureThread = null
         micActiveFlag.set(false)
@@ -234,11 +327,17 @@ class AudioEngine {
         synchronized(recordSamplesLock) {
             if (recordingLen < activeSampleRate / 10) {
                 recordingLen = 0
+                recordingTrackId = null
+                recLiveCount = 0
+                recLiveTrackIdSnap = null
+                recLiveBins.fill(0f)
                 return null
             }
             val data = recordingBuffer.copyOf(recordingLen)
             val dur = data.size.toDouble() / activeSampleRate.toDouble()
-            val compensatedStart = (recordingStartSec - (latencyOffsetMs.coerceIn(0f, 250f) / 1000.0))
+            // Signed offset: default 0ms lands strictly on the playback clock.
+            // Positive ms nudges earlier; negative ms nudges later.
+            val compensatedStart = (recordingStartSec - (latencyOffsetMs.coerceIn(-150f, 150f) / 1000.0))
                 .coerceAtLeast(0.0)
             val clip = AudioClip(
                 name = "Vocal Take",
@@ -246,11 +345,14 @@ class AudioEngine {
                 durationSec = dur,
                 samples = data,
                 sampleRate = activeSampleRate,
-                peaks = WavCodec.computePeaks(data, 128),
+                peaks = WavCodec.computePeaks(data, 160),
                 colorHex = TRACK_PALETTE[0]
             )
             recordingLen = 0
             recordingTrackId = null
+            recLiveCount = 0
+            recLiveTrackIdSnap = null
+            recLiveBins.fill(0f)
             return clip
         }
     }
@@ -457,8 +559,12 @@ class AudioEngine {
                 val state = snapshotRef.get()
                 val io = state.audioSettings
                 val anyTrackMonitor = state.tracks.any { it.monitor }
-                val needMic = state.isRecording || state.isMonitoring || anyTrackMonitor ||
-                    (state.settingsOpen && state.settingsTab == 0)
+                // Android 13 throttles/silences background mic capture which causes harsh HAL crackling.
+                // Pause AudioRecord cleanly whenever app is in background unless strictly foregrounded.
+                val needMic = !appInBackground && (
+                    state.isRecording || state.isMonitoring || anyTrackMonitor ||
+                        (state.settingsOpen && state.settingsTab == 0)
+                    )
 
                 if (!needMic) {
                     if (started) {
@@ -542,12 +648,18 @@ class AudioEngine {
                 }
                 ringWriteIdx.set(w)
 
-                // Store clean capture directly into the recording take buffer
+                // Store clean capture directly into the recording take buffer + live waveform telemetry
                 if (state.isRecording && writtenForRec > 0) {
                     synchronized(recordSamplesLock) {
-                        if (recordingTrackId == null) {
+                        if (!wasRecordingCapture || recordingTrackId == null) {
+                            recordingLen = 0
                             recordingTrackId = state.tracks.firstOrNull { it.armed }?.id ?: state.selectedTrackId
                             recordingStartSec = currentPlayheadSample.toDouble() / sr
+                            recLiveTrackIdSnap = recordingTrackId
+                            recLiveStartSecSnap = recordingStartSec
+                            recLiveCount = 0
+                            recLiveBins.fill(0f)
+                            wasRecordingCapture = true
                         }
                         if (recordingLen + read > recordingBuffer.size) {
                             val newSize = (recordingBuffer.size * 2).coerceAtMost(sr * 180)
@@ -558,12 +670,24 @@ class AudioEngine {
                         val writable = min(writtenForRec, recordingBuffer.size - recordingLen)
                         if (writable > 0) {
                             val startIdx = (w - writtenForRec + ringCap) and ringMask
+                            var chunkPeak = 0f
                             for (k in 0 until writable) {
-                                recordingBuffer[recordingLen + k] = micRing[(startIdx + k) and ringMask]
+                                val s = micRing[(startIdx + k) and ringMask]
+                                recordingBuffer[recordingLen + k] = s
+                                val a = abs(s)
+                                if (a > chunkPeak) chunkPeak = a
                             }
                             recordingLen += writable
+                            if (recLiveCount < recLiveBins.size) {
+                                recLiveBins[recLiveCount++] = chunkPeak.coerceIn(0f, 1f)
+                            } else {
+                                System.arraycopy(recLiveBins, 1, recLiveBins, 0, recLiveBins.size - 1)
+                                recLiveBins[recLiveBins.size - 1] = chunkPeak.coerceIn(0f, 1f)
+                            }
                         }
                     }
+                } else if (!state.isRecording && wasRecordingCapture) {
+                    wasRecordingCapture = false
                 }
             }
         } finally {
@@ -585,11 +709,12 @@ class AudioEngine {
         val blockSize = activeBlockSize.coerceIn(256, 2048)
 
         // Rock-solid 16-bit stereo PCM buffer matched to hardware native sample rate (zero crackle on Android 13)
+        // Extra headroom prevents crackling when leaving the app to reply to messages.
         val min16 = AudioTrack.getMinBufferSize(
             sr, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(blockSize * 4)
-        val bufferBytes = max(min16, blockSize * 4 * 4)
-        val track = createStudioAudioTrack(
+        val bufferBytes = max(min16 * 2, blockSize * 4 * 8)
+        var track = createStudioAudioTrack(
             sr, AudioFormat.CHANNEL_OUT_STEREO, bufferBytes, useFloat = false, settings = startSettings
         )
 
@@ -616,6 +741,8 @@ class AudioEngine {
         var lastMeterPublishMs = 0L
         var lastUnderrunCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) track.underrunCount else 0
         var underrunCheckTick = 0
+        var wasInBackground = appInBackground
+        var outputEnv = 1.0f
 
         // Pre-calculate smooth 1-pole 6.5kHz LPF coefficient for speaker feedback suppression
         val spkLpfAlpha = (1f - exp(-2f * PI.toFloat() * 6500f / sr.toFloat())).coerceIn(0.1f, 0.9f)
@@ -639,14 +766,19 @@ class AudioEngine {
                     hasExternalOut = isHeadphonesOrExternalOut()
                 }
 
-                val anyTrackMonitor = state.tracks.any { it.monitor }
-                val needMicInput = state.isRecording || state.isMonitoring || anyTrackMonitor ||
-                    (state.settingsOpen && state.settingsTab == 0)
-                val activeAudio = state.isPlaying || state.isRecording || state.isMonitoring ||
-                    anyTrackMonitor || state.countInBeatsRemaining > 0 || pulseSamplesLeft > 0 ||
-                    (state.settingsOpen && state.settingsTab == 0)
+                val inBg = appInBackground
+                val anyTrackMonitor = !inBg && state.tracks.any { it.monitor }
+                val needMicInput = !inBg && (
+                    state.isRecording || state.isMonitoring || anyTrackMonitor ||
+                        (state.settingsOpen && state.settingsTab == 0)
+                    )
+                val activeAudio = !focusPaused && (
+                    state.isPlaying || (!inBg && state.isRecording) || (!inBg && state.isMonitoring) ||
+                        anyTrackMonitor || state.countInBeatsRemaining > 0 || pulseSamplesLeft > 0 ||
+                        (!inBg && state.settingsOpen && state.settingsTab == 0)
+                    )
 
-                if (!activeAudio && io.idlePowerSaver) {
+                if (!activeAudio && (io.idlePowerSaver || focusPaused)) {
                     if (!wasIdle) {
                         if (trackPlaying) {
                             try {
@@ -655,47 +787,75 @@ class AudioEngine {
                             } catch (_: Throwable) {}
                             trackPlaying = false
                         }
+                        if (!focusPaused) abandonAudioFocusIfHeld()
                         monRamp = 0f
                         lastSmoothMic = 0f
                         feedbackEnv = 0f
+                        outputEnv = 0f
                         micPrimed = false
-                        metersRef.set(MeterSnapshot())
+                        if (!inBg) metersRef.set(MeterSnapshot())
                         wasIdle = true
                     }
-                    try { Thread.sleep(16) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(if (inBg) 28 else 16) } catch (_: InterruptedException) { break }
                     continue
                 }
 
+                // Dynamically expand AudioTrack buffer to full hardware capacity in background
+                // so Android 13 CPU throttling cannot starve playback into harsh crackling!
+                if (inBg != wasInBackground) {
+                    wasInBackground = inBg
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        try {
+                            val targetFrames = if (inBg) {
+                                track.bufferCapacityInFrames
+                            } else if (io.lowLatencyMode) {
+                                max(queryNativeBurst() * 6, 1024).coerceAtMost(track.bufferCapacityInFrames)
+                            } else {
+                                (bufferBytes / 4).coerceAtMost(track.bufferCapacityInFrames)
+                            }
+                            track.setBufferSizeInFrames(targetFrames)
+                            activeBufferFrames = track.bufferSizeInFrames
+                        } catch (_: Throwable) {}
+                    }
+                    if (inBg) {
+                        // Gentle reset of live mic smoothing when switching away to reply to messages
+                        micPrimed = false
+                        monRamp = 0f
+                        lastSmoothMic = 0f
+                    }
+                }
+
                 if (!trackPlaying) {
-                    // Pre-roll 2 clean blocks of silence before track.play() so DMA never wakes dry!
+                    requestAudioFocusIfNeeded()
+                    // Pre-roll 3 clean blocks of silence before track.play() so DMA never wakes dry!
+                    writePcmChecked(track, silencePcm, silencePcm.size)
                     writePcmChecked(track, silencePcm, silencePcm.size)
                     writePcmChecked(track, silencePcm, silencePcm.size)
                     try { track.play() } catch (_: Throwable) {}
                     trackPlaying = true
+                    outputEnv = 0f
                 }
                 wasIdle = false
 
-                activeLowLatency = io.lowLatencyMode
+                activeLowLatency = io.lowLatencyMode && !inBg
                 activeBufferFrames = track.bufferSizeInFrames
 
-                // Track underruns cleanly & self-heal if user manually enabled experimental FastMixer
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ++underrunCheckTick >= 30) {
+                // Track underruns cleanly & self-heal in BOTH low-latency and normal/background modes
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ++underrunCheckTick >= 24) {
                     underrunCheckTick = 0
                     val ur = track.underrunCount
                     activeUnderruns = ur
-                    if (io.lowLatencyMode && ur > lastUnderrunCount) {
-                        lastUnderrunCount = ur
+                    if (ur > lastUnderrunCount) {
                         val cap = track.bufferCapacityInFrames
                         val cur = track.bufferSizeInFrames
                         val nativeBurst = queryNativeBurst()
                         if (cur < cap) {
-                            val next = (cur + nativeBurst * 2).coerceAtMost(cap)
+                            val next = (cur + nativeBurst * 3).coerceAtMost(cap)
                             try { track.setBufferSizeInFrames(next) } catch (_: Throwable) {}
                             activeBufferFrames = track.bufferSizeInFrames
                         }
-                    } else {
-                        lastUnderrunCount = ur
                     }
+                    lastUnderrunCount = ur
                 }
 
                 // Sync capture session resets safely from the playback thread (single-owner ringReadIdx!)
@@ -980,34 +1140,65 @@ class AudioEngine {
                 // Master Bus DSP
                 masterProc.processBlock(mixL, mixR, blockSize, state.master)
 
-                // Final NaN sanitizer + transparent true-peak limiter (zero distortion below 0.85)
+                // Final NaN sanitizer + smooth focus/lifecycle gain ramp + transparent true-peak limiter
+                val targetEnv = focusTargetGain.coerceIn(0f, 1f)
+                val envStep = 1f / (sr * 0.014f).coerceAtLeast(128f)
                 for (i in 0 until blockSize) {
-                    val sL = if (mixL[i].isFinite()) softKneeLimit(mixL[i], 0.96f) else 0f
-                    val sR = if (mixR[i].isFinite()) softKneeLimit(mixR[i], 0.96f) else 0f
+                    if (outputEnv < targetEnv) {
+                        outputEnv = (outputEnv + envStep).coerceAtMost(targetEnv)
+                    } else if (outputEnv > targetEnv) {
+                        outputEnv = (outputEnv - envStep).coerceAtLeast(targetEnv)
+                    }
+                    val g = outputEnv
+                    val sL = if (mixL[i].isFinite()) softKneeLimit(mixL[i] * g, 0.96f) else 0f
+                    val sR = if (mixR[i].isFinite()) softKneeLimit(mixR[i] * g, 0.96f) else 0f
                     outFloat[i * 2] = sL
                     outFloat[i * 2 + 1] = sR
                 }
-                writeBlockToTrack(track, outFloat, outPcm, blockSize)
-
-                val nowMs = System.currentTimeMillis()
-                if (nowMs - lastMeterPublishMs >= 50L) {
-                    lastMeterPublishMs = nowMs
-                    metersRef.set(
-                        MeterSnapshot(
-                            trackPeaks = HashMap(reusableTrackPeaks),
-                            trackGrDb = HashMap(reusableTrackGr),
-                            trackMbGr = HashMap(reusableTrackMbGr),
-                            masterPeakL = masterProc.peakL.coerceIn(0f, 1f),
-                            masterPeakR = masterProc.peakR.coerceIn(0f, 1f),
-                            masterRmsL = masterProc.rmsL.coerceIn(0f, 1f),
-                            masterRmsR = masterProc.rmsR.coerceIn(0f, 1f),
-                            masterGrDb = masterProc.grDb,
-                            correlation = masterProc.correlation,
-                            detectedPitchNote = pitchNote,
-                            detectedPitchHz = pitchHz,
-                            inputPeak = inputPeak
-                        )
+                val wroteOk = writeBlockToTrack(track, outFloat, outPcm, blockSize)
+                if (!wroteOk && running.get()) {
+                    // Cleanly recreate AudioTrack on Android 13 route switch / ERROR_DEAD_OBJECT
+                    try { track.stop(); track.release() } catch (_: Throwable) {}
+                    track = createStudioAudioTrack(
+                        sr, AudioFormat.CHANNEL_OUT_STEREO, bufferBytes, useFloat = false, settings = io
                     )
+                    if (inBg && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        try { track.setBufferSizeInFrames(track.bufferCapacityInFrames) } catch (_: Throwable) {}
+                    }
+                    trackPlaying = false
+                    outputEnv = 0f
+                    try { Thread.sleep(25) } catch (_: InterruptedException) { break }
+                    continue
+                }
+
+                // Skip HashMap allocations & UI meter updates while app is in background (eliminates GC crackling!)
+                if (!inBg) {
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastMeterPublishMs >= 50L) {
+                        lastMeterPublishMs = nowMs
+                        val liveRec = state.isRecording && recLiveTrackIdSnap != null
+                        val livePeaks = if (liveRec && recLiveCount > 0) recLiveBins.copyOf(recLiveCount) else FloatArray(0)
+                        metersRef.set(
+                            MeterSnapshot(
+                                trackPeaks = HashMap(reusableTrackPeaks),
+                                trackGrDb = HashMap(reusableTrackGr),
+                                trackMbGr = HashMap(reusableTrackMbGr),
+                                masterPeakL = masterProc.peakL.coerceIn(0f, 1f),
+                                masterPeakR = masterProc.peakR.coerceIn(0f, 1f),
+                                masterRmsL = masterProc.rmsL.coerceIn(0f, 1f),
+                                masterRmsR = masterProc.rmsR.coerceIn(0f, 1f),
+                                masterGrDb = masterProc.grDb,
+                                correlation = masterProc.correlation,
+                                detectedPitchNote = pitchNote,
+                                detectedPitchHz = pitchHz,
+                                inputPeak = inputPeak,
+                                isActivelyRecording = liveRec,
+                                recordingStartSec = recLiveStartSecSnap,
+                                recordingTrackId = recLiveTrackIdSnap,
+                                recordingLivePeaks = livePeaks
+                            )
+                        )
+                    }
                 }
 
                 if (playing) {
@@ -1024,6 +1215,7 @@ class AudioEngine {
                 }
             }
         } finally {
+            abandonAudioFocusIfHeld()
             try { track.stop(); track.release() } catch (_: Throwable) {}
         }
     }
@@ -1033,25 +1225,35 @@ class AudioEngine {
         outFloat: FloatArray,
         outPcm: ShortArray,
         blockSize: Int
-    ) {
+    ): Boolean {
         val count = blockSize * 2
         for (i in 0 until count) {
             val v = outFloat[i]
             outPcm[i] = if (v.isFinite()) (v.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort() else 0
         }
-        writePcmChecked(track, outPcm, count)
+        return writePcmChecked(track, outPcm, count)
     }
 
-    private fun writePcmChecked(track: AudioTrack, buf: ShortArray, count: Int) {
+    private fun writePcmChecked(track: AudioTrack, buf: ShortArray, count: Int): Boolean {
         var offset = 0
+        var retries = 0
         while (offset < count && running.get()) {
             val written = track.write(buf, offset, count - offset)
-            if (written <= 0) {
-                try { Thread.sleep(2) } catch (_: InterruptedException) { return }
-                break
+            if (written == AudioTrack.ERROR_DEAD_OBJECT || written == AudioTrack.ERROR_INVALID_OPERATION) {
+                return false
             }
+            if (written < 0) {
+                return false
+            }
+            if (written == 0) {
+                if (++retries > 8) return true
+                try { Thread.sleep(2) } catch (_: InterruptedException) { return false }
+                continue
+            }
+            retries = 0
             offset += written
         }
+        return true
     }
 
     /**
@@ -1105,7 +1307,8 @@ class AudioEngine {
             val to = min(startSample + count, clipEnd)
             val src = clip.samples
             if (src.isEmpty()) continue
-            val ratio = clip.sampleRate.toDouble() / srD
+            val stretch = clip.stretchRatio.coerceIn(0.4f, 3.0f).toDouble()
+            val ratio = (clip.sampleRate.toDouble() / srD) / stretch
             val clipLenSamples = (clipEnd - clipStart).coerceAtLeast(1L)
             val minMicroFade = (sr * 0.001).toLong().coerceAtLeast(16L)
             val fadeInSamp = max((clip.fadeInSec * srD).toLong().coerceAtLeast(0L), minMicroFade)
@@ -1220,8 +1423,19 @@ class AudioEngine {
         return Triple(left, right, sr)
     }
 
-    fun renderToWav(state: StudioUiState, outStream: OutputStream) {
-        val (left, right, sr) = renderStereoPcm(state)
-        WavCodec.writeStereoWav(outStream, left, right, sr)
+    fun renderStereoPcmAtRate(state: StudioUiState, targetSampleRate: Int): Triple<FloatArray, FloatArray, Int> {
+        val (left, right, srcSr) = renderStereoPcm(state)
+        val dstSr = targetSampleRate.coerceIn(44100, 96000)
+        if (dstSr == srcSr) return Triple(left, right, srcSr)
+        return Triple(
+            WavCodec.resampleFloat(left, srcSr, dstSr),
+            WavCodec.resampleFloat(right, srcSr, dstSr),
+            dstSr
+        )
+    }
+
+    fun renderToWav(state: StudioUiState, outStream: OutputStream, targetSampleRate: Int = 44100, bitDepth: Int = 16) {
+        val (left, right, sr) = renderStereoPcmAtRate(state, targetSampleRate)
+        WavCodec.writeStereoWav(outStream, left, right, sr, bitDepth)
     }
 }

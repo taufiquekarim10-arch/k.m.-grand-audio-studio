@@ -89,15 +89,16 @@ internal fun computeClipBars(clip: AudioClip, barCount: Int = 96): FloatArray {
  * Lightweight autocorrelation-free zero-crossing pitch note extractor so the Pitch Editor
  * shows real note blocks aligned directly over the user's actual audio clip!
  */
-internal fun extractPitchBlocksFromClip(clip: AudioClip, maxSegments: Int = 18): List<PitchNoteBlock> {
+internal fun extractPitchBlocksFromClip(clip: AudioClip, maxSegments: Int = 24): List<PitchNoteBlock> {
     val samples = clip.samples
     if (samples.size < 2048 || clip.durationSec <= 0.1) return emptyList()
     val sr = clip.sampleRate.coerceAtLeast(16000)
-    val segCount = maxSegments.coerceIn(6, 24)
-    val segLen = samples.size / segCount
+    // Pick musical note-sized slices (~0.28s) instead of stretching huge blocks across long clips
+    val targetSlices = (clip.durationSec / 0.28).roundToInt().coerceIn(8, maxSegments.coerceIn(12, 30))
+    val segLen = samples.size / targetSlices
     val blocks = mutableListOf<PitchNoteBlock>()
 
-    for (s in 0 until segCount) {
+    for (s in 0 until targetSlices) {
         val start = s * segLen
         val end = min(samples.size, start + segLen)
         var energy = 0.0
@@ -118,7 +119,7 @@ internal fun extractPitchBlocksFromClip(clip: AudioClip, maxSegments: Int = 18):
         blocks += PitchNoteBlock(
             id = "${clip.id}_n_$s",
             startSec = (start.toFloat() / sr),
-            durationSec = durSec.toFloat().coerceAtLeast(0.08f),
+            durationSec = durSec.toFloat().coerceIn(0.08f, 0.42f),
             midiNote = midi
         )
     }
@@ -195,15 +196,14 @@ internal fun ClipPitchPreviewStrip(
         }
 
         if (clip != null) {
-            val bars = remember(clip.id, clip.samples.size, clip.peaks.size) { computeClipBars(clip, 100) }
-            val clipColor = Color(clip.colorHex)
+            val bars = remember(clip.id, clip.samples.size, clip.peaks.size) { computeClipBars(clip, 40) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(34.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(Color(0xFF0A0D14))
-                    .border(0.75.dp, clipColor.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                    .border(0.75.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
                     .pointerInput(clip.id, clip.startSec, clip.durationSec) {
                         detectTapGestures { pos ->
                             val frac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -211,26 +211,26 @@ internal fun ClipPitchPreviewStrip(
                         }
                     }
             ) {
-                Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 3.dp)) {
+                Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp)) {
                     val cy = size.height / 2f
-                    val step = size.width / bars.size
+                    val gap = 2.5.dp.toPx()
+                    val barW = ((size.width - gap * (bars.size - 1)) / bars.size).coerceAtLeast(2f)
                     bars.forEachIndexed { i, amp ->
-                        val h = (amp * size.height * 0.92f).coerceAtLeast(2f)
-                        val x = i * step + step * 0.5f
-                        drawLine(
-                            color = clipColor.copy(alpha = 0.88f),
-                            start = Offset(x, cy - h / 2f),
-                            end = Offset(x, cy + h / 2f),
-                            strokeWidth = (step * 0.66f).coerceAtLeast(1.5f),
-                            cap = StrokeCap.Round
+                        val h = (amp * size.height * 0.68f).coerceIn(3f, size.height * 0.72f)
+                        val x = i * (barW + gap)
+                        drawRoundRect(
+                            color = accentColor.copy(alpha = 0.48f + amp * 0.42f),
+                            topLeft = Offset(x, cy - h / 2f),
+                            size = Size(barW, h),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
                         )
                     }
-                    // Real playhead line showing EXACT tuning position inside the clip
+                    // Compact playhead indicator matching Grand Tune style
                     val rel = ((playheadSec - clip.startSec) / clip.durationSec.coerceAtLeast(0.05)).toFloat()
                     if (rel in 0f..1f) {
                         val px = rel * size.width
-                        drawLine(Color(0xFF6EA8FE), Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
-                        drawCircle(Color(0xFFE5F1FF), radius = 3.dp.toPx(), center = Offset(px, 3.dp.toPx()))
+                        drawLine(AccentGreen, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                        drawCircle(AccentGreen, radius = 2.5.dp.toPx(), center = Offset(px, 2.5.dp.toPx()))
                     }
                 }
             }
@@ -522,7 +522,7 @@ private fun PitchEditorScreen(
 ) {
     // Extract real note blocks from the actual clip waveform; allow user vertical dragging locally + global fallback
     val initialClipBlocks = remember(clip?.id, clip?.samples?.size) {
-        if (clip != null) extractPitchBlocksFromClip(clip, 18) else emptyList()
+        if (clip != null) extractPitchBlocksFromClip(clip, 24) else emptyList()
     }
     var localOffsets by remember(clip?.id) { mutableStateOf(mapOf<String, Int>()) }
     val displayBlocks = if (initialClipBlocks.isNotEmpty()) {
@@ -531,7 +531,7 @@ private fun PitchEditorScreen(
 
     val totalSec = (clip?.durationSec?.toFloat() ?: 7.0f).coerceIn(1.5f, 60f)
     val clipBars = remember(clip?.id, clip?.samples?.size, clip?.peaks?.size) {
-        if (clip != null) computeClipBars(clip, 120) else FloatArray(0)
+        if (clip != null) computeClipBars(clip, 44) else FloatArray(0)
     }
 
     Column(modifier = modifier.fillMaxSize().background(Color(0xFF0E121B))) {
@@ -688,55 +688,60 @@ private fun PitchEditorScreen(
                             drawLine(Color(0xFF29344A), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
                         }
 
-                        // REAL audio clip waveform silhouette behind draggable pitch notes!
+                        // Compact centered Grand Tune-style rounded amber bars behind note blocks
                         if (clipBars.isNotEmpty()) {
-                            val step = size.width / clipBars.size
+                            val gap = 3.dp.toPx()
+                            val barW = ((size.width - gap * (clipBars.size - 1)) / clipBars.size).coerceAtLeast(2f)
                             val cy = size.height / 2f
                             clipBars.forEachIndexed { i, amp ->
-                                val h = amp * size.height * 0.85f
-                                val x = i * step + step * 0.5f
-                                drawLine(
-                                    color = clipColor.copy(alpha = 0.24f),
-                                    start = Offset(x, cy - h / 2f),
-                                    end = Offset(x, cy + h / 2f),
-                                    strokeWidth = (step * 0.65f).coerceAtLeast(1.5f)
+                                val h = (amp * size.height * 0.36f).coerceIn(4f, size.height * 0.40f)
+                                val x = i * (barW + gap)
+                                drawRoundRect(
+                                    color = AccentAmber.copy(alpha = 0.14f + amp * 0.14f),
+                                    topLeft = Offset(x, cy - h / 2f),
+                                    size = Size(barW, h),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
                                 )
                             }
                         }
 
-                        // Yellow corrected curve & dark raw contour connecting note blocks
-                        val corrPath = Path(); val rawPath = Path()
-                        displayBlocks.forEachIndexed { idx, b ->
-                            val bx = ((b.startSec + b.durationSec * 0.5f) / totalSec) * size.width
-                            val by = ((maxMidi - b.midiNote + 0.5f) / midiSpan) * size.height
-                            if (idx == 0) {
-                                corrPath.moveTo(bx, by)
-                                rawPath.moveTo(bx, by + 5.dp.toPx())
-                            } else {
-                                corrPath.lineTo(bx, by)
-                                rawPath.lineTo(bx, by + (if (idx % 2 == 0) -7f else 8f).dp.toPx())
+                        // Short, clean amber pitch guide lines only between nearby consecutive notes
+                        for (idx in 0 until displayBlocks.size - 1) {
+                            val a = displayBlocks[idx]
+                            val b = displayBlocks[idx + 1]
+                            val gapSec = b.startSec - (a.startSec + a.durationSec)
+                            if (gapSec <= 0.55f) {
+                                val ax = ((a.startSec + a.durationSec) / totalSec) * size.width
+                                val ay = ((maxMidi - a.midiNote + 0.5f) / midiSpan) * size.height
+                                val bx = (b.startSec / totalSec) * size.width
+                                val by = ((maxMidi - b.midiNote + 0.5f) / midiSpan) * size.height
+                                drawLine(
+                                    color = AccentGoldBright.copy(alpha = 0.55f),
+                                    start = Offset(ax, ay),
+                                    end = Offset(bx, by),
+                                    strokeWidth = 1.4.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
                             }
                         }
-                        drawPath(rawPath, Color.Black.copy(alpha = 0.7f), style = Stroke(width = 1.6.dp.toPx()))
-                        drawPath(corrPath, Color(0xFFFFD866), style = Stroke(width = 2.dp.toPx()))
 
                         // Live Playhead line synced to the real clip position
                         val relPlay = ((playheadSec - (clip?.startSec ?: 0.0)) / totalSec).toFloat()
                         if (relPlay in 0f..1f) {
                             val px = relPlay * size.width
-                            drawLine(Color(0xFF6EA8FE), Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.5.dp.toPx())
+                            drawLine(AccentGreen, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
                         }
                     }
 
-                    // Draggable Champagne-Gold Note Blocks directly over the real clip waveform!
+                    // Compact draggable Champagne-Gold Note Blocks matching Grand Tune style
                     displayBlocks.forEach { block ->
                         val rowIdx = (maxMidi - block.midiNote).coerceIn(0, midiSpan.toInt() - 1)
                         var dragAccum by remember(block.id) { mutableFloatStateOf(0f) }
                         Box(
                             modifier = Modifier
                                 .offset(x = pxPerSec * block.startSec, y = laneH * rowIdx + 1.dp)
-                                .width((pxPerSec * block.durationSec).coerceAtLeast(22.dp))
-                                .height(laneH - 2.dp)
+                                .width((pxPerSec * block.durationSec).coerceIn(22.dp, 64.dp))
+                                .height((laneH - 2.dp).coerceAtLeast(14.dp))
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(AccentAmber)
                                 .border(1.dp, Color(0xFF151820), RoundedCornerShape(4.dp))

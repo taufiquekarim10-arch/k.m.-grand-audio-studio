@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -65,6 +71,9 @@ fun ArrangeView(
     onSelectClip: (String?) -> Unit,
     onMoveClipToTrack: (String, Double, Int) -> Unit,
     onFlexStretchClip: (String, Double) -> Unit = { _, _ -> },
+    onTrimClipEdge: (String, Boolean, Double) -> Unit = { _, _, _ -> },
+    onUpdateClipFadeForId: (String, Float, Float) -> Unit = { _, _, _ -> },
+    onCycleTrackRole: (String) -> Unit = {},
     onSeek: (Double) -> Unit,
     onSetLoopRegion: (Double, Double) -> Unit,
     onCycleAutomationMode: () -> Unit,
@@ -128,6 +137,14 @@ fun ArrangeView(
     val selectedClip = remember(state.selectedClipId, state.tracks) {
         state.tracks.flatMap { it.clips }.find { it.id == state.selectedClipId }
     }
+
+    val pulseInf = rememberInfiniteTransition(label = "rec_pulse")
+    val recPulseAlpha by pulseInf.animateFloat(
+        initialValue = 0.40f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "rec_pulse_alpha"
+    )
 
     Box(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -495,14 +512,31 @@ fun ArrangeView(
                                 }
                                 Text(
                                     text = track.name,
-                                    fontSize = 9.sp,
-                                    lineHeight = 11.sp,
+                                    fontSize = 8.5.sp,
+                                    lineHeight = 10.sp,
                                     fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isSel) TextPrimary else TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(Color(track.role.accentHex).copy(alpha = 0.24f))
+                                        .border(0.6.dp, Color(track.role.accentHex).copy(alpha = 0.8f), RoundedCornerShape(3.dp))
+                                        .clickable { onCycleTrackRole(track.id) }
+                                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                                        .testTag("track_role_badge_${idx}")
+                                ) {
+                                    Text(
+                                        text = track.role.badge,
+                                        fontSize = 5.8.sp,
+                                        lineHeight = 6.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(track.role.accentHex)
+                                    )
+                                }
                             }
 
                             // Row 2: M | S (cleanly sized, zero clipping!)
@@ -780,8 +814,90 @@ fun ArrangeView(
                                         },
                                         onFlexStretch = { newDur ->
                                             onFlexStretchClip(clip.id, newDur)
+                                        },
+                                        onTrimEdge = { isLeft, deltaSec ->
+                                            onTrimClipEdge(clip.id, isLeft, deltaSec)
+                                        },
+                                        onFadeChange = { fIn, fOut ->
+                                            onUpdateClipFadeForId(clip.id, fIn, fOut)
                                         }
                                     )
+                                }
+
+                                // Cubasis-style Live Recording Region & Moving Waveform while actively recording
+                                val recTargetId = state.meters.recordingTrackId
+                                    ?: state.tracks.firstOrNull { it.armed }?.id
+                                    ?: state.selectedTrackId
+                                if (state.isRecording && track.id == recTargetId) {
+                                    val recStart = if (state.meters.isActivelyRecording) state.meters.recordingStartSec else state.playheadSec
+                                    val recDur = (state.playheadSec - recStart).coerceAtLeast(0.18)
+                                    val recWidthDp = (dpPerSec * recDur.toFloat()).coerceAtLeast(18.dp)
+                                    val liveBins = state.meters.recordingLivePeaks
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = dpPerSec * recStart.toFloat(), y = 1.dp)
+                                            .width(recWidthDp)
+                                            .height(rowHeight - 2.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        AccentRed.copy(alpha = 0.58f),
+                                                        AccentRed.copy(alpha = 0.28f)
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                width = 1.6.dp,
+                                                color = AccentRed.copy(alpha = recPulseAlpha),
+                                                shape = RoundedCornerShape(4.dp)
+                                            )
+                                            .testTag("live_recording_region")
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize().padding(top = 15.dp, bottom = 3.dp)) {
+                                            val w = size.width
+                                            val h = size.height
+                                            val cy = h / 2f
+                                            if (liveBins.isNotEmpty()) {
+                                                val step = w / liveBins.size.toFloat()
+                                                val bw = (step * 0.65f).coerceAtLeast(1.5f)
+                                                for (i in liveBins.indices) {
+                                                    val amp = liveBins[i].coerceIn(0.05f, 1f)
+                                                    val bh = amp * h * 0.88f
+                                                    drawRect(
+                                                        color = Color.White.copy(alpha = 0.88f),
+                                                        topLeft = Offset(i * step, cy - bh / 2f),
+                                                        size = Size(bw, bh)
+                                                    )
+                                                }
+                                            } else {
+                                                drawLine(Color.White.copy(alpha = 0.6f), Offset(0f, cy), Offset(w, cy), 1.5.dp.toPx())
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(14.dp)
+                                                .background(AccentRed.copy(alpha = 0.85f))
+                                                .padding(horizontal = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.White.copy(alpha = recPulseAlpha))
+                                            )
+                                            Text(
+                                                text = "REC ${String.format("%.1f", recDur)}s",
+                                                color = Color.White,
+                                                fontSize = 7.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (state.automationMode != AutomationMode.OFF) {
@@ -817,14 +933,24 @@ fun ArrangeView(
                         }
                     }
 
-                    // Crisp Gold Playhead Line across timeline
+                    // Crisp Gold Playhead Line (pulses Red during recording like Cubasis!)
                     Box(
                         modifier = Modifier
                             .offset(x = dpPerSec * state.playheadSec.toFloat())
-                            .width(2.dp)
+                            .width(if (state.isRecording) 2.5.dp else 2.dp)
                             .height(totalH)
-                            .background(AccentGoldBright)
+                            .background(if (state.isRecording) AccentRed.copy(alpha = recPulseAlpha) else AccentGoldBright)
                     )
+                    if (state.isRecording) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = (dpPerSec * state.playheadSec.toFloat() - 5.dp).coerceAtLeast(0.dp), y = 0.dp)
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(AccentRed.copy(alpha = recPulseAlpha))
+                                .border(1.5.dp, Color.White, CircleShape)
+                        )
+                    }
                 }
             }
         }
@@ -1186,22 +1312,28 @@ private fun AeClipBlock(
     height: Dp,
     onSelect: () -> Unit,
     onMoveDelta: (Double, Int) -> Unit,
-    onFlexStretch: (Double) -> Unit
+    onFlexStretch: (Double) -> Unit,
+    onTrimEdge: (isLeft: Boolean, deltaSec: Double) -> Unit = { _, _ -> },
+    onFadeChange: (fadeInSec: Float, fadeOutSec: Float) -> Unit = { _, _ -> }
 ) {
     val currentMove by rememberUpdatedState(onMoveDelta)
     val currentFlex by rememberUpdatedState(onFlexStretch)
+    val currentTrim by rememberUpdatedState(onTrimEdge)
+    val currentFade by rememberUpdatedState(onFadeChange)
     val currentDur by rememberUpdatedState(clip.durationSec)
+    val currentFadeIn by rememberUpdatedState(clip.fadeInSec)
+    val currentFadeOut by rememberUpdatedState(clip.fadeOutSec)
     val canMove = timelineTool == TimelineTool.MOVE_CLIPS
     val isFlexMode = timelineTool == TimelineTool.FLEXTIME
     val baseColor = Color(clip.colorHex)
-    val widthDp = (dpPerSec * clip.durationSec.toFloat()).coerceAtLeast(36.dp)
+    val widthDp = (dpPerSec * clip.durationSec.toFloat()).coerceAtLeast(42.dp)
     var dragAccumY by remember { mutableFloatStateOf(0f) }
 
     val borderCol = when {
         canMove && isSelected -> AccentGoldBright
         canMove -> AccentAmber.copy(alpha = 0.85f)
         isFlexMode && isSelected -> Color(0xFF5F9BE6)
-        isSelected -> AccentGoldBright
+        isSelected -> Color(0xFF7CF0A8)
         else -> Color.Black.copy(alpha = 0.65f)
     }
 
@@ -1213,7 +1345,7 @@ private fun AeClipBlock(
             .clip(RoundedCornerShape(4.dp))
             .background(
                 Brush.verticalGradient(
-                    listOf(baseColor.copy(alpha = 0.96f), baseColor.copy(alpha = 0.72f))
+                    listOf(baseColor.copy(alpha = 0.90f), baseColor.copy(alpha = 0.56f))
                 )
             )
             .border(
@@ -1249,82 +1381,171 @@ private fun AeClipBlock(
                 }
             )
     ) {
+        // n-Track style dark crisp clip title strip
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(14.dp)
-                .background(Color.Black.copy(alpha = 0.28f))
+                .height(15.dp)
+                .background(Color.Black.copy(alpha = 0.42f))
         )
 
+        // n-Track style fine centered waveform bars + translucent diagonal Fade wedges
         Canvas(modifier = Modifier.fillMaxSize().padding(top = 15.dp, bottom = 3.dp)) {
             val peaks = clip.peaks
             if (peaks.isEmpty()) return@Canvas
             val w = size.width
             val h = size.height
             val cy = h / 2f
-            val stepX = w / peaks.size.toFloat()
             val gainVisual = clip.gain.coerceIn(0.15f, 1.8f)
 
-            val topPath = Path().apply { moveTo(0f, cy) }
-            val fillPath = Path().apply { moveTo(0f, cy) }
-            val botPoints = ArrayList<Offset>(peaks.size)
+            // Draw crisp centered horizontal baseline
+            drawLine(Color.White.copy(alpha = 0.20f), Offset(0f, cy), Offset(w, cy), 0.9.dp.toPx())
 
-            for (i in peaks.indices) {
-                val srcIdx = if (clip.reversed) (peaks.size - 1 - i) else i
+            val barCount = (w / 2.6.dp.toPx()).toInt().coerceIn(12, 220)
+            val barStep = w / barCount.toFloat()
+            val barWidth = (barStep * 0.62f).coerceAtLeast(1.2f)
+            for (i in 0 until barCount) {
+                val frac = i.toFloat() / barCount.toFloat()
+                val rawIdx = (frac * (peaks.size - 1)).toInt().coerceIn(0, peaks.lastIndex)
+                val srcIdx = if (clip.reversed) (peaks.lastIndex - rawIdx) else rawIdx
                 val amp = (peaks[srcIdx] * gainVisual).coerceIn(0.03f, 1f)
-                val halfH = amp * cy * 0.90f
-                val x = i * stepX + stepX * 0.5f
-                topPath.lineTo(x, cy - halfH)
-                fillPath.lineTo(x, cy - halfH)
-                botPoints.add(Offset(x, cy + halfH))
-            }
-            fillPath.lineTo(w, cy)
-            for (i in botPoints.indices.reversed()) {
-                fillPath.lineTo(botPoints[i].x, botPoints[i].y)
-            }
-            fillPath.close()
-
-            drawPath(
-                fillPath,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.78f), Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.78f))
+                val halfH = amp * cy * 0.92f
+                val x = i * barStep
+                drawLine(
+                    color = Color.White.copy(alpha = 0.90f),
+                    start = Offset(x, cy - halfH),
+                    end = Offset(x, cy + halfH),
+                    strokeWidth = barWidth,
+                    cap = StrokeCap.Round
                 )
-            )
-            drawPath(topPath, Color.White.copy(alpha = 0.95f), style = Stroke(width = 1.dp.toPx()))
-            drawLine(Color.Black.copy(alpha = 0.35f), Offset(0f, cy), Offset(w, cy), 1.dp.toPx())
+            }
 
             if (clip.fadeInSec > 0.02f && clip.durationSec > 0.1) {
                 val fw = ((clip.fadeInSec / clip.durationSec.toFloat()) * w).coerceIn(0f, w * 0.5f)
                 val fp = Path().apply { moveTo(0f, 0f); lineTo(fw, 0f); lineTo(0f, h); close() }
-                drawPath(fp, Color.Black.copy(alpha = 0.38f))
-                drawLine(AccentAmber, Offset(0f, h), Offset(fw, 0f), 1.5.dp.toPx())
+                drawPath(fp, Color(0xFF0A101C).copy(alpha = 0.52f))
+                drawLine(Color(0xFF7CF0A8), Offset(0f, h), Offset(fw, 0f), 2.dp.toPx())
             }
             if (clip.fadeOutSec > 0.02f && clip.durationSec > 0.1) {
                 val fw = ((clip.fadeOutSec / clip.durationSec.toFloat()) * w).coerceIn(0f, w * 0.5f)
                 val fp = Path().apply { moveTo(w, 0f); lineTo(w - fw, 0f); lineTo(w, h); close() }
-                drawPath(fp, Color.Black.copy(alpha = 0.38f))
-                drawLine(AccentAmber, Offset(w - fw, 0f), Offset(w, h), 1.5.dp.toPx())
+                drawPath(fp, Color(0xFF0A101C).copy(alpha = 0.52f))
+                drawLine(Color(0xFF7CF0A8), Offset(w - fw, 0f), Offset(w, h), 2.dp.toPx())
             }
         }
 
         val gainTag = if (kotlin.math.abs(clip.gain - 1f) > 0.04f) " • ${(clip.gain * 100).toInt()}%" else ""
+        val stretchTag = if (kotlin.math.abs(clip.stretchRatio - 1f) > 0.03f) " • ${String.format("%.2f", clip.stretchRatio)}x" else ""
         val revTag = if (clip.reversed) " ⇄" else ""
         Text(
-            text = "${clip.name}$gainTag$revTag",
+            text = "${clip.name}$gainTag$stretchTag$revTag",
             fontSize = 8.5.sp,
             color = Color.White,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+            modifier = Modifier.padding(horizontal = if (isSelected) 16.dp else 4.dp, vertical = 1.dp)
         )
 
-        // Small lock/unlock indicator badge inside clip header when locked in non-move modes or unlocked in MOVE_CLIPS
+        // n-Track style TAP-TO-TRIM `||` handles + circular FADE IN/OUT handles on selected clip!
+        if (isSelected && !isFlexMode) {
+            // Left Trim `||` pill handle
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(14.dp)
+                    .fillMaxHeight(0.68f)
+                    .clip(RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp))
+                    .background(Color(0xFF7CF0A8).copy(alpha = 0.90f))
+                    .border(0.8.dp, Color(0xFF0E1812), RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp))
+                    .pointerInput(clip.id, pxPerSec) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            currentTrim(true, (dragAmount / pxPerSec).toDouble())
+                        }
+                    }
+                    .testTag("clip_trim_left_${clip.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("||", color = Color(0xFF0D1812), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
+            }
+
+            // Right Trim `||` pill handle
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(14.dp)
+                    .fillMaxHeight(0.68f)
+                    .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp))
+                    .background(Color(0xFF7CF0A8).copy(alpha = 0.90f))
+                    .border(0.8.dp, Color(0xFF0E1812), RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp))
+                    .pointerInput(clip.id, pxPerSec) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            currentTrim(false, (dragAmount / pxPerSec).toDouble())
+                        }
+                    }
+                    .testTag("clip_trim_right_${clip.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("||", color = Color(0xFF0D1812), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
+            }
+
+            // Top-Left Circular Fade-In Handle
+            val fadeInOffsetDp = (dpPerSec * clip.fadeInSec).coerceIn(0.dp, (widthDp * 0.45f).coerceAtLeast(0.dp))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = fadeInOffsetDp, y = 0.dp)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(AccentGoldBright)
+                    .border(1.2.dp, Color(0xFF10131C), CircleShape)
+                    .pointerInput(clip.id, pxPerSec) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            val maxFade = (currentDur * 0.5).toFloat().coerceAtLeast(0f)
+                            val nextIn = (currentFadeIn + dragAmount / pxPerSec).coerceIn(0f, maxFade)
+                            currentFade(nextIn, currentFadeOut)
+                        }
+                    }
+                    .testTag("clip_fade_in_${clip.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("◢", color = Color(0xFF10131C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+
+            // Top-Right Circular Fade-Out Handle
+            val fadeOutOffsetDp = (dpPerSec * clip.fadeOutSec).coerceIn(0.dp, (widthDp * 0.45f).coerceAtLeast(0.dp))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = -fadeOutOffsetDp, y = 0.dp)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(AccentGoldBright)
+                    .border(1.2.dp, Color(0xFF10131C), CircleShape)
+                    .pointerInput(clip.id, pxPerSec) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            val maxFade = (currentDur * 0.5).toFloat().coerceAtLeast(0f)
+                            val nextOut = (currentFadeOut - dragAmount / pxPerSec).coerceIn(0f, maxFade)
+                            currentFade(currentFadeIn, nextOut)
+                        }
+                    }
+                    .testTag("clip_fade_out_${clip.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("◣", color = Color(0xFF10131C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // MOVE badge when in MOVE_CLIPS mode
         if (canMove) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 3.dp, top = 1.dp)
+                    .padding(end = 18.dp, top = 1.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(AccentAmber)
                     .padding(horizontal = 3.dp)
@@ -1333,25 +1554,25 @@ private fun AeClipBlock(
             }
         }
 
-        // Flextime right-edge stretch handle (ONLY visible & active in FLEXTIME mode!)
+        // Stretch Mode / Flextime right-edge stretch handle (active in FLEXTIME mode!)
         if (isFlexMode) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .width(16.dp)
-                    .background(Color(0xFF5F9BE6).copy(alpha = 0.85f))
+                    .width(18.dp)
+                    .background(Color(0xFF5F9BE6).copy(alpha = 0.92f))
                     .pointerInput(clip.id, pxPerSec) {
                         detectHorizontalDragGestures { change, dragAmount ->
                             change.consume()
-                            val nextDur = (currentDur + dragAmount / pxPerSec).coerceIn(0.35, 60.0)
+                            val nextDur = (currentDur + dragAmount / pxPerSec).coerceIn(0.35, 90.0)
                             currentFlex(nextDur)
                         }
                     }
                     .testTag("clip_flex_handle_${clip.id}"),
                 contentAlignment = Alignment.Center
             ) {
-                Text("⋮", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Filled.SwapHoriz, contentDescription = "Stretch Clip", tint = Color.White, modifier = Modifier.size(13.dp))
             }
         }
     }

@@ -96,6 +96,7 @@ object ProjectStorage {
                         put("fadeOutSec", clip.fadeOutSec.toDouble())
                         put("transposeSemitones", clip.transposeSemitones)
                         put("reversed", clip.reversed)
+                        put("stretchRatio", clip.stretchRatio.toDouble())
                     })
                 }
 
@@ -119,6 +120,7 @@ object ProjectStorage {
                     put("armed", tr.armed)
                     put("monitor", tr.monitor)
                     put("routing", tr.routing.name)
+                    put("role", tr.role.name)
                     put("clips", clipsArr)
                     put("volumePoints", volPts)
                     put("panPoints", panPts)
@@ -148,7 +150,7 @@ object ProjectStorage {
                 put("latencyOffsetMs", state.audioSettings.latencyOffsetMs.toDouble())
                 put("lowLatencyMode", state.audioSettings.lowLatencyMode)
                 put("bufferSize", state.audioSettings.bufferSize)
-                put("audioEngineVersion", 33)
+                put("audioEngineVersion", 35)
                 put("masterGain", state.master.gain.toDouble())
                 put("master", FxStateCodec.encodeMaster(state.master))
                 put("sendReverb", FxStateCodec.encodeReverb(state.sendReverb))
@@ -224,7 +226,8 @@ object ProjectStorage {
                             fadeInSec = cj.optDouble("fadeInSec", 0.0).toFloat(),
                             fadeOutSec = cj.optDouble("fadeOutSec", 0.0).toFloat(),
                             transposeSemitones = cj.optInt("transposeSemitones", 0),
-                            reversed = cj.optBoolean("reversed", false)
+                            reversed = cj.optBoolean("reversed", false),
+                            stretchRatio = cj.optDouble("stretchRatio", 1.0).toFloat().coerceIn(0.4f, 3.0f)
                         )
                     )
                 }
@@ -232,6 +235,7 @@ object ProjectStorage {
                 val volPts = parsePoints(tj.optJSONArray("volumePoints"))
                 val panPts = parsePoints(tj.optJSONArray("panPoints"))
                 val routing = runCatching { RoutingBus.valueOf(tj.optString("routing", "MST")) }.getOrDefault(RoutingBus.MST)
+                val role = runCatching { TrackRole.valueOf(tj.optString("role", "AUTO")) }.getOrDefault(TrackRole.AUTO)
                 val gtScale = runCatching { MusicalScale.valueOf(tj.optString("gtScale", "MAJOR")) }.getOrDefault(MusicalScale.MAJOR)
 
                 tracks.add(
@@ -248,6 +252,7 @@ object ProjectStorage {
                         armed = tj.optBoolean("armed", false),
                         monitor = false, // Always start with monitor off to prevent feedback blast on reopen
                         routing = routing,
+                        role = role,
                         clips = clips,
                         volumePoints = volPts,
                         panPoints = panPts,
@@ -293,6 +298,9 @@ object ProjectStorage {
                 obj.optInt("bufferSize", 512).coerceIn(256, 2048)
             }
 
+            val rawOffset = obj.optDouble("latencyOffsetMs", 0.0).toFloat()
+            val migratedOffset = if (savedEngineVer < 35 && kotlin.math.abs(rawOffset - 24f) < 0.5f) 0f else rawOffset.coerceIn(-150f, 150f)
+
             setLastProjectId(context, id)
             LoadedProject(
                 id = id,
@@ -306,7 +314,7 @@ object ProjectStorage {
                 metronomeEnabled = obj.optBoolean("metronomeEnabled", false),
                 metronomeInRecord = obj.optBoolean("metronomeInRecord", false),
                 directMonitorBypassFx = obj.optBoolean("directMonitorBypassFx", false),
-                latencyOffsetMs = obj.optDouble("latencyOffsetMs", 24.0).toFloat(),
+                latencyOffsetMs = migratedOffset,
                 masterGain = savedMaster.gain,
                 master = savedMaster,
                 sendReverb = savedSendRev,

@@ -70,6 +70,7 @@ fun FxRackView(
     onOpenTunePro: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
     onSeek: ((Double) -> Unit)? = null,
+    onAutoDetectKey: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -300,7 +301,8 @@ fun FxRackView(
                         track = track,
                         selectedClipId = state.selectedClipId,
                         playheadSec = state.playheadSec,
-                        onSeek = onSeek
+                        onSeek = onSeek,
+                        onAutoDetectKey = onAutoDetectKey
                     )
                     FxRackPanel.SEND_REVERB -> StereoReverbEditor(
                         p = state.sendReverb,
