@@ -114,7 +114,7 @@ object SmartStudioDsp {
                         routing = RoutingBus.BEAT,
                         volume = gain,
                         pan = 0f,
-                        sendReverb = 0.04f,
+                        sendReverb = 0.0f,
                         sendDelay = 0.0f,
                         fx = tr.fx.copy(
                             // Carve gentle pocket at 2.4kHz so Lead Vocal sits cleanly inside the beat
@@ -150,8 +150,8 @@ object SmartStudioDsp {
                         routing = RoutingBus.VOC,
                         volume = gain,
                         pan = 0f,
-                        sendReverb = 0.22f,
-                        sendDelay = 0.14f,
+                        sendReverb = 0.0f,
+                        sendDelay = 0.0f,
                         fx = tr.fx.copy(
                             tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 105f, warmthDb = 1.4f, presenceDb = 3.0f, airDb = 2.6f),
                             vocalLeveler = tr.fx.vocalLeveler.copy(enabled = true, targetDb = -14f, speed = 0.45f, rangeDb = 10f),
@@ -172,8 +172,8 @@ object SmartStudioDsp {
                         routing = RoutingBus.VOC,
                         volume = gain,
                         pan = pan,
-                        sendReverb = 0.38f,
-                        sendDelay = 0.18f,
+                        sendReverb = 0.0f,
+                        sendDelay = 0.0f,
                         fx = tr.fx.copy(
                             tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 185f, warmthDb = -0.5f, presenceDb = 1.2f, airDb = 1.8f),
                             compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -21f, ratio = 4.0f, attackMs = 4.0f, releaseMs = 130f, makeupDb = 1.8f),
@@ -193,8 +193,8 @@ object SmartStudioDsp {
                         routing = RoutingBus.VOC,
                         volume = gain,
                         pan = pan,
-                        sendReverb = 0.44f,
-                        sendDelay = 0.36f,
+                        sendReverb = 0.0f,
+                        sendDelay = 0.0f,
                         fx = tr.fx.copy(
                             tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 230f, warmthDb = -1.2f, presenceDb = 2.4f, airDb = 3.2f),
                             compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -20f, ratio = 4.2f, attackMs = 2.5f, releaseMs = 95f, makeupDb = 2.0f),
@@ -217,8 +217,8 @@ object SmartStudioDsp {
                         routing = RoutingBus.VOC,
                         volume = gain,
                         pan = pan,
-                        sendReverb = 0.30f,
-                        sendDelay = 0.20f,
+                        sendReverb = 0.0f,
+                        sendDelay = 0.0f,
                         fx = tr.fx.copy(
                             tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 135f, warmthDb = 0.8f, presenceDb = 2.8f, airDb = 3.0f),
                             compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -19f, ratio = 4.0f, attackMs = 3.0f, releaseMs = 115f, makeupDb = 2.8f),
@@ -237,7 +237,7 @@ object SmartStudioDsp {
                         routing = RoutingBus.BEAT,
                         volume = gain,
                         pan = 0f,
-                        sendReverb = 0.06f,
+                        sendReverb = 0.0f,
                         sendDelay = 0.0f,
                         fx = tr.fx.copy(
                             compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -15f, ratio = 3.2f, attackMs = 8.0f, releaseMs = 90f, makeupDb = 1.5f),

@@ -46,7 +46,7 @@ class StereoReverbProcessor(private val sampleRate: Int = 44100) {
             var lpL = yL * (1f - damp) + combLpL[i] * damp
             if (abs(lpL) < 1e-18f || !lpL.isFinite()) lpL = 0f
             combLpL[i] = lpL
-            cL[idxL] = tanh((delayed + lpL * fb) * 0.9f)
+            cL[idxL] = softReverbGuard(delayed + lpL * fb)
             combIdxL[i] = (idxL + 1) % cL.size
             wetL += yL
 
@@ -54,24 +54,24 @@ class StereoReverbProcessor(private val sampleRate: Int = 44100) {
             var lpR = yR * (1f - damp) + combLpR[i] * damp
             if (abs(lpR) < 1e-18f || !lpR.isFinite()) lpR = 0f
             combLpR[i] = lpR
-            cR[idxR] = tanh((delayed + lpR * fb) * 0.9f)
+            cR[idxR] = softReverbGuard(delayed + lpR * fb)
             combIdxR[i] = (idxR + 1) % cR.size
             wetR += yR
         }
         // Proper Schroeder normalization prevents +12dB comb summation crackling
-        wetL *= 0.28f
-        wetR *= 0.28f
+        wetL *= 0.26f
+        wetR *= 0.26f
 
         for (i in 0 until 2) {
             val aL = apsL[i]; val idxL = apIdxL[i]; val bufL = aL[idxL]
             val outL = -0.5f * wetL + bufL
-            aL[idxL] = (wetL + bufL * 0.5f).coerceIn(-1.2f, 1.2f)
+            aL[idxL] = softReverbGuard(wetL + bufL * 0.5f)
             apIdxL[i] = (idxL + 1) % aL.size
             wetL = outL
 
             val aR = apsR[i]; val idxR = apIdxR[i]; val bufR = aR[idxR]
             val outR = -0.5f * wetR + bufR
-            aR[idxR] = (wetR + bufR * 0.5f).coerceIn(-1.2f, 1.2f)
+            aR[idxR] = softReverbGuard(wetR + bufR * 0.5f)
             apIdxR[i] = (idxR + 1) % aR.size
             wetR = outR
         }
@@ -79,9 +79,17 @@ class StereoReverbProcessor(private val sampleRate: Int = 44100) {
         val mid = (wetL + wetR) * 0.5f
         val side = (wetL - wetR) * 0.5f * (0.2f + p.width.coerceIn(0f, 1.5f) * 1.1f)
         val dryG = p.dry.coerceIn(0f, 1.0f)
-        val wetG = p.mix.coerceIn(0f, 1.0f) * 0.85f
-        out[0] = tanh(inL * dryG + (mid + side) * wetG)
-        out[1] = tanh(inR * dryG + (mid - side) * wetG)
+        val wetG = p.mix.coerceIn(0f, 1.0f) * 0.78f
+        out[0] = softReverbGuard(inL * dryG + (mid + side) * wetG)
+        out[1] = softReverbGuard(inR * dryG + (mid - side) * wetG)
+    }
+
+    private fun softReverbGuard(x: Float): Float {
+        if (!x.isFinite()) return 0f
+        val a = abs(x)
+        if (a <= 0.85f) return x
+        val out = 0.85f + 0.15f * tanh((a - 0.85f) / 0.15f)
+        return if (x >= 0f) out else -out
     }
 
     fun reset() {
@@ -256,6 +264,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
 
         val pitchWin = 2048f // Smooth 43-46ms window eliminates buzz/crackling on vocals
         val pitchHalf = 1024f
+        val pitchGuard = 96f // Safety read margin so pitch read never collides with live write pointer
 
         for (i in 0 until count) {
             var l = inL[i]
@@ -328,18 +337,19 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
 
                 vibPhase = (vibPhase + gt.vibratoRate / sampleRate) % 1.0
                 val vibMod = if (gt.vibratoDepth > 0.5f) {
-                    1f + sin(2.0 * PI * vibPhase).toFloat() * (gt.vibratoDepth / 100f) * 0.025f
+                    1f + DspMath.fastSinNorm(vibPhase.toFloat()) * (gt.vibratoDepth / 100f) * 0.025f
                 } else 1f
 
-                val rateDelta = (1f - (smoothRatio * vibMod)).coerceIn(-0.6f, 0.6f)
+                val rateDelta = (1f - (smoothRatio * vibMod)).coerceIn(-0.55f, 0.55f)
                 pitchPhase += rateDelta
                 while (pitchPhase < 0f) pitchPhase += pitchWin
                 while (pitchPhase >= pitchWin) pitchPhase -= pitchWin
                 var p2 = pitchPhase + pitchHalf
                 if (p2 >= pitchWin) p2 -= pitchWin
-                val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * (pitchPhase / pitchWin))
-                val shifted = readPitchDelayed(pitchPhase) * w1 + readPitchDelayed(p2) * (1f - w1)
-                val outG = DspMath.dbToLin(gt.volumeDb.coerceIn(-12f, 12f))
+                val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(pitchPhase / pitchWin)
+                val shifted = readPitchDelayed(pitchGuard + pitchPhase) * w1 +
+                    readPitchDelayed(pitchGuard + p2) * (1f - w1)
+                val outG = DspMath.dbToLin(gt.volumeDb.coerceIn(-12f, 6f))
                 val mix = (gt.mix * gt.retuneAmount).coerceIn(0f, 1f)
                 l = (l * (1f - mix) + shifted * mix) * outG
                 r = (r * (1f - mix) + shifted * mix) * outG
@@ -347,24 +357,24 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                 lastPitchNote = -1; lastPitchHz = 0f
             }
 
-            // 5. Vocal Harmonizer (smooth 2048-sample dual grain shifter)
+            // 5. Vocal Harmonizer (smooth 2048-sample dual grain shifter with safe guard offset)
             if (fx.harmonizer.enabled) {
-                harmPhase1 += (1f - harmR1).coerceIn(-0.8f, 0.8f)
-                harmPhase2 += (1f - harmR2).coerceIn(-0.8f, 0.8f)
+                harmPhase1 += (1f - harmR1).coerceIn(-0.75f, 0.75f)
+                harmPhase2 += (1f - harmR2).coerceIn(-0.75f, 0.75f)
                 while (harmPhase1 < 0f) harmPhase1 += pitchWin
                 while (harmPhase1 >= pitchWin) harmPhase1 -= pitchWin
                 while (harmPhase2 < 0f) harmPhase2 += pitchWin
                 while (harmPhase2 >= pitchWin) harmPhase2 -= pitchWin
                 var hp1b = harmPhase1 + pitchHalf; if (hp1b >= pitchWin) hp1b -= pitchWin
                 var hp2b = harmPhase2 + pitchHalf; if (hp2b >= pitchWin) hp2b -= pitchWin
-                val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * (harmPhase1 / pitchWin))
-                val w2 = 0.5f - 0.5f * cos(2f * PI.toFloat() * (harmPhase2 / pitchWin))
-                val h1 = readPitchDelayed(harmPhase1) * w1 + readPitchDelayed(hp1b) * (1f - w1)
-                val h2 = readPitchDelayed(harmPhase2) * w2 + readPitchDelayed(hp2b) * (1f - w2)
+                val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(harmPhase1 / pitchWin)
+                val w2 = 0.5f - 0.5f * DspMath.fastCosNorm(harmPhase2 / pitchWin)
+                val h1 = readPitchDelayed(pitchGuard + harmPhase1) * w1 + readPitchDelayed(pitchGuard + hp1b) * (1f - w1)
+                val h2 = readPitchDelayed(pitchGuard + harmPhase2) * w2 + readPitchDelayed(pitchGuard + hp2b) * (1f - w2)
                 val spread = fx.harmonizer.spread.coerceIn(0f, 1f)
-                val mix = fx.harmonizer.mix.coerceIn(0f, 1f) * 0.65f
-                l += ((h1 * (0.5f + spread * 0.45f) + h2 * (0.5f - spread * 0.35f)) * 0.5f) * mix
-                r += ((h2 * (0.5f + spread * 0.45f) + h1 * (0.5f - spread * 0.35f)) * 0.5f) * mix
+                val mix = fx.harmonizer.mix.coerceIn(0f, 1f) * 0.58f
+                l = l * (1f - mix * 0.25f) + ((h1 * (0.5f + spread * 0.45f) + h2 * (0.5f - spread * 0.35f)) * 0.5f) * mix
+                r = r * (1f - mix * 0.25f) + ((h2 * (0.5f + spread * 0.45f) + h1 * (0.5f - spread * 0.35f)) * 0.5f) * mix
             }
 
             // 6. Tune EQ
@@ -463,7 +473,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                 val outDb = DspMath.evalCompressorOutputDb(inDb, cp.thresholdDb, cp.ratio, cp.kneeDb, cp.makeupDb)
                 val gr = (outDb - cp.makeupDb - inDb).coerceIn(-cp.rangeDb, 0f)
                 if (gr < maxGr) maxGr = gr
-                val gain = DspMath.dbToLin((gr + cp.makeupDb) * cp.amount).coerceIn(0.08f, 4.5f)
+                val gain = DspMath.dbToLin((gr + cp.makeupDb.coerceIn(-6f, 10f)) * cp.amount).coerceIn(0.08f, 2.8f)
                 l *= gain; r *= gain
             }
 
@@ -517,8 +527,8 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
             // 19. Tremolo
             if (fx.tremolo.enabled) {
                 tremPhase = (tremPhase + fx.tremolo.rateHz / sampleRate) % 1.0
-                val lfoL = 1f - fx.tremolo.depth * (0.5f + 0.5f * sin(2.0 * PI * tremPhase).toFloat())
-                val lfoR = 1f - fx.tremolo.depth * (0.5f + 0.5f * sin(2.0 * PI * (tremPhase + fx.tremolo.stereoPhase * 0.5)).toFloat())
+                val lfoL = 1f - fx.tremolo.depth * (0.5f + 0.5f * DspMath.fastSinNorm(tremPhase.toFloat()))
+                val lfoR = 1f - fx.tremolo.depth * (0.5f + 0.5f * DspMath.fastSinNorm((tremPhase + fx.tremolo.stereoPhase * 0.5).toFloat()))
                 l *= lfoL; r *= lfoR
             }
 
@@ -526,7 +536,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
             modBufL[modIdx] = l; modBufR[modIdx] = r
             if (fx.chorus.enabled) {
                 chorusPhase = (chorusPhase + fx.chorus.rateHz / sampleRate) % 1.0
-                val modS = 300f + sin(2.0 * PI * chorusPhase).toFloat() * (140f * fx.chorus.depth)
+                val modS = 300f + DspMath.fastSinNorm(chorusPhase.toFloat()) * (140f * fx.chorus.depth)
                 val dL = readModBuf(modBufL, modS); val dR = readModBuf(modBufR, modS + 80f)
                 val m = fx.chorus.mix.coerceIn(0f, 1f)
                 l = l * (1f - m) + dL * m; r = r * (1f - m) + dR * m
@@ -534,35 +544,35 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
             if (fx.chorusEnsemble.enabled) {
                 ensPhase = (ensPhase + fx.chorusEnsemble.rateHz / sampleRate) % 1.0
                 val d = 220f * fx.chorusEnsemble.depth
-                val e1 = readModBuf(modBufL, 420f + sin(2.0 * PI * ensPhase).toFloat() * d)
-                val e2 = readModBuf(modBufR, 580f + sin(2.0 * PI * (ensPhase + 0.33)).toFloat() * d)
-                val e3 = readModBuf(modBufL, 710f + sin(2.0 * PI * (ensPhase + 0.66)).toFloat() * d)
+                val e1 = readModBuf(modBufL, 420f + DspMath.fastSinNorm(ensPhase.toFloat()) * d)
+                val e2 = readModBuf(modBufR, 580f + DspMath.fastSinNorm((ensPhase + 0.33).toFloat()) * d)
+                val e3 = readModBuf(modBufL, 710f + DspMath.fastSinNorm((ensPhase + 0.66).toFloat()) * d)
                 val m = fx.chorusEnsemble.mix.coerceIn(0f, 1f); val w = fx.chorusEnsemble.width.coerceIn(0f, 1f)
                 l = l * (1f - m) + (e1 * 0.5f + e3 * 0.5f * (1f - w * 0.3f)) * m
                 r = r * (1f - m) + (e2 * 0.5f + e3 * 0.5f * (0.7f + w * 0.3f)) * m
             }
             if (fx.flanger.enabled) {
                 flangerPhase = (flangerPhase + fx.flanger.rateHz / sampleRate) % 1.0
-                val delayS = 50f + (0.5f + 0.5f * sin(2.0 * PI * flangerPhase).toFloat()) * (200f * fx.flanger.depth)
+                val delayS = 50f + (0.5f + 0.5f * DspMath.fastSinNorm(flangerPhase.toFloat())) * (200f * fx.flanger.depth)
                 val fL = readModBuf(modBufL, delayS); val fR = readModBuf(modBufR, delayS)
-                modBufL[modIdx] = tanh(l + fL * fx.flanger.feedback.coerceIn(0f, 0.8f) * 0.58f)
-                modBufR[modIdx] = tanh(r + fR * fx.flanger.feedback.coerceIn(0f, 0.8f) * 0.58f)
+                modBufL[modIdx] = transparentLimit(l + fL * fx.flanger.feedback.coerceIn(0f, 0.78f) * 0.55f, 1.0f)
+                modBufR[modIdx] = transparentLimit(r + fR * fx.flanger.feedback.coerceIn(0f, 0.78f) * 0.55f, 1.0f)
                 val m = fx.flanger.mix.coerceIn(0f, 1f)
                 l = l * (1f - m) + fL * m; r = r * (1f - m) + fR * m
             }
             if (fx.phaser.enabled) {
                 phaserPhase = (phaserPhase + fx.phaser.rateHz / sampleRate) % 1.0
-                val sweep = (0.12f + (0.5f + 0.5f * sin(2.0 * PI * phaserPhase).toFloat()) * 0.65f * fx.phaser.depth).coerceIn(0.05f, 0.82f)
-                var sig = tanh((l + r) * 0.5f + phaserLp * fx.phaser.feedback.coerceIn(0f, 0.75f) * 0.45f)
+                val sweep = (0.12f + (0.5f + 0.5f * DspMath.fastSinNorm(phaserPhase.toFloat())) * 0.65f * fx.phaser.depth).coerceIn(0.05f, 0.82f)
+                var sig = transparentLimit((l + r) * 0.5f + phaserLp * fx.phaser.feedback.coerceIn(0f, 0.72f) * 0.42f, 1.0f)
                 for (s in 0 until 4) {
-                    val y = (-sweep * sig + phaserAp[s]).coerceIn(-1.2f, 1.2f)
-                    phaserAp[s] = (sig + sweep * y).coerceIn(-1.2f, 1.2f)
+                    val y = (-sweep * sig + phaserAp[s]).coerceIn(-1.1f, 1.1f)
+                    phaserAp[s] = (sig + sweep * y).coerceIn(-1.1f, 1.1f)
                     sig = y
                 }
                 phaserLp = if (abs(sig) < 1e-18f) 0f else sig
                 val m = fx.phaser.mix.coerceIn(0f, 1f)
-                l = l * (1f - m) + (l + sig * 0.7f) * 0.65f * m
-                r = r * (1f - m) + (r - sig * 0.7f) * 0.65f * m
+                l = l * (1f - m) + (l + sig * 0.65f) * 0.65f * m
+                r = r * (1f - m) + (r - sig * 0.65f) * 0.65f * m
             }
             modIdx = (modIdx + 1) and 2047
 
@@ -609,9 +619,9 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                 l *= limEnv; r *= limEnv
             }
 
-            // Transparent soft safety limiter: zero distortion below 0.85, smooth peaks above
-            inL[i] = transparentLimit(l, 1.0f)
-            inR[i] = transparentLimit(r, 1.0f)
+            // Transparent soft safety limiter: zero distortion below 0.82, smooth peaks above
+            inL[i] = transparentLimit(l, 0.96f)
+            inR[i] = transparentLimit(r, 0.96f)
         }
 
         extendedFx.processBlock(inL, inR, count, fx)
@@ -701,19 +711,19 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
     }
 
     private fun estimatePitchHz(): Float {
-        val window = 512
+        val window = 384
         val minLag = (sampleRate / 700).coerceAtLeast(32)
-        val maxLag = (sampleRate / 85).coerceAtMost(600)
+        val maxLag = (sampleRate / 85).coerceAtMost(560)
         var energy = 0f
-        for (i in 0 until window step 4) {
+        for (i in 0 until window step 6) {
             val s = pitchBuf[(pitchWrite - window + i + 4096) and 4095]
             energy += s * s
         }
-        if (energy < 0.04f) return 0f
+        if (energy < 0.03f) return 0f
         var bestLag = -1; var bestCorr = 0f
-        for (lag in minLag..maxLag step 4) {
+        for (lag in minLag..maxLag step 6) {
             var corr = 0f
-            for (i in 0 until window step 4) {
+            for (i in 0 until window step 6) {
                 corr += pitchBuf[(pitchWrite - window + i + 4096) and 4095] * pitchBuf[(pitchWrite - window + i - lag + 4096) and 4095]
             }
             if (corr > bestCorr) { bestCorr = corr; bestLag = lag }

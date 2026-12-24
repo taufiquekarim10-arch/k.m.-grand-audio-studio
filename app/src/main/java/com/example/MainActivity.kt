@@ -25,7 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -192,9 +194,9 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                 showOnboarding = false
                 viewModel.openHub()
             },
-            onStartWithTemplate = { _, _ ->
+            onStartWithTemplate = { name, bpm ->
                 showOnboarding = false
-                viewModel.openHub()
+                viewModel.createNewProjectWithTemplate(name, bpm)
             }
         )
         if (showExitDialog) {
@@ -219,6 +221,15 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         return
     }
 
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, state.audioSettings.screenMode) {
+        Density(
+            density = baseDensity.density * state.audioSettings.screenMode.scaleFactor,
+            fontScale = baseDensity.fontScale
+        )
+    }
+
+    CompositionLocalProvider(LocalDensity provides scaledDensity) {
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -369,6 +380,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                             onSeek = viewModel::seekTo,
                             onZoomIn = viewModel::zoomIn,
                             onZoomOut = viewModel::zoomOut,
+                            onZoomByFactor = viewModel::zoomByFactor,
                             onAddTrack = viewModel::addTrack,
                             onOpenMixer = { viewModel.selectTab(StudioTab.MIXER) },
                             onOpenTunePro = { viewModel.openTunePro(false) },
@@ -463,6 +475,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                 )
             }
         }
+    }
     }
 
     if (showNewProjectDialog) {

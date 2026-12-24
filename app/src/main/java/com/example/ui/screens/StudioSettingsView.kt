@@ -13,7 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,20 +52,21 @@ fun StudioSettingsView(
         "Audio I/O" to Icons.Filled.SettingsInputComponent,
         "Calibration" to Icons.Filled.Speed,
         "Recording" to Icons.Filled.FiberManualRecord,
-        "Smart Studio" to Icons.Filled.AutoAwesome
+        "Smart Studio" to Icons.Filled.AutoAwesome,
+        "User Interface" to Icons.Filled.AspectRatio
     )
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1A1A1A))
+            .background(ChassisDeep)
     ) {
-        // Slim Audio Evolution Header Bar (40dp)
+        // Slim Emerald Luxury Header Bar (40dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
-                .background(Color(0xFF242424))
+                .background(ConsoleBase)
                 .border(1.dp, BevelDark)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -92,8 +93,8 @@ fun StudioSettingsView(
                 modifier = Modifier
                     .height(28.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFF333333))
-                    .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
+                    .background(ModuleSurface)
+                    .border(1.dp, BevelBorder.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
                     .clickable(onClick = onRefreshDevices)
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
@@ -105,10 +106,11 @@ fun StudioSettingsView(
             }
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .minimumInteractiveComponentSize()
+                    .size(32.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFF333333))
-                    .border(1.dp, Color(0xFF141414), RoundedCornerShape(3.dp))
+                    .background(ModuleSurface)
+                    .border(1.dp, BevelBorder.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
                     .clickable(onClick = onClose)
                     .testTag("settings_close_btn"),
                 contentAlignment = Alignment.Center
@@ -121,9 +123,9 @@ fun StudioSettingsView(
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 modifier = Modifier
-                    .width(136.dp)
+                    .width(142.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF212121))
+                    .background(ConsoleBase)
                     .border(1.dp, BevelDark)
                     .padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -133,10 +135,10 @@ fun StudioSettingsView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
+                            .height(44.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (sel) AccentAmber else Color(0xFF2B2B2B))
-                            .border(1.dp, if (sel) Color(0xFFFFCA8A) else Color(0xFF141414), RoundedCornerShape(4.dp))
+                            .background(if (sel) AccentAmber else StripSurface)
+                            .border(1.dp, if (sel) AccentGoldBright else BevelBorder.copy(alpha = 0.28f), RoundedCornerShape(4.dp))
                             .clickable { onSelectTab(idx) }
                             .padding(horizontal = 8.dp)
                             .testTag("settings_tab_$idx"),
@@ -168,7 +170,8 @@ fun StudioSettingsView(
                     0 -> AudioIoTab(io, state.availableInputs, state.availableOutputs, state.meters.inputPeak, onUpdateSettings)
                     1 -> CalibrationTab(io, state.isCalibrating, state.lastCalibrationResult, onUpdateSettings, onRunCalibration, onPlayTestPulse)
                     2 -> RecordingTimingTab(io, onUpdateSettings)
-                    else -> SmartStudioTab(io, state.tracks.size, state.activeMasterProfile, onUpdateSettings, onRunAutoMix, onRunAutoMaster)
+                    3 -> SmartStudioTab(io, state.tracks.size, state.activeMasterProfile, onUpdateSettings, onRunAutoMix, onRunAutoMaster)
+                    else -> UserInterfaceTab(io, onUpdateSettings)
                 }
             }
         }
@@ -499,13 +502,183 @@ private fun SmartStudioTab(
 }
 
 @Composable
+private fun UserInterfaceTab(
+    io: AudioIoSettings,
+    onUpdate: (Boolean, (AudioIoSettings) -> AudioIoSettings) -> Unit
+) {
+    var modeMenuExpanded by remember { mutableStateOf(false) }
+    val currentMode = io.screenMode
+
+    SettingsCard("DISPLAY & SCREEN MODE") {
+        Text(
+            text = "Badilisha ukubwa na mpangilio wa muonekano mzima wa studio ili uendane na skrini yako (kama Cubasis Screen Mode).",
+            fontSize = 10.sp,
+            color = TextSecondary,
+            lineHeight = 14.sp
+        )
+        Spacer(Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(4.dp))
+                .background(LcdScreenBg)
+                .border(1.dp, BevelBorder.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Screen Mode",
+                    fontSize = 11.5.sp,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Scale: ${(currentMode.scaleFactor * 100).toInt()}% • ${screenModeHint(currentMode)}",
+                    fontSize = 9.5.sp,
+                    color = TextMuted
+                )
+            }
+
+            Box {
+                Row(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(ModuleRaised)
+                        .border(1.dp, AccentAmber, RoundedCornerShape(4.dp))
+                        .clickable { modeMenuExpanded = true }
+                        .padding(horizontal = 12.dp)
+                        .testTag("screen_mode_dropdown"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = currentMode.label,
+                        fontSize = 11.sp,
+                        color = AccentGoldBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = "Choose Screen Mode",
+                        tint = AccentAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = modeMenuExpanded,
+                    onDismissRequest = { modeMenuExpanded = false },
+                    modifier = Modifier
+                        .background(ConsoleBase)
+                        .border(1.dp, BevelBorder.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                ) {
+                    AppScreenMode.entries.forEach { mode ->
+                        val isSelected = mode == currentMode
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = mode.label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) AccentGoldBright else TextPrimary
+                                        )
+                                        Text(
+                                            text = screenModeHint(mode),
+                                            fontSize = 9.5.sp,
+                                            color = if (isSelected) AccentCyan else TextMuted
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = "${(mode.scaleFactor * 100).toInt()}%",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) AccentGreen else TextSecondary
+                                    )
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.AspectRatio,
+                                    contentDescription = null,
+                                    tint = if (isSelected) AccentGreen else AccentAmber.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            onClick = {
+                                modeMenuExpanded = false
+                                onUpdate(false) { it.copy(screenMode = mode) }
+                            },
+                            modifier = Modifier
+                                .background(if (isSelected) ModuleSurface else Color.Transparent)
+                                .testTag("screen_mode_option_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text("Quick Select", fontSize = 9.5.sp, color = TextMuted)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AppScreenMode.entries.forEach { mode ->
+                OptionChip(mode.label, currentMode == mode) {
+                    onUpdate(false) { it.copy(screenMode = mode) }
+                }
+            }
+        }
+    }
+
+    SettingsCard("EMERALD LUXURY WORKSPACE INFO") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(3.dp))
+                .background(LcdScreenBg)
+                .border(1.dp, BevelBorder.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Theme: Emerald Luxury", fontSize = 10.sp, color = AccentGoldBright, fontWeight = FontWeight.Bold)
+            Text("Mode: ${currentMode.label}", fontSize = 10.sp, color = AccentGreen, fontWeight = FontWeight.Bold)
+            Text("Density: ${(currentMode.scaleFactor * 100).toInt()}%", fontSize = 10.sp, color = LcdText)
+        }
+    }
+}
+
+private fun screenModeHint(mode: AppScreenMode): String = when (mode) {
+    AppScreenMode.PHONE -> "Controls kubwa zaidi kwa simu ndogo"
+    AppScreenMode.PHONE_XL -> "Kubwa na wazi kwa simu za kati"
+    AppScreenMode.PHABLET -> "Uwiano mzuri wa studio (Default)"
+    AppScreenMode.TABLET -> "Nafasi pana kwa tracks & mixer"
+    AppScreenMode.TABLET_XL -> "Nafasi kubwa zaidi ya pro studio"
+}
+
+@Composable
 private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF242424))
-            .border(1.dp, Color(0xFF3D3D3D), RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(5.dp))
+            .background(StripSurface)
+            .border(1.dp, BevelBorder.copy(alpha = 0.42f), RoundedCornerShape(5.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -518,10 +691,11 @@ private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> U
 private fun OptionChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .height(30.dp)
+            .minimumInteractiveComponentSize()
+            .height(34.dp)
             .clip(RoundedCornerShape(3.dp))
-            .background(if (selected) AccentAmber else Color(0xFF333333))
-            .border(1.dp, if (selected) Color(0xFFFFCA8A) else Color(0xFF141414), RoundedCornerShape(3.dp))
+            .background(if (selected) AccentAmber else ModuleSurface)
+            .border(1.dp, if (selected) AccentGoldBright else BevelBorder.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
@@ -542,9 +716,10 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onToggl
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(3.dp))
-            .background(Color(0xFF2B2B2B))
+            .background(ModuleSurface)
+            .border(1.dp, BevelBorder.copy(alpha = 0.2f), RoundedCornerShape(3.dp))
             .clickable(onClick = onToggle)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -557,8 +732,8 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onToggl
                 .width(44.dp)
                 .height(24.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(if (checked) AccentAmber else Color(0xFF1A1A1A))
-                .border(1.dp, if (checked) Color(0xFFFFCA8A) else Color(0xFF4F4F4F), RoundedCornerShape(3.dp)),
+                .background(if (checked) AccentAmber else LcdScreenBg)
+                .border(1.dp, if (checked) AccentGoldBright else BevelBorder.copy(alpha = 0.45f), RoundedCornerShape(3.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(

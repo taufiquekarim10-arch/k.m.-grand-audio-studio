@@ -52,13 +52,13 @@ import com.example.R
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 
-private val SplashBg = Color(0xFF0D1017)
-private val OnbRightBg = Color(0xFF0F131E)
+private val SplashBg = Color(0xFF031A14)
+private val OnbRightBg = Color(0xFF05241C)
 private val GoldGradient = Brush.horizontalGradient(
-    listOf(Color(0xFFC49A52), Color(0xFFF3D9A6), Color(0xFFD5AB64))
+    listOf(Color(0xFFC29542), Color(0xFFF8E1A4), Color(0xFFD5AB64))
 )
 private val GoldButtonGradient = Brush.horizontalGradient(
-    listOf(Color(0xFFE7C78C), Color(0xFFD1A45E))
+    listOf(Color(0xFFF3D89B), Color(0xFFC89B49))
 )
 
 /**
@@ -96,109 +96,45 @@ fun StudioSplashView(
     ) {
         val compact = maxHeight < 400.dp
 
-        // Top hero artwork: vinyl + crown + golden musical waves with soft bottom fade
+        // Full-bleed Emerald Luxury splash artwork (crown + vinyl + treble clef + piano + violin)
+        Image(
+            painter = painterResource(R.drawable.splash_vinyl_hero),
+            contentDescription = "Best Classic Music Pro Emerald Luxury Edition",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Subtle dark bottom scrim so live progress bar & version stay razor-sharp
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(if (compact) 0.54f else 0.62f)
-                .align(Alignment.TopCenter)
-        ) {
-            Image(
-                painter = painterResource(R.drawable.splash_vinyl_hero),
-                contentDescription = "Best Classic Music Pro Vinyl Emblem",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, SplashBg)))
-            )
-        }
+                .fillMaxHeight(0.32f)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0xBB021510), Color(0xF5021510))
+                    )
+                )
+        )
 
-        // Bottom crisp typography + animated gold loading bar (safeDrawing inset aware)
+        // Live animated gold loading bar + % + version footer
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .padding(bottom = if (compact) 8.dp else 14.dp, start = 20.dp, end = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(bottom = if (compact) 10.dp else 18.dp, start = 24.dp, end = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = "BEST CLASSIC MUSIC",
-                fontFamily = PlayfairDisplayFont,
-                fontSize = if (compact) 23.sp else 30.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = if (compact) 2.sp else 2.6.sp,
-                color = AccentGoldBright,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
-
-            // PRO badge with delicate crown icon flanked by tapering gold hairlines
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    Modifier
-                        .width(if (compact) 48.dp else 64.dp)
-                        .height(1.dp)
-                        .background(Brush.horizontalGradient(listOf(Color.Transparent, AccentAmber)))
-                )
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF131722))
-                        .border(1.dp, AccentAmber, RoundedCornerShape(50))
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    CrownGlyph(color = AccentGoldBright, modifier = Modifier.size(13.dp))
-                    Text(
-                        text = "PRO",
-                        fontFamily = PlayfairDisplayFont,
-                        fontSize = if (compact) 12.sp else 14.sp,
-                        letterSpacing = 2.8.sp,
-                        color = AccentGoldBright,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Box(
-                    Modifier
-                        .width(if (compact) 48.dp else 64.dp)
-                        .height(1.dp)
-                        .background(Brush.horizontalGradient(listOf(AccentAmber, Color.Transparent)))
-                )
-            }
-
-            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-
-            Text(
-                text = "Elegant Music. Timeless Creation.",
-                fontSize = if (compact) 11.sp else 12.5.sp,
-                fontStyle = FontStyle.Italic,
-                color = Color(0xFF7CA9E8),
-                letterSpacing = 0.5.sp
-            )
-
-            Spacer(Modifier.height(if (compact) 9.dp else 16.dp))
-
-            // Animated gold progress bar
             Box(
                 modifier = Modifier
-                    .width(if (compact) 220.dp else 260.dp)
-                    .height(6.dp)
+                    .width(if (compact) 250.dp else 320.dp)
+                    .height(8.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF141822))
-                    .border(1.dp, AccentAmberSoft.copy(alpha = 0.7f), RoundedCornerShape(50))
-                    .padding(1.dp)
+                    .background(Color(0xCC031B15))
+                    .border(1.dp, AccentAmber, RoundedCornerShape(50))
+                    .padding(1.5.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -209,17 +145,23 @@ fun StudioSplashView(
                 )
             }
 
-            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "${(progress * 100).toInt()}%",
+                fontFamily = PlayfairDisplayFont,
+                fontSize = if (compact) 14.sp else 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = AccentGoldBright
+            )
             Text(
                 text = "Loading Studio...",
-                fontSize = 9.5.sp,
-                color = TextSecondary,
-                letterSpacing = 0.4.sp
+                fontSize = 10.sp,
+                color = TextPrimary,
+                letterSpacing = 0.6.sp
             )
             Text(
                 text = "v$versionName",
                 fontSize = 8.5.sp,
-                color = TextMuted
+                color = AccentAmber.copy(alpha = 0.78f)
             )
         }
     }
@@ -254,10 +196,11 @@ data class OnboardingTemplate(
 )
 
 private val OnboardingTemplates = listOf(
-    OnboardingTemplate("vocal", "Vocal Booth", "Podcast • Voice • Demos", 100, R.drawable.tpl_vocal_booth),
-    OnboardingTemplate("bongo", "Bongo Afrobeat", "Afrobeat • Groove • Percussion", 108, R.drawable.tpl_bongo_afrobeat),
-    OnboardingTemplate("trap", "Trap Hip-Hop", "Trap • Hip-Hop • Beats", 132, R.drawable.tpl_trap_hiphop),
-    OnboardingTemplate("acoustic", "Live Acoustic", "Guitar • Piano • Live Takes", 92, R.drawable.tpl_live_acoustic)
+    OnboardingTemplate("vocal", "Vocal Booth", "116 BPM • Auto Tune", 116, R.drawable.tpl_vocal_booth),
+    OnboardingTemplate("bongo", "Bongo Afrobeat", "104 BPM • Groove Kit", 104, R.drawable.tpl_bongo_afrobeat),
+    OnboardingTemplate("trap", "Trap Hip-Hop", "140 BPM • Heavy Sub", 140, R.drawable.tpl_trap_hiphop),
+    OnboardingTemplate("acoustic", "Live Acoustic", "92 BPM • Warm Tape", 92, R.drawable.tpl_live_acoustic),
+    OnboardingTemplate("podcast", "Podcast", "100 BPM • Clean Voice", 100, R.drawable.tpl_podcast)
 )
 
 /**
@@ -352,8 +295,8 @@ private fun OnboardingStepBadge(text: String, compact: Boolean) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF141925))
-            .border(1.dp, AccentAmberSoft.copy(alpha = 0.72f), RoundedCornerShape(50))
+            .background(Color(0xFF083227))
+            .border(1.dp, AccentAmberSoft.copy(alpha = 0.80f), RoundedCornerShape(50))
             .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = if (compact) 2.dp else 4.dp)
     ) {
         Text(
@@ -432,7 +375,7 @@ private fun OnboardingDots(current: Int, total: Int = 3, showCounter: Boolean = 
                     .width(if (active) 20.dp else 6.dp)
                     .height(6.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) AccentGoldBright else Color(0xFF394154))
+                    .background(if (active) AccentGoldBright else Color(0xFF1B4B3E))
             )
         }
         if (showCounter) {
@@ -623,10 +566,10 @@ private fun OnboardingPageTwo(
                 )
 
                 Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-                FxHighlightRow(Icons.Filled.Mic, "Grand Tune Pro", "Perfect pitch & auto key detection", Color(0xFF6BA6FF), compact)
-                FxHighlightRow(Icons.Filled.GraphicEq, "Grand Reverb", "Lush 8-line concert hall & shimmer", AccentAmber, compact)
-                FxHighlightRow(Icons.Filled.Equalizer, "Grand EQ Pro", "Precision control for every frequency", Color(0xFF6BA6FF), compact)
-                FxHighlightRow(Icons.Filled.Speed, "Grand Compressor", "Punchy, polished and balanced mixes", AccentAmber, compact)
+                FxHighlightRow(Icons.Filled.Mic, "Grand Tune Pro", "Perfect pitch, auto key & clip editor", AccentViolet, compact)
+                FxHighlightRow(Icons.Filled.GraphicEq, "Grand Reverb", "Cathedral hall, plate & shimmer", SapphireGlow, compact)
+                FxHighlightRow(Icons.Filled.Equalizer, "Grand EQ Pro", "GTE & GGE precision frequency control", AccentGreen, compact)
+                FxHighlightRow(Icons.Filled.Speed, "Grand Limiter & CLA-2A", "Rich vintage warmth & clean master", AccentAmber, compact)
             }
 
             // ALWAYS-VISIBLE pinned bottom row
@@ -683,8 +626,8 @@ private fun FxHighlightRow(icon: ImageVector, title: String, subtitle: String, t
             modifier = Modifier
                 .size(if (compact) 25.dp else 30.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF171C28))
-                .border(1.dp, tint.copy(alpha = 0.7f), CircleShape),
+                .background(Color(0xFF073126))
+                .border(1.dp, tint.copy(alpha = 0.8f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = title, tint = tint, modifier = Modifier.size(if (compact) 13.dp else 15.dp))
@@ -758,24 +701,25 @@ private fun OnboardingPageThree(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left 2x2 Template Photography Cards
+            // Left Quick Studio Templates Grid (all 5 matching Launcher Hub!)
             Column(
-                modifier = Modifier.weight(0.53f).fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
+                modifier = Modifier.weight(0.56f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
             ) {
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
                 ) {
                     TemplatePhotoCard(OnboardingTemplates[0], selected.id == "vocal", compact, { onSelect(OnboardingTemplates[0]) }, Modifier.weight(1f).fillMaxHeight())
                     TemplatePhotoCard(OnboardingTemplates[1], selected.id == "bongo", compact, { onSelect(OnboardingTemplates[1]) }, Modifier.weight(1f).fillMaxHeight())
                 }
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
                 ) {
                     TemplatePhotoCard(OnboardingTemplates[2], selected.id == "trap", compact, { onSelect(OnboardingTemplates[2]) }, Modifier.weight(1f).fillMaxHeight())
                     TemplatePhotoCard(OnboardingTemplates[3], selected.id == "acoustic", compact, { onSelect(OnboardingTemplates[3]) }, Modifier.weight(1f).fillMaxHeight())
+                    TemplatePhotoCard(OnboardingTemplates[4], selected.id == "podcast", compact, { onSelect(OnboardingTemplates[4]) }, Modifier.weight(1f).fillMaxHeight())
                 }
             }
 
@@ -811,10 +755,10 @@ private fun OnboardingPageThree(
                     GoldCurveUnderline()
                     Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
                     Text(
-                        text = "Choose Vocal Booth, Bongo Afrobeat, Trap or Live Acoustic and start creating in seconds.",
-                        fontSize = if (compact) 10.sp else 11.5.sp,
+                        text = "Choose Vocal Booth, Bongo Afrobeat, Trap, Live Acoustic or Podcast — ready with tailored tracks & real FX presets.",
+                        fontSize = if (compact) 10.sp else 11.sp,
                         color = TextSecondary,
-                        lineHeight = if (compact) 14.sp else 16.sp
+                        lineHeight = if (compact) 14.sp else 15.sp
                     )
                     Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
                     Row(
@@ -856,10 +800,10 @@ private fun TemplatePhotoCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(9.dp))
-            .background(Color(0xFF151924))
+            .background(Color(0xFF062920))
             .border(
                 width = if (isSelected) 1.8.dp else 1.dp,
-                color = if (isSelected) AccentGoldBright else Color(0xFF2D3548),
+                color = if (isSelected) AccentGoldBright else Color(0xFF1D4F40),
                 shape = RoundedCornerShape(9.dp)
             )
             .clickable(onClick = onClick)
@@ -889,7 +833,7 @@ private fun TemplatePhotoCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF141822))
+                .background(Color(0xFF04211A))
                 .padding(horizontal = 7.dp, vertical = if (compact) 4.dp else 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -916,7 +860,7 @@ private fun TemplatePhotoCard(
                 modifier = Modifier
                     .size(18.dp)
                     .clip(CircleShape)
-                    .border(1.dp, if (isSelected) AccentGoldBright else Color(0xFF454E63), CircleShape),
+                    .border(1.dp, if (isSelected) AccentGoldBright else Color(0xFF2B6B58), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

@@ -141,7 +141,7 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
                 val p = fx.vintage
                 vintBufL[vintIdx] = l; vintBufR[vintIdx] = r
                 vintPhase += (2.0 * PI * 1.15) / sr
-                val wow = 45f + (sin(vintPhase).toFloat() * 0.5f + 0.5f) * p.wowFlutter * 110f
+                val wow = 45f + (DspMath.fastSinRad(vintPhase) * 0.5f + 0.5f) * p.wowFlutter * 110f
                 var wl = readCircular(vintBufL, vintIdx, wow)
                 var wr = readCircular(vintBufR, vintIdx, wow + 8f)
                 vintIdx = (vintIdx + 1) and 2047
@@ -264,7 +264,7 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
                 val p = fx.hDelay
                 hModPhase += (2.0 * PI * p.modRate.coerceIn(0.05f, 5f)) / sr
                 val baseSamp = (p.timeMs * 0.001f * sr).coerceIn(64f, (hMax - 200).toFloat())
-                val modOff = sin(hModPhase).toFloat() * p.modDepth * 65f
+                val modOff = DspMath.fastSinRad(hModPhase) * p.modDepth * 65f
                 var dL = readFloatBuf(hBufL, hIdx, hMax, baseSamp + modOff)
                 var dR = readFloatBuf(hBufR, hIdx, hMax, baseSamp - modOff)
                 dL = hLp.processLeft(hHp.processLeft(dL))
@@ -293,7 +293,7 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
 
                 stModPhase += (2.0 * PI * p.modRateHz.coerceIn(0.1f, 6f)) / sr
                 val baseSamp = (p.timeMs * 0.001f * sr).coerceIn(64f, (stMax - 200).toFloat())
-                val modOff = sin(stModPhase).toFloat() * p.modDepth * 70f
+                val modOff = DspMath.fastSinRad(stModPhase) * p.modDepth * 70f
                 var dL = readFloatBuf(stBufL, stIdx, stMax, baseSamp + modOff)
                 var dR = readFloatBuf(stBufR, stIdx, stMax, baseSamp - modOff)
 
@@ -381,11 +381,11 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
                     while (ph >= grainLen) ph -= grainLen
                     vh2Phase[vi] = ph
                     val ph2 = (ph + grainLen * 0.5f) % grainLen
-                    val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * ph / grainLen)
+                    val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(ph / grainLen)
                     val w2 = 1f - w1
                     val dOff = (v.delayMs * 0.001f * sr).coerceIn(0f, 5000f)
-                    val g1 = readVh2(vh2WriteIdx, dOff + ph)
-                    val g2 = readVh2(vh2WriteIdx, dOff + ph2)
+                    val g1 = readVh2(vh2WriteIdx, 96f + dOff + ph)
+                    val g2 = readVh2(vh2WriteIdx, 96f + dOff + ph2)
                     var vs = g1 * w1 + g2 * w2
                     // Simple formant brightness tilt (100% = neutral)
                     val tiltAmt = ((v.formantPct - 100f) / 60f).coerceIn(-0.6f, 0.8f)
@@ -397,13 +397,21 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
                     sumR += vs * vGain * sin(pAng) * 1.414f
                 }
                 vh2WriteIdx = (vh2WriteIdx + 1) and 8191
-                l = l * dryGain + sumL * wetGain * 0.65f
-                r = r * dryGain + sumR * wetGain * 0.65f
+                l = l * dryGain + sumL * wetGain * 0.58f
+                r = r * dryGain + sumR * wetGain * 0.58f
             }
 
-            inL[i] = l
-            inR[i] = r
+            inL[i] = softExtLimit(l)
+            inR[i] = softExtLimit(r)
         }
+    }
+
+    private fun softExtLimit(x: Float): Float {
+        if (!x.isFinite()) return 0f
+        val a = abs(x)
+        if (a <= 0.82f) return x
+        val out = 0.82f + 0.14f * tanh((a - 0.82f) / 0.14f)
+        return if (x >= 0f) out else -out
     }
 
     private fun readVh2(writeIdx: Int, delay: Float): Float {

@@ -37,19 +37,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.*
+import com.example.ui.components.FxPresetController
+import com.example.ui.components.LocalFxPresetController
 import com.example.ui.theme.*
 
 private val FxGoldBrush = Brush.verticalGradient(
-    listOf(Color(0xFFF0D39B), Color(0xFFC89D58))
+    listOf(Color(0xFFF7E0A3), Color(0xFFC29542))
 )
 private val FxRowBg = Brush.horizontalGradient(
-    listOf(Color(0xFF171C28), Color(0xFF121621))
+    listOf(Color(0xFF0A3328), Color(0xFF052019))
 )
 private val FxRowBgGrand = Brush.horizontalGradient(
-    listOf(Color(0xFF211E1B), Color(0xFF141722))
+    listOf(Color(0xFF154738), Color(0xFF072820))
 )
 private val FxRowBgActive = Brush.horizontalGradient(
-    listOf(Color(0xFF2A241B), Color(0xFF181C26))
+    listOf(Color(0xFF2E2712), Color(0xFF0D3A2D))
 )
 
 enum class FxScreenMode(val label: String, val desc: String) {
@@ -57,6 +59,15 @@ enum class FxScreenMode(val label: String, val desc: String) {
     SPLIT("SPLIT", "Cubasis Browser + FX"),
     MINI("MINI", "Framed + Quick Chain")
 }
+
+private val EXCLUDED_LEGACY_FX = setOf(
+    FxType.DE_ESSER,
+    FxType.PEQ_2,
+    FxType.DYNAMIC_EQ,
+    FxType.GATE_EXPANDER,
+    FxType.DENOISER
+)
+private val ACTIVE_LUXURY_FX: List<FxType> = FxType.entries.filterNot { it in EXCLUDED_LEGACY_FX }
 
 /**
  * Full-screen luxury obsidian-navy & brushed-gold FX List & Editor overlay.
@@ -85,7 +96,8 @@ fun FxRackView(
 ) {
     val track = state.tracks.find { it.id == state.selectedTrackId } ?: state.tracks.firstOrNull() ?: return
     var showGrid by remember { mutableStateOf(true) }
-    var screenMode by remember { mutableStateOf(FxScreenMode.SPLIT) }
+    var showGmfx by remember { mutableStateOf(false) }
+    var screenMode by remember { mutableStateOf(FxScreenMode.FULL) }
     var showModeMenu by remember { mutableStateOf(false) }
     var sidebarTab by remember { mutableIntStateOf(0) } // 0=Presets, 1=All FX
 
@@ -95,9 +107,10 @@ fun FxRackView(
         FxRackPanel.SEND_DELAY -> state.sendDelay.enabled
     }
 
-    val allFx = FxType.entries
+    val allFx = ACTIVE_LUXURY_FX
     val curIdx = allFx.indexOf(state.selectedFx).coerceAtLeast(0)
     val headerTitle = when {
+        showGmfx -> "GMFX • GRAND MULTI FX"
         showGrid -> "FX LIST • ${track.name}"
         state.fxPanelMode == FxRackPanel.INSERT_FX -> state.selectedFx.title
         state.fxPanelMode == FxRackPanel.SEND_REVERB -> "SEND A • REVERB"
@@ -111,15 +124,15 @@ fun FxRackView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0E121B))
+            .background(Color(0xFF041C16))
     ) {
-        // Luxury Obsidian-Navy Top Bar (44dp)
+        // Emerald Luxury Top Bar (44dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .background(Brush.verticalGradient(listOf(Color(0xFF191F2C), Color(0xFF111520))))
-                .border(0.75.dp, Color(0xFF283044))
+                .background(Brush.verticalGradient(listOf(Color(0xFF0A3A2E), Color(0xFF04211A))))
+                .border(0.8.dp, AccentAmberSoft.copy(alpha = 0.7f))
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -131,7 +144,7 @@ fun FxRackView(
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (showGrid) FxGoldBrush else Brush.verticalGradient(listOf(Color(0xFF222938), Color(0xFF191E2A))))
                     .border(1.dp, if (showGrid) Color(0xFFFFE4B0) else Color(0xFF39435A), RoundedCornerShape(6.dp))
-                    .clickable { showGrid = !showGrid }
+                    .clickable { showGmfx = false; showGrid = !showGrid }
                     .padding(horizontal = 10.dp)
                     .testTag("fx_tab_grid"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -272,11 +285,15 @@ fun FxRackView(
                 }
             }
 
-            FxTopPill("REV", !showGrid && state.fxPanelMode == FxRackPanel.SEND_REVERB) {
-                showGrid = false; onSetPanelMode(FxRackPanel.SEND_REVERB)
+            FxTopPill("GMFX", showGmfx) {
+                showGmfx = !showGmfx
+                if (showGmfx) showGrid = false
             }
-            FxTopPill("DLY", !showGrid && state.fxPanelMode == FxRackPanel.SEND_DELAY) {
-                showGrid = false; onSetPanelMode(FxRackPanel.SEND_DELAY)
+            FxTopPill("REV", !showGrid && !showGmfx && state.fxPanelMode == FxRackPanel.SEND_REVERB) {
+                showGmfx = false; showGrid = false; onSetPanelMode(FxRackPanel.SEND_REVERB)
+            }
+            FxTopPill("DLY", !showGrid && !showGmfx && state.fxPanelMode == FxRackPanel.SEND_DELAY) {
+                showGmfx = false; showGrid = false; onSetPanelMode(FxRackPanel.SEND_DELAY)
             }
 
             // Play/Pause
@@ -339,7 +356,22 @@ fun FxRackView(
             }
         }
 
-        if (showGrid) {
+        if (showGmfx) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(Color(0xFF031712))
+                    .padding(3.dp)
+            ) {
+                GrandMultiFxFaceplate(
+                    chain = track.fx,
+                    outLevel = state.meters.trackPeaks[track.id] ?: 0f,
+                    onUpdateFx = onUpdateFx,
+                    onClose = { showGmfx = false }
+                )
+            }
+        } else if (showGrid) {
             FxGridRackBody(
                 track = track,
                 selectedCategory = state.selectedFxCategory,
@@ -359,25 +391,39 @@ fun FxRackView(
             val activeInserts = track.fx.activeList()
             val editorContent: @Composable () -> Unit = {
                 when (state.fxPanelMode) {
-                    FxRackPanel.INSERT_FX -> FxModuleEditorContent(
-                        fxType = state.selectedFx,
-                        chain = track.fx,
-                        meters = state.meters,
-                        trackId = track.id,
-                        onUpdateFx = onUpdateFx,
-                        onOpenTunePro = onOpenTunePro,
-                        track = track,
-                        selectedClipId = state.selectedClipId,
-                        playheadSec = state.playheadSec,
-                        onSeek = onSeek,
-                        onAutoDetectKey = onAutoDetectKey
-                    )
-                    FxRackPanel.SEND_REVERB -> StereoReverbEditor(
+                    FxRackPanel.INSERT_FX -> {
+                        val presetCtrl = remember(state.selectedFx, track.fx) {
+                            FxPresetController(
+                                fxType = state.selectedFx,
+                                currentChain = track.fx,
+                                onUpdateFx = onUpdateFx,
+                                onOpenBrowser = { showGrid = true }
+                            )
+                        }
+                        CompositionLocalProvider(LocalFxPresetController provides presetCtrl) {
+                            FxModuleEditorContent(
+                                fxType = state.selectedFx,
+                                chain = track.fx,
+                                meters = state.meters,
+                                trackId = track.id,
+                                onUpdateFx = onUpdateFx,
+                                onOpenTunePro = onOpenTunePro,
+                                track = track,
+                                selectedClipId = state.selectedClipId,
+                                playheadSec = state.playheadSec,
+                                onSeek = onSeek,
+                                onAutoDetectKey = onAutoDetectKey
+                            )
+                        }
+                    }
+                    FxRackPanel.SEND_REVERB -> GrandProReverbFaceplate(
                         p = state.sendReverb,
+                        outLevel = state.meters.masterPeakL,
                         onChange = { next -> onUpdateSendReverb { next } }
                     )
-                    FxRackPanel.SEND_DELAY -> PingPongDelayEditor(
+                    FxRackPanel.SEND_DELAY -> GrandProDelayFaceplate(
                         p = state.sendDelay,
+                        outLevel = state.meters.masterPeakR,
                         onChange = { next -> onUpdateSendDelay { next } }
                     )
                 }
@@ -389,8 +435,8 @@ fun FxRackView(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .background(Color(0xFF111621))
-                            .padding(4.dp)
+                            .background(Color(0xFF031712))
+                            .padding(3.dp)
                     ) {
                         editorContent()
                     }
@@ -706,13 +752,13 @@ private fun FxGridRackBody(
 ) {
     val activeChain = track.fx.activeList()
     val filtered = remember(selectedCategory) {
-        if (selectedCategory == FxCategory.ALL) FxType.entries
-        else FxType.entries.filter { it.category == selectedCategory }
+        if (selectedCategory == FxCategory.ALL) ACTIVE_LUXURY_FX
+        else ACTIVE_LUXURY_FX.filter { it.category == selectedCategory }
     }
 
     Column(
         modifier = modifier
-            .background(Color(0xFF0E121B))
+            .background(Color(0xFF041C16))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -722,8 +768,8 @@ private fun FxGridRackBody(
                 .fillMaxWidth()
                 .height(38.dp)
                 .clip(RoundedCornerShape(7.dp))
-                .background(Color(0xFF121622))
-                .border(1.dp, Color(0xFF2D364B), RoundedCornerShape(7.dp))
+                .background(Color(0xFF062920))
+                .border(1.dp, AccentAmberSoft.copy(alpha = 0.65f), RoundedCornerShape(7.dp))
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -757,7 +803,7 @@ private fun FxGridRackBody(
         ) {
             FxCategory.entries.forEach { cat ->
                 val sel = cat == selectedCategory
-                val chipLabel = if (cat == FxCategory.ALL) "All (${FxType.entries.size})" else cat.label
+                val chipLabel = if (cat == FxCategory.ALL) "All (${ACTIVE_LUXURY_FX.size})" else cat.label
                 Box(
                     modifier = Modifier
                         .height(32.dp)

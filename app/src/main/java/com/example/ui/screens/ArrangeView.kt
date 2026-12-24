@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -86,6 +88,7 @@ fun ArrangeView(
     onAddAutomationPoint: (String, Double, Float) -> Unit,
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
+    onZoomByFactor: (Float) -> Unit = { f -> if (f > 1f) onZoomIn() else if (f < 1f) onZoomOut() },
     onAddTrack: () -> Unit,
     onOpenMixer: () -> Unit,
     onOpenTunePro: () -> Unit,
@@ -165,8 +168,8 @@ fun ArrangeView(
                     modifier = Modifier
                         .width(24.dp)
                         .fillMaxHeight()
-                        .background(Color(0xFF141822))
-                        .border(width = 0.7.dp, color = Color(0xFF2B3448)),
+                        .background(Color(0xFF062920))
+                        .border(width = 0.7.dp, color = Color(0xFF1E5244)),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
@@ -190,8 +193,8 @@ fun ArrangeView(
                     modifier = Modifier
                         .width(106.dp)
                         .fillMaxHeight()
-                        .background(Color(0xFF141822))
-                        .border(width = 0.7.dp, color = Color(0xFF2B3448))
+                        .background(Color(0xFF062920))
+                        .border(width = 0.7.dp, color = Color(0xFF1E5244))
                         .padding(horizontal = 3.dp, vertical = 3.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -202,8 +205,8 @@ fun ArrangeView(
                             .fillMaxWidth()
                             .height(24.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF5F9BE6), Color(0xFF3E6FA8))))
-                            .border(0.8.dp, Color(0xFF8ABAF5).copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF14785D), Color(0xFF0A4A3A))))
+                            .border(0.8.dp, AccentAmber.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
                             .clickable { showInlineChannel = !showInlineChannel }
                             .padding(start = 5.dp, end = 2.dp)
                             .testTag("inspector_track_header"),
@@ -448,16 +451,16 @@ fun ArrangeView(
                 modifier = Modifier
                     .width(108.dp)
                     .fillMaxHeight()
-                    .background(Color(0xFF171C28))
-                    .border(width = 0.7.dp, color = Color(0xFF2B3448))
+                    .background(Color(0xFF072D23))
+                    .border(width = 0.7.dp, color = Color(0xFF1F5446))
             ) {
                 // Header cell aligned with timeline ruler
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(rulerHeight)
-                        .background(Color(0xFF1D2332))
-                        .border(width = 0.6.dp, color = Color(0xFF2B3448))
+                        .background(Color(0xFF0A3A2E))
+                        .border(width = 0.6.dp, color = Color(0xFF1F5446))
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -465,7 +468,7 @@ fun ArrangeView(
                         text = "TRACKS (${state.tracks.size})",
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AccentAmber,
+                        color = AccentGoldBright,
                         letterSpacing = 0.5.sp,
                         maxLines = 1
                     )
@@ -485,10 +488,10 @@ fun ArrangeView(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(rowHeight)
-                                .background(if (isSel) Color(0xFF232B3D) else Color(0xFF161B26))
+                                .background(if (isSel) Color(0xFF0F4A3B) else Color(0xFF072B22))
                                 .border(
                                     width = if (isSel) 1.dp else 0.5.dp,
-                                    color = if (isSel) Color(0xFF5F9BE6) else Color(0xFF2A3245)
+                                    color = if (isSel) AccentAmber else Color(0xFF1C4F41)
                                 )
                                 .clickable { onSelectTrack(track.id) }
                                 .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -579,8 +582,8 @@ fun ArrangeView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(headerFooterHeight)
-                        .background(Color(0xFF11151E))
-                        .border(width = 0.7.dp, color = Color(0xFF2B3448))
+                        .background(Color(0xFF041D17))
+                        .border(width = 0.7.dp, color = Color(0xFF1F5446))
                         .padding(horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -606,7 +609,7 @@ fun ArrangeView(
                         label = "DUP",
                         icon = Icons.Filled.ContentCopy,
                         enabled = selectedTrack != null,
-                        tint = Color(0xFF5F9BE6),
+                        tint = AccentGreen,
                         tag = "duplicate_track_btn",
                         modifier = Modifier.weight(1f)
                     ) { selectedTrack?.let { onDuplicateTrack(it.id) } }
@@ -627,8 +630,8 @@ fun ArrangeView(
                     modifier = Modifier
                         .width(gridWidthDp)
                         .height(rulerHeight)
-                        .background(Color(0xFF1A202E))
-                        .border(width = 0.8.dp, color = Color(0xFF2D374D))
+                        .background(Color(0xFF0A3A2E))
+                        .border(width = 0.8.dp, color = Color(0xFF266553))
                         .pointerInput(pxPerSec) {
                             detectTapGestures { pos -> onSeek((pos.x / pxPerSec).toDouble()) }
                         }
@@ -725,11 +728,27 @@ fun ArrangeView(
                     }
                 }
 
-                // Track Lanes + Waveforms + Automation Overlay
+                // Track Lanes + Waveforms + Automation Overlay + Smooth 2-Finger Pinch-to-Zoom
+                val currentZoomByFactor by rememberUpdatedState(onZoomByFactor)
                 Box(
                     modifier = Modifier
                         .width(gridWidthDp)
                         .weight(1f)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } >= 2) {
+                                        val zoom = event.calculateZoom()
+                                        if (zoom != 1f && zoom.isFinite()) {
+                                            currentZoomByFactor(zoom)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                    if (event.changes.none { it.pressed }) break
+                                }
+                            }
+                        }
                         .verticalScroll(vScroll)
                 ) {
                     val totalH = maxOf(rowHeight * state.tracks.size + 48.dp, 280.dp)
@@ -740,23 +759,23 @@ fun ArrangeView(
                         var sec = 0.0
                         while (sec <= timelineTotalSec) {
                             val x = (sec * pxPerSec).toFloat()
-                            drawLine(Color(0xFF283044), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                            drawLine(Color(0xFF1C4F41), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
                             // Subtle beat subdivisions
                             for (b in 1..3) {
                                 val bx = ((sec + b * beatSec) * pxPerSec).toFloat()
-                                drawLine(Color(0xFF1C2230), Offset(bx, 0f), Offset(bx, size.height), 0.7.dp.toPx())
+                                drawLine(Color(0xFF0E2F26), Offset(bx, 0f), Offset(bx, size.height), 0.7.dp.toPx())
                             }
                             sec += barSec
                         }
                         for (i in 0..state.tracks.size) {
                             val y = i * rowHeight.toPx()
-                            drawLine(Color(0xFF2B3448), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                            drawLine(Color(0xFF1C4F41), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
                         }
                         if (state.loopEnabled) {
                             val lx = (state.loopStartSec * pxPerSec).toFloat()
                             val rx = (state.loopEndSec * pxPerSec).toFloat()
-                            drawLine(Color(0xFF5F9BE6).copy(alpha = 0.55f), Offset(lx, 0f), Offset(lx, size.height), 1.5.dp.toPx())
-                            drawLine(Color(0xFF5F9BE6).copy(alpha = 0.55f), Offset(rx, 0f), Offset(rx, size.height), 1.5.dp.toPx())
+                            drawLine(AccentGreen.copy(alpha = 0.65f), Offset(lx, 0f), Offset(lx, size.height), 1.5.dp.toPx())
+                            drawLine(AccentGreen.copy(alpha = 0.65f), Offset(rx, 0f), Offset(rx, size.height), 1.5.dp.toPx())
                         }
                     }
 
@@ -1514,16 +1533,28 @@ private fun AeClipBlock(
                 Text("||", color = Color(0xFF0D1812), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
             }
 
-            // Top-Left Circular Fade-In Handle
+            // Top-Left Emerald-Gold One-Tap + Drag Fade-In Handle
             val fadeInOffsetDp = (dpPerSec * clip.fadeInSec).coerceIn(0.dp, (widthDp * 0.45f).coerceAtLeast(0.dp))
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .offset(x = fadeInOffsetDp, y = 0.dp)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(AccentGoldBright)
-                    .border(1.2.dp, Color(0xFF10131C), CircleShape)
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(bottomEnd = 6.dp, topStart = 3.dp))
+                    .background(Brush.linearGradient(listOf(AccentGoldBright, Color(0xFFD5A64E))))
+                    .border(1.dp, Color(0xFF041A14), RoundedCornerShape(bottomEnd = 6.dp, topStart = 3.dp))
+                    .pointerInput(clip.id, pxPerSec) {
+                        detectTapGestures {
+                            val maxFade = (currentDur * 0.5).toFloat().coerceAtLeast(0.1f)
+                            val nextIn = when {
+                                currentFadeIn < 0.08f -> minOf(0.25f, maxFade)
+                                currentFadeIn < 0.42f -> minOf(0.60f, maxFade)
+                                currentFadeIn < 0.80f -> minOf(1.00f, maxFade)
+                                else -> 0f
+                            }
+                            currentFade(nextIn, currentFadeOut)
+                        }
+                    }
                     .pointerInput(clip.id, pxPerSec) {
                         detectHorizontalDragGestures { change, dragAmount ->
                             change.consume()
@@ -1535,19 +1566,31 @@ private fun AeClipBlock(
                     .testTag("clip_fade_in_${clip.id}"),
                 contentAlignment = Alignment.Center
             ) {
-                Text("◢", color = Color(0xFF10131C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text("◢", color = Color(0xFF041A14), fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold)
             }
 
-            // Top-Right Circular Fade-Out Handle
+            // Top-Right Emerald-Gold One-Tap + Drag Fade-Out Handle
             val fadeOutOffsetDp = (dpPerSec * clip.fadeOutSec).coerceIn(0.dp, (widthDp * 0.45f).coerceAtLeast(0.dp))
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = -fadeOutOffsetDp, y = 0.dp)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(AccentGoldBright)
-                    .border(1.2.dp, Color(0xFF10131C), CircleShape)
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(bottomStart = 6.dp, topEnd = 3.dp))
+                    .background(Brush.linearGradient(listOf(AccentGoldBright, Color(0xFFD5A64E))))
+                    .border(1.dp, Color(0xFF041A14), RoundedCornerShape(bottomStart = 6.dp, topEnd = 3.dp))
+                    .pointerInput(clip.id, pxPerSec) {
+                        detectTapGestures {
+                            val maxFade = (currentDur * 0.5).toFloat().coerceAtLeast(0.1f)
+                            val nextOut = when {
+                                currentFadeOut < 0.08f -> minOf(0.25f, maxFade)
+                                currentFadeOut < 0.42f -> minOf(0.60f, maxFade)
+                                currentFadeOut < 0.80f -> minOf(1.00f, maxFade)
+                                else -> 0f
+                            }
+                            currentFade(currentFadeIn, nextOut)
+                        }
+                    }
                     .pointerInput(clip.id, pxPerSec) {
                         detectHorizontalDragGestures { change, dragAmount ->
                             change.consume()
@@ -1559,7 +1602,7 @@ private fun AeClipBlock(
                     .testTag("clip_fade_out_${clip.id}"),
                 contentAlignment = Alignment.Center
             ) {
-                Text("◣", color = Color(0xFF10131C), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                Text("◣", color = Color(0xFF041A14), fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
 

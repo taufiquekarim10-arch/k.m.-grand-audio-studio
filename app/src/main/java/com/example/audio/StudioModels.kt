@@ -100,6 +100,14 @@ data class AudioDeviceOption(
     val typeLabel: String
 )
 
+enum class AppScreenMode(val label: String, val scaleFactor: Float) {
+    PHONE("Phone", 1.12f),
+    PHONE_XL("Phone XL", 1.02f),
+    PHABLET("Phablet", 0.94f),
+    TABLET("Tablet", 0.82f),
+    TABLET_XL("Tablet XL", 0.72f)
+}
+
 data class AudioIoSettings(
     val inputDeviceId: Int = -1,
     val outputDeviceId: Int = -1,
@@ -118,7 +126,8 @@ data class AudioIoSettings(
     val snapToGrid: Boolean = true,
     val dcOffsetRemoval: Boolean = true,
     val softClipProtection: Boolean = true,
-    val idlePowerSaver: Boolean = true
+    val idlePowerSaver: Boolean = true,
+    val screenMode: AppScreenMode = AppScreenMode.PHABLET
 ) {
     val estimatedBufferMs: Float
         get() = (bufferSize * 1000f) / sampleRate.coerceAtLeast(8000)
@@ -155,11 +164,12 @@ enum class FxType(
     GRAND_GATE("GRAND GATE", "Grand Gate", FxCategory.GRAND, 0xFF34D399, true, "Hysteresis vocal gate w/ hold, range & SC HPF"),
     GRAND_DENOISER("GRAND DENOISER", "Grand Denoise", FxCategory.GRAND, 0xFF4ADE80, true, "Adaptive spectral noise floor & hiss guard"),
     GRAND_HARMONIZER("GRAND HARMONIZER", "Grand Harmony", FxCategory.GRAND, 0xFFEFA04A, true, "4-voice stereo choir w/ formant & spread"),
+    GRAND_REEVERB("GRAND REEVERB", "Grand Reeverb", FxCategory.GRAND, 0xFFF0B46E, true, "Cathedral gold-mist reverb w/ ER & damping"),
 
     // Vocal & Tune
-    VOCAL_TUNE_LITE("Vocal Tune", "Vocal Tune", FxCategory.VOCAL, 0xFFF0B46E, false, "Lightweight one-tap key snapper"),
-    VOCAL_HARMONIZER("Vocal Harmonizer", "Harmonizer", FxCategory.VOCAL, 0xFFEFA04A, false, "Dual-interval vocal harmony"),
-    VOCAL_HARMONIZER_2("Vocal Harmonizer 2", "Harmonizer 2", FxCategory.VOCAL, 0xFF38BDF8, false, "Multi-voice pan/gain stage harmonizer"),
+    VOCAL_TUNE_LITE("GRAND TUNE PLUS", "Tune Plus", FxCategory.GRAND, 0xFF39E59A, true, "Pitch correction: Natural, Hard Tune & Super Vocoder"),
+    VOCAL_HARMONIZER("GRAND VOCAL HARMONICS", "Harmonics", FxCategory.VOCAL, 0xFFEFA04A, true, "5-order rainbow harmonic vocal stack"),
+    VOCAL_HARMONIZER_2("GRAND BACK VOCAL FX", "Back Vocal FX", FxCategory.VOCAL, 0xFF38BDF8, true, "Genre-tuned choir & backing vocal stack"),
     TUNE_EQ("Tune EQ", "Tune EQ", FxCategory.VOCAL, 0xFFF0B46E, false, "3-band vocal sweetener"),
     VOCAL_ENHANCER("Vocal Enhancer", "Enhancer", FxCategory.VOCAL, 0xFF39E55A, false, "Air & body vocal exciter"),
     DE_ESSER("De-Esser", "De-Esser", FxCategory.VOCAL, 0xFFFFB74D, false, "Standard harsh S tamer"),
@@ -167,46 +177,46 @@ enum class FxType(
 
     // EQ & Dynamics
     PEQ_2("EQUALIZER", "EQ Pro", FxCategory.EQ_DYN, 0xFF3B82F6, false, "7-band parametric EQ"),
-    EQ_3BAND("3-Band Console EQ", "3-Band EQ", FxCategory.EQ_DYN, 0xFF60A5FA, false, "Classic low/mid/high desk EQ"),
+    EQ_3BAND("GRAND BASSY", "Grand Bassy", FxCategory.EQ_DYN, 0xFF3396FF, true, "Subwoofer bass boost, punch & weight"),
     EQ_4BAND("4-Band EQ", "4-Band EQ", FxCategory.EQ_DYN, 0xFF38BDF8, false, "4-band sculpting EQ"),
     DYNAMIC_EQ("Dynamic EQ", "Dyn EQ", FxCategory.EQ_DYN, 0xFF818CF8, false, "Dynamic resonance tamer"),
     COMPRESSOR("COMPRESSOR", "Compressor", FxCategory.EQ_DYN, 0xFFF5A65B, false, "Classic single-stage compressor"),
-    MULTIBAND_COMP("MBC", "MBC 5-Band", FxCategory.EQ_DYN, 0xFFEFA04A, false, "Multiband dynamics processor"),
+    MULTIBAND_COMP("GRAND MULTIBAND COMPRESSOR", "Multiband", FxCategory.EQ_DYN, 0xFFEFA04A, true, "4-band glass compressor w/ crossovers"),
     ONE_KNOB_PUNCHY("One-Knob Punchy", "Punchy", FxCategory.EQ_DYN, 0xFFFB923C, false, "Instant transient punch"),
     GATE_EXPANDER("Noise Gate / Expander", "Gate", FxCategory.EQ_DYN, 0xFF34D399, false, "Basic room noise gate"),
-    LIMITER("Brickwall Limiter", "Limiter", FxCategory.EQ_DYN, 0xFFE0483E, false, "Peak safety limiter"),
+    LIMITER("GRAND PEAK PROTECTOR", "Peak Guard", FxCategory.EQ_DYN, 0xFF39E5C9, true, "Safe ceiling shield & peak limiter"),
     DENOISER("Denoiser", "Denoiser", FxCategory.EQ_DYN, 0xFF4ADE80, false, "Quick hiss remover"),
-    DE_REVERB("De-Reverb", "De-Reverb", FxCategory.EQ_DYN, 0xFF2DD4BF, false, "Room tail reducer"),
+    DE_REVERB("GRAND DIFFUSION", "Diffusion", FxCategory.EQ_DYN, 0xFF8AB5C9, true, "Soft mist room smoothing & tail control"),
 
     // Space & Modulation
     STEREO_REVERB("REVERB", "Reverb", FxCategory.MOD_SPACE, 0xFFF5A65B, false, "Standard stereo room reverb"),
     PING_PONG_DELAY("Stereo Ping-Pong Delay", "Delay", FxCategory.MOD_SPACE, 0xFFFBBF24, false, "Classic ping-pong delay"),
-    CHORUS("Chorus", "Chorus", FxCategory.MOD_SPACE, 0xFFC084FC, false, "Standard stereo chorus"),
-    CHORUS_ENSEMBLE("Chorus Ensemble", "Ensemble", FxCategory.MOD_SPACE, 0xFFA855F7, false, "Rich multi-voice chorus"),
-    FLANGER("Flanger", "Flanger", FxCategory.MOD_SPACE, 0xFFE879F9, false, "Jet sweep modulation"),
+    CHORUS("GRAND VOCAL DOUBLE", "Vocal Double", FxCategory.MOD_SPACE, 0xFF4CF0D0, true, "Mirrored stereo twin vocal doubler"),
+    CHORUS_ENSEMBLE("GRAND ENSEMBLE", "Ensemble", FxCategory.MOD_SPACE, 0xFF3E8BFF, true, "8-voice royal choir stereo ensemble"),
+    FLANGER("GRAND FLANGER", "Flanger", FxCategory.MOD_SPACE, 0xFFFF46D1, true, "Neon magenta/cyan jet flanger"),
     PHASER("Phaser", "Phaser", FxCategory.MOD_SPACE, 0xFF93C5FD, false, "All-pass phase sweep"),
-    TREMOLO("Tremolo", "Tremolo", FxCategory.MOD_SPACE, 0xFFFCD34D, false, "Rhythmic volume pulse"),
+    TREMOLO("GRAND TREMOLO", "Tremolo", FxCategory.MOD_SPACE, 0xFF8CFF24, true, "Neon-lime rhythmic volume pulse"),
     H_DELAY("H-Delay Analog", "H-Delay", FxCategory.MOD_SPACE, 0xFFF5A65B, false, "Analog hybrid delay"),
     REEVERB_2("Studio ReeVerb 2", "ReeVerb 2", FxCategory.MOD_SPACE, 0xFFF0B46E, false, "Sculpted H.Cut/L.Cut reverb"),
     STEREO_WIDTH("Stereo Width", "StereoWidth", FxCategory.MOD_SPACE, 0xFF60A5FA, false, "3-band micro-Haas imager"),
-    STEALTH_DELAY("Stealth Delay", "Stealth Dly", FxCategory.MOD_SPACE, 0xFF39E55A, false, "Modulated M/S ducking delay"),
+    STEALTH_DELAY("GRAND PING PONG DELAY", "Ping Pong", FxCategory.MOD_SPACE, 0xFFFFCF3A, true, "L/R bouncing stereo ping-pong delay"),
 
     // Amp & Creative + Vintage
     GUITAR_AMP("Guitar Amp / Drive", "Amp Sim", FxCategory.AMP_CREATIVE, 0xFFEF4444, false, "Warm amp crunch"),
     SATURATOR("Tape Saturator", "Saturator", FxCategory.AMP_CREATIVE, 0xFFF97316, false, "Analog tape saturation"),
     TELEPHONE("Telephone FX", "Telephone", FxCategory.AMP_CREATIVE, 0xFFEAB308, false, "Band-pass radio voice"),
     UNDERWATER("Underwater FX", "Underwater", FxCategory.AMP_CREATIVE, 0xFF38BDF8, false, "Deep submerged filter"),
-    VINTAGE_LOFI("Vintage Tape / Vinyl", "Vintage", FxCategory.AMP_CREATIVE, 0xFFD97706, false, "Flutter & warm vinyl grit"),
-    LOVE_PHILTER("Multi Philter", "Philter", FxCategory.AMP_CREATIVE, 0xFFEA8A3A, false, "Pattern-controlled resonant filter"),
+    VINTAGE_LOFI("GRAND VINTAGE", "Vintage", FxCategory.AMP_CREATIVE, 0xFFD97706, true, "Est. 1968 sepia warmth & vinyl grit"),
+    LOVE_PHILTER("GRAND PHILTER", "Philter", FxCategory.AMP_CREATIVE, 0xFFA855F7, true, "Cosmic resonant swirling filter"),
 
     // One-Knob Suite
-    ONE_KNOB_DRIVER("One-Knob Driver", "Driver", FxCategory.ONE_KNOB, 0xFFF97316, false, "One-dial harmonic grit"),
-    ONE_KNOB_FILTER("One-Knob Filter", "Filter", FxCategory.ONE_KNOB, 0xFFF5A65B, false, "One-dial LP/HP sweep"),
-    ONE_KNOB_LOUDER("One-Knob Louder", "Louder", FxCategory.ONE_KNOB, 0xFFEF4444, false, "One-dial loudness boost"),
+    ONE_KNOB_DRIVER("GRAND DRIVER", "Driver", FxCategory.ONE_KNOB, 0xFFFF3636, true, "Turbo crimson drive & harmonic grit"),
+    ONE_KNOB_FILTER("GRAND FILTER", "Filter", FxCategory.ONE_KNOB, 0xFFFFD83B, true, "Resonant yellow-gold filter sweep"),
+    ONE_KNOB_LOUDER("GRAND LOUDER", "Louder", FxCategory.ONE_KNOB, 0xFFFFAE2B, true, "Sonic loudness maximizer & LUFS meter"),
     ONE_KNOB_BRIGHTER("One-Knob Brighter", "Brighter", FxCategory.ONE_KNOB, 0xFFFBBF24, false, "One-dial vocal air"),
-    ONE_KNOB_WIDER("One-Knob Wider", "Wider", FxCategory.ONE_KNOB, 0xFF38BDF8, false, "One-dial stereo spread"),
-    ONE_KNOB_SMOOTHER("One-Knob Smoother", "Smoother", FxCategory.ONE_KNOB, 0xFF34D399, false, "One-dial harshness tamer"),
-    ONE_KNOB_PUMPER("One-Knob Pumper", "Pumper", FxCategory.ONE_KNOB, 0xFFE879F9, false, "One-dial sidechain pump");
+    ONE_KNOB_WIDER("GRAND SHIMMER", "Shimmer", FxCategory.ONE_KNOB, 0xFF5FA8D3, true, "Prismatic octave shimmer & glow"),
+    ONE_KNOB_SMOOTHER("GRAND GAIN", "Grand Gain", FxCategory.ONE_KNOB, 0xFFC5963E, true, "Clean pearl-gold trim & boost gain"),
+    ONE_KNOB_PUMPER("GRAND AD-LIB FX", "Ad-Lib FX", FxCategory.ONE_KNOB, 0xFFFF7A28, true, "Urban hype echo, pitch & punch");
 
     val accentColor: Color get() = Color(accentHex)
 }
@@ -805,6 +815,7 @@ data class TrackFxChain(
         FxType.GRAND_GATE -> grandGate.enabled
         FxType.GRAND_DENOISER -> grandDenoiser.enabled
         FxType.GRAND_HARMONIZER -> grandHarmonizer.enabled
+        FxType.GRAND_REEVERB -> reeverb2.enabled
         FxType.VOCAL_HARMONIZER -> harmonizer.enabled
         FxType.VOCAL_HARMONIZER_2 -> vocalHarmonizer2.enabled
         FxType.TUNE_EQ -> tuneEq.enabled
@@ -942,9 +953,9 @@ data class MeterSnapshot(
 )
 
 enum class StretchAlgorithm(val label: String) {
-    MOBILE("Mobile"),
-    SOLO("Solo"),
-    MIX("Mix")
+    PRO("Pro"),
+    EFFICIENT("Efficient"),
+    MOBILE("Mobile")
 }
 
 enum class FxRackPanel {
@@ -972,8 +983,8 @@ data class StudioUiState(
         PitchNoteBlock(startSec = 4.5f, durationSec = 0.65f, midiNote = 52),
         PitchNoteBlock(startSec = 5.2f, durationSec = 1.0f, midiNote = 55)
     ),
-    val sendReverb: StereoReverbParams = StereoReverbParams(enabled = true, roomSize = 0.65f, mix = 1.0f),
-    val sendDelay: PingPongDelayParams = PingPongDelayParams(enabled = true, timeMs = 375f, feedback = 0.44f, mix = 1.0f),
+    val sendReverb: StereoReverbParams = StereoReverbParams(enabled = false, roomSize = 0.65f, mix = 0.0f),
+    val sendDelay: PingPongDelayParams = PingPongDelayParams(enabled = false, timeMs = 375f, feedback = 0.44f, mix = 0.0f),
     val master: MasterParams = MasterParams(),
     val activeMasterProfile: MasterProfile = MasterProfile.UNIVERSAL,
     val audioSettings: AudioIoSettings = AudioIoSettings(),

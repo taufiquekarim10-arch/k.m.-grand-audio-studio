@@ -773,7 +773,7 @@ class AudioEngine {
         } catch (_: Throwable) {
             blockSize * 8
         }
-        val bufferBytes = max(min16 * 2, blockSize * 4 * 8)
+        val bufferBytes = max(min16 * 3, blockSize * 4 * 10)
         var track: AudioTrack? = createStudioAudioTrack(
             sr, AudioFormat.CHANNEL_OUT_STEREO, bufferBytes, useFloat = false, settings = startSettings
         )
@@ -1103,7 +1103,7 @@ class AudioEngine {
                     tL.fill(0f); tR.fill(0f)
 
                     if (playing && audible) {
-                        mixTrackClipsInto(tr, currentPlayheadSample, blockSize, tL, tR, sr)
+                        mixTrackClipsInto(tr, currentPlayheadSample, blockSize, tL, tR, sr, state.stretchAlgorithm)
                     }
 
                     val shouldMonitor = io.softwareMonitoring && (tr.monitor || (state.isMonitoring && tr.armed) || (state.isRecording && tr.armed))
@@ -1147,41 +1147,45 @@ class AudioEngine {
 
                     var pk = 0f
                     for (i in 0 until blockSize) {
-                        var gl = tL[i] * gain * panL
-                        var gr = tR[i] * gain * panR
-                        if (!gl.isFinite()) gl = 0f
-                        if (!gr.isFinite()) gr = 0f
-                        mixL[i] += gl
-                        mixR[i] += gr
+                        val glSafe = softKneeLimit(tL[i] * gain * panL, 0.94f)
+                        val grSafe = softKneeLimit(tR[i] * gain * panR, 0.94f)
+                        mixL[i] += glSafe
+                        mixR[i] += grSafe
                         if (tr.sendReverb > 0.005f) {
-                            revInL[i] += gl * tr.sendReverb
-                            revInR[i] += gr * tr.sendReverb
+                            revInL[i] += glSafe * tr.sendReverb
+                            revInR[i] += grSafe * tr.sendReverb
                         }
                         if (tr.sendDelay > 0.005f) {
-                            dlyInL[i] += gl * tr.sendDelay
-                            dlyInR[i] += gr * tr.sendDelay
+                            dlyInL[i] += glSafe * tr.sendDelay
+                            dlyInR[i] += grSafe * tr.sendDelay
                         }
-                        val a = max(abs(gl), abs(gr))
+                        val a = max(abs(glSafe), abs(grSafe))
                         if (a > pk) pk = a
                     }
                     reusableTrackPeaks[tr.id] = pk.coerceIn(0f, 1.2f)
                 }
 
-                // Send A (Reverb) & Send B (Ping-Pong Delay)
-                if (state.sendReverb.enabled && (playing || state.isMonitoring || anyTrackMonitor || state.isRecording)) {
-                    val revP = state.sendReverb.copy(mix = 1.0f)
+                // Send A (Reverb) & Send B (Ping-Pong Delay) — strictly silent/skipped until raised above zero
+                val anyRevSend = state.sendReverb.enabled && state.sendReverb.mix > 0.001f &&
+                    state.tracks.any { it.sendReverb > 0.005f && !it.muted && (!anySolo || it.solo) }
+                if (anyRevSend && (playing || state.isMonitoring || anyTrackMonitor || state.isRecording)) {
+                    val revReturn = state.sendReverb.mix.coerceIn(0f, 1f) * 0.72f
+                    val revP = state.sendReverb.copy(mix = 1.0f, dry = 0.0f)
                     for (i in 0 until blockSize) {
                         sendReverbProc.process(revInL[i], revInR[i], revP, tmpPair)
-                        mixL[i] += if (tmpPair[0].isFinite()) tmpPair[0] * 0.72f else 0f
-                        mixR[i] += if (tmpPair[1].isFinite()) tmpPair[1] * 0.72f else 0f
+                        mixL[i] += if (tmpPair[0].isFinite()) tmpPair[0] * revReturn else 0f
+                        mixR[i] += if (tmpPair[1].isFinite()) tmpPair[1] * revReturn else 0f
                     }
                 }
-                if (state.sendDelay.enabled && (playing || state.isMonitoring || anyTrackMonitor || state.isRecording)) {
+                val anyDlySend = state.sendDelay.enabled && state.sendDelay.mix > 0.001f &&
+                    state.tracks.any { it.sendDelay > 0.005f && !it.muted && (!anySolo || it.solo) }
+                if (anyDlySend && (playing || state.isMonitoring || anyTrackMonitor || state.isRecording)) {
+                    val dlyReturn = state.sendDelay.mix.coerceIn(0f, 1f) * 0.65f
                     val dlyP = state.sendDelay.copy(mix = 1.0f)
                     for (i in 0 until blockSize) {
                         sendDelayProc.process(dlyInL[i], dlyInR[i], dlyP, tmpPair)
-                        mixL[i] += if (tmpPair[0].isFinite()) tmpPair[0] * 0.65f else 0f
-                        mixR[i] += if (tmpPair[1].isFinite()) tmpPair[1] * 0.65f else 0f
+                        mixL[i] += if (tmpPair[0].isFinite()) tmpPair[0] * dlyReturn else 0f
+                        mixR[i] += if (tmpPair[1].isFinite()) tmpPair[1] * dlyReturn else 0f
                     }
                 }
 
@@ -1400,7 +1404,8 @@ class AudioEngine {
         count: Int,
         outL: FloatArray,
         outR: FloatArray,
-        sr: Int
+        sr: Int,
+        stretchAlgorithm: StretchAlgorithm = StretchAlgorithm.MOBILE
     ) {
         val srD = sr.toDouble()
         for (clip in tr.clips) {
@@ -1408,13 +1413,24 @@ class AudioEngine {
             val clipEnd = (clip.endSec * srD).toLong()
             if (clipEnd <= startSample || clipStart >= startSample + count) continue
 
-            val offsetSrcSamples = clip.offsetSec.coerceAtLeast(0.0) * clip.sampleRate.toDouble()
+            val origSrc = clip.samples
+            if (origSrc.isEmpty()) continue
+            val stretch = clip.stretchRatio.coerceIn(0.4f, 3.0f).toDouble()
+            val isStretched = kotlin.math.abs(stretch - 1.0) >= 0.01
+            val src = if (isStretched) {
+                TimeStretchProcessor.getStretchedSamples(clip, stretchAlgorithm)
+            } else {
+                origSrc
+            }
+            val offsetSrcSamples = if (isStretched) {
+                clip.offsetSec.coerceAtLeast(0.0) * clip.sampleRate.toDouble() * stretch
+            } else {
+                clip.offsetSec.coerceAtLeast(0.0) * clip.sampleRate.toDouble()
+            }
             val from = max(startSample, clipStart)
             val to = min(startSample + count, clipEnd)
-            val src = clip.samples
-            if (src.isEmpty()) continue
-            val stretch = clip.stretchRatio.coerceIn(0.4f, 3.0f).toDouble()
-            val ratio = (clip.sampleRate.toDouble() / srD) / stretch
+            // Pitch-preserving playback: sample-rate ratio only (time-scale handled by WSOLA!)
+            val ratio = clip.sampleRate.toDouble() / srD
             val clipLenSamples = (clipEnd - clipStart).coerceAtLeast(1L)
             val minMicroFade = (sr * 0.001).toLong().coerceAtLeast(16L)
             val fadeInSamp = max((clip.fadeInSec * srD).toLong().coerceAtLeast(0L), minMicroFade)
@@ -1422,12 +1438,11 @@ class AudioEngine {
             val clipGain = clip.gain.coerceIn(0f, 2.5f)
             for (s in from until to) {
                 val rel = s - clipStart
-                // Smooth linear sample-rate interpolation with stretch-independent trim offset
                 val rawPos = offsetSrcSamples + rel * ratio
                 val idx0 = rawPos.toInt()
                 val frac = (rawPos - idx0).toFloat()
-                val srcIdx0 = if (clip.reversed) (src.size - 1 - idx0) else idx0
-                val srcIdx1 = if (clip.reversed) (src.size - 2 - idx0) else (idx0 + 1)
+                val srcIdx0 = if (clip.reversed && !isStretched) (src.size - 1 - idx0) else idx0
+                val srcIdx1 = if (clip.reversed && !isStretched) (src.size - 2 - idx0) else (idx0 + 1)
                 if (srcIdx0 in src.indices) {
                     val v0 = src[srcIdx0]
                     val v1 = if (srcIdx1 in src.indices) src[srcIdx1] else v0
@@ -1484,7 +1499,7 @@ class AudioEngine {
                 val audible = !tr.muted && (!anySolo || tr.solo)
                 if (!audible) continue
                 tL.fill(0f); tR.fill(0f)
-                mixTrackClipsInto(tr, pos.toLong(), n, tL, tR, sr)
+                mixTrackClipsInto(tr, pos.toLong(), n, tL, tR, sr, state.stretchAlgorithm)
                 localTracks[tr.id]?.processBlock(tL, tR, n, tr.fx)
 
                 val angle = ((tr.pan.coerceIn(-1f, 1f) + 1f) * 0.25f) * PI.toFloat()
@@ -1503,18 +1518,24 @@ class AudioEngine {
                 }
             }
 
-            if (state.sendReverb.enabled) {
-                val rp = state.sendReverb.copy(mix = 1f)
+            if (state.sendReverb.enabled && state.sendReverb.mix > 0.001f &&
+                state.tracks.any { it.sendReverb > 0.005f && !it.muted && (!anySolo || it.solo) }
+            ) {
+                val revReturn = state.sendReverb.mix.coerceIn(0f, 1f) * 0.72f
+                val rp = state.sendReverb.copy(mix = 1f, dry = 0f)
                 for (i in 0 until n) {
                     localRev.process(rL[i], rR[i], rp, pair)
-                    mL[i] += pair[0] * 0.72f; mR[i] += pair[1] * 0.72f
+                    mL[i] += pair[0] * revReturn; mR[i] += pair[1] * revReturn
                 }
             }
-            if (state.sendDelay.enabled) {
+            if (state.sendDelay.enabled && state.sendDelay.mix > 0.001f &&
+                state.tracks.any { it.sendDelay > 0.005f && !it.muted && (!anySolo || it.solo) }
+            ) {
+                val dlyReturn = state.sendDelay.mix.coerceIn(0f, 1f) * 0.65f
                 val dp = state.sendDelay.copy(mix = 1f)
                 for (i in 0 until n) {
                     localDly.process(dL[i], dR[i], dp, pair)
-                    mL[i] += pair[0] * 0.65f; mR[i] += pair[1] * 0.65f
+                    mL[i] += pair[0] * dlyReturn; mR[i] += pair[1] * dlyReturn
                 }
             }
 

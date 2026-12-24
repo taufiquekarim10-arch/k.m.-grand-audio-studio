@@ -175,6 +175,39 @@ class BiquadFilter {
 
 object DspMath {
     private const val LN10_OVER_20 = 0.115129255f
+    private const val SIN_LUT_SIZE = 2048
+    private const val SIN_LUT_MASK = SIN_LUT_SIZE - 1
+    private val SIN_LUT = FloatArray(SIN_LUT_SIZE) { i ->
+        sin((2.0 * PI * i) / SIN_LUT_SIZE).toFloat()
+    }
+    private const val TWO_PI_INV = (1.0 / (2.0 * PI)).toFloat()
+
+    /** Zero-allocation fast sine for real-time audio DSP loops (takes radians). */
+    fun fastSinRad(rad: Double): Float {
+        val norm = rad * (1.0 / (2.0 * PI))
+        val idx = ((norm - floor(norm)) * SIN_LUT_SIZE).toInt() and SIN_LUT_MASK
+        return SIN_LUT[idx]
+    }
+
+    /** Zero-allocation fast sine for normalized phase [0..1). */
+    fun fastSinNorm(phase: Float): Float {
+        val p = phase - floor(phase)
+        return SIN_LUT[(p * SIN_LUT_SIZE).toInt() and SIN_LUT_MASK]
+    }
+
+    /** Zero-allocation fast cosine for normalized phase [0..1). */
+    fun fastCosNorm(phase: Float): Float {
+        val p = phase + 0.25f
+        val wrapped = p - floor(p)
+        return SIN_LUT[(wrapped * SIN_LUT_SIZE).toInt() and SIN_LUT_MASK]
+    }
+
+    fun fastSinRadF(rad: Float): Float {
+        val norm = rad * TWO_PI_INV
+        val p = norm - floor(norm)
+        return SIN_LUT[(p * SIN_LUT_SIZE).toInt() and SIN_LUT_MASK]
+    }
+
     fun dbToLin(db: Float): Float = exp(db.coerceIn(-90f, 36f) * LN10_OVER_20)
     fun linToDb(lin: Float): Float = if (lin <= 1e-6f) -100f else (20f * log10(lin))
 

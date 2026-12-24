@@ -77,8 +77,8 @@ fun StudioTopToolbar(
         modifier = modifier
             .fillMaxWidth()
             .height(36.dp)
-            .background(Brush.verticalGradient(listOf(Color(0xFF1D2332), Color(0xFF121620))))
-            .border(width = 0.7.dp, color = Color(0xFF2B3448))
+            .background(Brush.verticalGradient(listOf(Color(0xFF0A3A2E), Color(0xFF04221B))))
+            .border(width = 0.8.dp, color = AccentAmberSoft.copy(alpha = 0.65f))
             .padding(horizontal = 4.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -113,8 +113,8 @@ fun StudioTopToolbar(
                 .width(58.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(4.dp))
-                .background(Color(0xFF0A0D14))
-                .border(0.9.dp, AccentAmberSoft.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                .background(Color(0xFF031914))
+                .border(0.9.dp, AccentAmberSoft.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
                 .testTag("lcd_timecode"),
             contentAlignment = Alignment.Center
         ) {
@@ -148,18 +148,52 @@ fun StudioTopToolbar(
                     modifier = Modifier.size(15.dp)
                 )
             }
-            TopTransportKey(state.isPlaying, AccentAmber, "play_pause_button", onTogglePlay) {
+            // Circular Emerald-Gold Play/Pause button matching WA1480
+            Box(
+                modifier = Modifier
+                    .size(31.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (state.isPlaying) GoldActiveBrush
+                        else Brush.radialGradient(listOf(Color(0xFF146B54), Color(0xFF062920)))
+                    )
+                    .border(
+                        width = 1.4.dp,
+                        brush = Brush.verticalGradient(listOf(Color(0xFFFFEBB8), AccentAmber, Color(0xFF8C6934))),
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onTogglePlay)
+                    .testTag("play_pause_button"),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = "Play/Pause",
-                    tint = if (state.isPlaying) Color(0xFF10131C) else AccentGoldBright,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (state.isPlaying) Color(0xFF141008) else AccentGoldBright,
+                    modifier = Modifier.size(19.dp)
                 )
             }
             TopTransportKey(false, AccentAmber, "stop_button", onStop) {
-                Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = AccentGoldBright, modifier = Modifier.size(16.dp))
             }
-            TopTransportKey(state.isRecording, AccentRed, "record_button", onToggleRecord) {
+            // Circular glowing red Record button matching WA1480
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (state.isRecording) Brush.radialGradient(listOf(Color(0xFFFF5252), Color(0xFFB71C1C)))
+                        else Brush.radialGradient(listOf(Color(0xFF4A1313), Color(0xFF1C0909)))
+                    )
+                    .border(
+                        width = 1.2.dp,
+                        color = if (state.isRecording) Color(0xFFFFB4B4) else AccentRed.copy(alpha = 0.85f),
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onToggleRecord)
+                    .testTag("record_button"),
+                contentAlignment = Alignment.Center
+            ) {
                 Box(
                     Modifier
                         .size(11.dp)
@@ -187,8 +221,8 @@ fun StudioTopToolbar(
                 modifier = Modifier
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF131824))
-                    .border(0.9.dp, Color(0xFF2E384E), RoundedCornerShape(4.dp)),
+                    .background(Color(0xFF05241C))
+                    .border(0.9.dp, Color(0xFF256150), RoundedCornerShape(4.dp)),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -247,8 +281,8 @@ fun ArrangeActionBar(
         modifier = modifier
             .fillMaxWidth()
             .height(34.dp)
-            .background(Color(0xFF141822))
-            .border(width = 0.6.dp, color = Color(0xFF283044))
+            .background(Color(0xFF062920))
+            .border(width = 0.7.dp, color = Color(0xFF1F5446))
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly
@@ -262,11 +296,11 @@ fun ArrangeActionBar(
                     .clip(RoundedCornerShape(4.dp))
                     .background(
                         if (state.timelineTool == TimelineTool.MOVE_CLIPS) AccentAmber.copy(alpha = 0.24f)
-                        else Color(0xFF202636)
+                        else Color(0xFF0B3A2E)
                     )
                     .border(
                         width = 0.9.dp,
-                        color = if (state.timelineTool == TimelineTool.MOVE_CLIPS) AccentAmber else Color(0xFF3E4963),
+                        color = if (state.timelineTool == TimelineTool.MOVE_CLIPS) AccentAmber else Color(0xFF2C6B59),
                         shape = RoundedCornerShape(4.dp)
                     )
                     .clickable { showModeMenu = true }
@@ -324,7 +358,7 @@ fun ArrangeActionBar(
         ActionToolItem("UNDO", Icons.AutoMirrored.Filled.Undo, false, state.canUndo, "btn_undo", onUndo)
         ActionToolItem("REDO", Icons.AutoMirrored.Filled.Redo, false, state.canRedo, "btn_redo", onRedo)
 
-        Box(Modifier.width(0.8.dp).height(18.dp).background(Color(0xFF2B3448)))
+        Box(Modifier.width(0.8.dp).height(18.dp).background(Color(0xFF1F5446)))
 
         ActionToolItem("IMPORT", Icons.Filled.FolderOpen, false, true, "btn_import", onImport)
         ActionToolItem("ADD", Icons.Filled.Add, false, true, "btn_add_track", onAddTrack)
@@ -332,7 +366,7 @@ fun ArrangeActionBar(
         ActionToolItem("DEL", Icons.Filled.DeleteOutline, false, state.selectedClipId != null, "btn_remove", onDeleteClip, accentOverride = AccentRed)
         ActionToolItem("NEW", Icons.Filled.NoteAdd, false, true, "btn_new_project", onNewProject)
 
-        Box(Modifier.width(0.8.dp).height(18.dp).background(Color(0xFF2B3448)))
+        Box(Modifier.width(0.8.dp).height(18.dp).background(Color(0xFF1F5446)))
 
         ActionToolItem(
             label = if (state.audioSettings.metronomeInRecord) "CLK ON" else "CLK OFF",
@@ -421,11 +455,11 @@ private fun TopIconButton(
             .clip(RoundedCornerShape(5.dp))
             .background(
                 if (active) GoldActiveBrush
-                else Brush.verticalGradient(listOf(Color(0xFF202636), Color(0xFF151A25)))
+                else Brush.verticalGradient(listOf(Color(0xFF0D3E31), Color(0xFF06251D)))
             )
             .border(
                 width = 0.9.dp,
-                color = if (active) Color(0xFFFFE5B4) else Color(0xFF2F394F),
+                color = if (active) Color(0xFFFFEBB8) else Color(0xFF256150),
                 shape = RoundedCornerShape(5.dp)
             )
             .clickable(onClick = onClick)
@@ -435,7 +469,7 @@ private fun TopIconButton(
         Icon(
             imageVector = icon,
             contentDescription = desc,
-            tint = if (active) Color(0xFF10131C) else AccentAmber,
+            tint = if (active) Color(0xFF1A1408) else AccentAmber,
             modifier = Modifier.size(16.dp)
         )
     }
@@ -455,11 +489,11 @@ private fun TopTransportKey(
             .clip(RoundedCornerShape(5.dp))
             .background(
                 if (active) Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.78f)))
-                else Brush.verticalGradient(listOf(Color(0xFF232A3A), Color(0xFF161B26)))
+                else Brush.verticalGradient(listOf(Color(0xFF0D3E31), Color(0xFF06251D)))
             )
             .border(
                 width = 0.9.dp,
-                color = if (active) Color(0xFFFFE5B4) else Color(0xFF333E54),
+                color = if (active) Color(0xFFFFEBB8) else Color(0xFF2C6B59),
                 shape = RoundedCornerShape(5.dp)
             )
             .clickable(onClick = onClick)
@@ -490,27 +524,95 @@ fun BottomTransportDock(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(24.dp)
-            .background(Color(0xFF0E121A))
-            .border(width = 0.6.dp, color = Color(0xFF283044))
+            .height(28.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFF062920), Color(0xFF031914))))
+            .border(width = 0.7.dp, color = AccentAmberSoft.copy(alpha = 0.45f))
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // Slim Emerald-Gold quick thumb transport cluster matching WA1480
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0B3A2E))
+                    .border(0.8.dp, AccentAmberSoft.copy(alpha = 0.65f), CircleShape)
+                    .clickable(onClick = onRtz)
+                    .testTag("dock_rtz_btn"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.SkipPrevious, contentDescription = "Skip", tint = AccentGoldBright, modifier = Modifier.size(13.dp))
+            }
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (state.isPlaying) GoldActiveBrush
+                        else Brush.radialGradient(listOf(Color(0xFF146B54), Color(0xFF05241C)))
+                    )
+                    .border(1.1.dp, AccentAmber, CircleShape)
+                    .clickable(onClick = onTogglePlay)
+                    .testTag("dock_play_btn"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = "Play",
+                    tint = if (state.isPlaying) Color(0xFF141008) else AccentGoldBright,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0B3A2E))
+                    .border(0.8.dp, AccentAmberSoft.copy(alpha = 0.65f), CircleShape)
+                    .clickable(onClick = onStop)
+                    .testTag("dock_stop_btn"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = AccentGoldBright, modifier = Modifier.size(12.dp))
+            }
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(if (state.isRecording) AccentRed else Color(0xFF3E1111))
+                    .border(0.9.dp, if (state.isRecording) Color.White else AccentRed.copy(alpha = 0.85f), CircleShape)
+                    .clickable(onClick = onToggleRecord)
+                    .testTag("dock_record_btn"),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (state.isRecording) Color.White else AccentRed)
+                )
+            }
+        }
+
         Text(
             text = "TIMELINE",
             fontSize = 7.sp,
             fontWeight = FontWeight.Bold,
-            color = TextMuted,
+            color = AccentAmberSoft,
             letterSpacing = 0.6.sp
         )
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color(0xFF141925))
-                .border(0.7.dp, Color(0xFF2B3448), RoundedCornerShape(3.dp))
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0xFF041D17))
+                .border(0.75.dp, Color(0xFF225C4C), RoundedCornerShape(4.dp))
                 .pointerInput(maxEnd) {
                     detectTapGestures { pos ->
                         val frac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -521,21 +623,22 @@ fun BottomTransportDock(
             Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp)) {
                 val trackCount = state.tracks.size.coerceAtLeast(1)
                 val rowH = (size.height / trackCount).coerceAtLeast(2f)
-                drawLine(Color(0xFF2C364C), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.4.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(Color(0xFF1F5446), Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.4.dp.toPx(), cap = StrokeCap.Round)
                 state.tracks.forEachIndexed { idx, tr ->
                     val y = idx * rowH
                     tr.clips.forEach { clip ->
                         val x = ((clip.startSec / maxEnd) * size.width).toFloat()
                         val w = (((clip.durationSec / maxEnd) * size.width).toFloat()).coerceAtLeast(4f)
                         drawRect(
-                            color = AccentAmber.copy(alpha = 0.68f),
+                            color = AccentAmber.copy(alpha = 0.72f),
                             topLeft = Offset(x, y + 0.5f),
                             size = Size(w, (rowH - 1f).coerceAtLeast(2f))
                         )
                     }
                 }
                 val px = ((state.playheadSec / maxEnd) * size.width).toFloat().coerceIn(0f, size.width)
-                drawLine(Color(0xFF5F9BE6), Offset(px, 0f), Offset(px, size.height), strokeWidth = 2.dp.toPx())
+                drawLine(AccentGreen.copy(alpha = 0.35f), Offset(px, 0f), Offset(px, size.height), strokeWidth = 5.dp.toPx())
+                drawLine(AccentGreen, Offset(px, 0f), Offset(px, size.height), strokeWidth = 1.8.dp.toPx())
             }
         }
 
@@ -543,15 +646,15 @@ fun BottomTransportDock(
             Box {
                 Row(
                     modifier = Modifier
-                        .height(20.dp)
+                        .height(22.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(
                             if (state.timelineTool == TimelineTool.MOVE_CLIPS) AccentAmber.copy(alpha = 0.25f)
-                            else Color(0xFF1D2332)
+                            else Color(0xFF0A3A2E)
                         )
                         .border(
-                            0.8.dp,
-                            if (state.timelineTool == TimelineTool.MOVE_CLIPS) AccentAmber else Color(0xFF39445C),
+                            0.85.dp,
+                            if (state.timelineTool == TimelineTool.MOVE_CLIPS) AccentAmber else Color(0xFF2C6B59),
                             RoundedCornerShape(4.dp)
                         )
                         .clickable { showBottomModeMenu = true }
@@ -562,7 +665,7 @@ fun BottomTransportDock(
                 ) {
                     TimelineModeIcon(
                         tool = state.timelineTool,
-                        tint = if (state.timelineTool == TimelineTool.MOVE_CLIPS) AccentGoldBright else Color.White,
+                        tint = if (state.timelineTool == TimelineTool.MOVE_CLIPS) AccentGoldBright else TextPrimary,
                         iconSize = 13.dp
                     )
                     Text(
@@ -592,7 +695,7 @@ fun BottomTransportDock(
             text = "${state.tracks.size} CH",
             fontSize = 7.5.sp,
             fontWeight = FontWeight.Bold,
-            color = AccentAmber
+            color = AccentGoldBright
         )
     }
 }
@@ -618,8 +721,12 @@ fun TimelineModePickerPopup(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xF5212630))
-                .border(1.2.dp, Color(0xFF3E485E), RoundedCornerShape(10.dp))
+                .background(Color(0xF504221B))
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.verticalGradient(listOf(Color(0xFFF0D39B), AccentAmberSoft, Color(0xFF256150))),
+                    shape = RoundedCornerShape(10.dp)
+                )
                 .padding(horizontal = 8.dp, vertical = 8.dp)
                 .testTag("timeline_mode_popup"),
             horizontalArrangement = Arrangement.spacedBy(4.dp),

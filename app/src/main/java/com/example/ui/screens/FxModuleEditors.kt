@@ -64,94 +64,112 @@ fun FxModuleEditorContent(
             onAutoDetectKey = onAutoDetectKey,
             onOpenTunePro = onOpenTunePro
         )
-        FxType.VOCAL_TUNE_LITE -> VocalTuneLiteEditor(
-            p = chain.vocalTuneLite,
-            onChange = { next -> onUpdateFx { it.copy(vocalTuneLite = next) } },
-            track = track,
-            selectedClipId = selectedClipId,
-            playheadSec = playheadSec,
+        FxType.VOCAL_TUNE_LITE -> GrandTunePlusFaceplate(
+            tune = chain.grandTune,
+            lite = chain.vocalTuneLite,
             meters = meters,
-            onSeek = onSeek,
-            onOpenTunePro = onOpenTunePro,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onUpdateTune = { next -> onUpdateFx { it.copy(grandTune = next) } },
+            onUpdateLite = { next -> onUpdateFx { it.copy(vocalTuneLite = next) } },
             onAutoDetectKey = onAutoDetectKey
         )
-        FxType.GRAND_REVERB -> GrandReverbEditor(
+        FxType.GRAND_REVERB -> GrandReverbLuxuryFaceplate(
             p = chain.grandReverb,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandReverb = next) } }
         )
-        FxType.GRAND_DELAY -> GrandDelayEditor(
+        FxType.GRAND_DELAY -> GrandDelayLuxuryFaceplate(
             p = chain.grandDelay,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandDelay = next) } }
         )
-        FxType.GRAND_COMPRESSOR -> GrandCompressorEditor(
+        FxType.GRAND_COMPRESSOR -> VoxProLuxuryFaceplate(
             p = chain.grandCompressor,
-            liveGrDb = grDb,
+            grDb = grDb,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandCompressor = next) } }
         )
-        FxType.GRAND_EQ -> GrandEqEditor(
+        FxType.GRAND_EQ -> GrandGraphicEqLuxuryFaceplate(
             p = chain.grandEq,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandEq = next) } }
         )
-        FxType.GRAND_LIMITER -> GrandLimiterEditor(
+        FxType.GRAND_LIMITER -> GrandLimiterLuxuryFaceplate(
             p = chain.grandLimiter,
-            liveGrDb = grDb,
+            grDb = grDb,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandLimiter = next) } }
         )
-        FxType.GRAND_SATURATOR -> GrandSaturatorEditor(
+        FxType.GRAND_SATURATOR -> GrandSaturationLuxuryFaceplate(
             p = chain.grandSaturator,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandSaturator = next) } }
         )
-        FxType.GRAND_CHORUS -> GrandChorusEditor(
+        FxType.GRAND_CHORUS -> GrandChorusLuxuryFaceplate(
             p = chain.grandChorus,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandChorus = next) } }
         )
-        FxType.GRAND_DE_ESSER -> GrandDeEsserEditor(
+        FxType.GRAND_DE_ESSER -> GrandDeEsserLuxuryFaceplate(
             p = chain.grandDeEsser,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandDeEsser = next) } }
         )
-        FxType.GRAND_GATE -> GrandGateEditor(
+        FxType.GRAND_GATE -> GrandGateLuxuryFaceplate(
             p = chain.grandGate,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandGate = next) } }
         )
-        FxType.GRAND_DENOISER -> GrandDenoiserEditor(
+        FxType.GRAND_DENOISER -> GrandDenoiserLuxuryFaceplate(
             p = chain.grandDenoiser,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandDenoiser = next) } }
         )
-        FxType.GRAND_HARMONIZER -> GrandHarmonizerEditor(
+        FxType.GRAND_HARMONIZER -> GrandHarmonizerLuxuryFaceplate(
             p = chain.grandHarmonizer,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(grandHarmonizer = next) } },
             onAutoDetectKey = onAutoDetectKey
         )
-        FxType.COMPRESSOR -> CompressorEditor(
+        FxType.GRAND_REEVERB -> GrandReeverbLuxuryFaceplate(
+            p = chain.reeverb2,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onChange = { next -> onUpdateFx { it.copy(reeverb2 = next) } }
+        )
+        FxType.COMPRESSOR -> Cla2aLuxuryFaceplate(
             p = chain.compressor,
-            liveGrDb = grDb,
-            grHistory = meters.grHistory,
+            grDb = grDb,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(compressor = next) } }
         )
         FxType.PEQ_2 -> Peq2Editor(
             p = chain.peq2,
             onChange = { next -> onUpdateFx { it.copy(peq2 = next) } }
         )
-        FxType.MULTIBAND_COMP -> MultibandCompEditor(
+        FxType.MULTIBAND_COMP -> GrandMultibandCompLuxuryFaceplate(
             p = chain.multibandComp,
             mbGr = mbGr,
-            trackPeak = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(multibandComp = next) } }
         )
-        FxType.STEREO_REVERB -> StereoReverbEditor(
+        FxType.STEREO_REVERB -> GrandProReverbFaceplate(
             p = chain.stereoReverb,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(stereoReverb = next) } }
         )
-        FxType.PING_PONG_DELAY -> PingPongDelayEditor(
+        FxType.PING_PONG_DELAY -> GrandProDelayFaceplate(
             p = chain.pingPongDelay,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(pingPongDelay = next) } }
         )
-        FxType.EQ_3BAND -> ThreeBandEqEditor(
+        FxType.EQ_3BAND -> GrandBassyLuxuryFaceplate(
             p = chain.eq3Band,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(eq3Band = next) } }
         )
-        FxType.EQ_4BAND -> FourBandEqEditor(
+        FxType.EQ_4BAND -> GrandFourBandEqFaceplate(
             p = chain.eq4Band,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(eq4Band = next) } }
         )
         FxType.DYNAMIC_EQ -> DynamicEqEditor(
@@ -162,13 +180,15 @@ fun FxModuleEditorContent(
             p = chain.gateExpander,
             onChange = { next -> onUpdateFx { it.copy(gateExpander = next) } }
         )
-        FxType.LIMITER -> LimiterEditor(
+        FxType.LIMITER -> GrandPeakProtectorLuxuryFaceplate(
             p = chain.limiter,
-            liveGrDb = grDb,
+            grDb = grDb,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(limiter = next) } }
         )
-        FxType.ONE_KNOB_PUNCHY -> OneKnobPunchyEditor(
+        FxType.ONE_KNOB_PUNCHY -> GrandPunchyFaceplate(
             p = chain.oneKnobPunchy,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(oneKnobPunchy = next) } }
         )
         FxType.DENOISER -> DenoiserEditor(
@@ -176,143 +196,166 @@ fun FxModuleEditorContent(
             livePeak = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(denoiser = next) } }
         )
-        FxType.DE_REVERB -> DeReverbEditor(
+        FxType.DE_REVERB -> GrandDiffusionLuxuryFaceplate(
             p = chain.deReverb,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(deReverb = next) } }
         )
-        FxType.VOCAL_HARMONIZER -> HarmonizerEditor(
+        FxType.VOCAL_HARMONIZER -> GrandVocalHarmonicsLuxuryFaceplate(
             p = chain.harmonizer,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(harmonizer = next) } }
         )
-        FxType.VOCAL_HARMONIZER_2 -> VocalHarmonizer2Editor(
+        FxType.VOCAL_HARMONIZER_2 -> GrandBackVocalLuxuryFaceplate(
             p = chain.vocalHarmonizer2,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(vocalHarmonizer2 = next) } },
             onAutoDetectKey = onAutoDetectKey
         )
-        FxType.TUNE_EQ -> TuneEqEditor(
+        FxType.TUNE_EQ -> GrandTuneEqLuxuryFaceplate(
             p = chain.tuneEq,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(tuneEq = next) } }
         )
-        FxType.VOCAL_ENHANCER -> VocalEnhancerEditor(
+        FxType.VOCAL_ENHANCER -> GrandEnhancerLuxuryFaceplate(
             p = chain.vocalEnhancer,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(vocalEnhancer = next) } }
         )
         FxType.DE_ESSER -> DeEsserEditor(
             p = chain.deEsser,
             onChange = { next -> onUpdateFx { it.copy(deEsser = next) } }
         )
-        FxType.VOCAL_LEVELER -> VocalLevelerEditor(
+        FxType.VOCAL_LEVELER -> GrandLevelFaceplate(
             p = chain.vocalLeveler,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(vocalLeveler = next) } }
         )
-        FxType.CHORUS -> ChorusEditor(
+        FxType.CHORUS -> GrandVocalDoubleLuxuryFaceplate(
             p = chain.chorus,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(chorus = next) } }
         )
-        FxType.CHORUS_ENSEMBLE -> ChorusEnsembleEditor(
+        FxType.CHORUS_ENSEMBLE -> GrandEnsembleLuxuryFaceplate(
             p = chain.chorusEnsemble,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(chorusEnsemble = next) } }
         )
-        FxType.FLANGER -> FlangerEditor(
+        FxType.FLANGER -> GrandFlangerLuxuryFaceplate(
             p = chain.flanger,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(flanger = next) } }
         )
-        FxType.PHASER -> PhaserEditor(
+        FxType.PHASER -> GrandPhaserFaceplate(
             p = chain.phaser,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(phaser = next) } }
         )
-        FxType.TREMOLO -> TremoloEditor(
+        FxType.TREMOLO -> GrandTremoloLuxuryFaceplate(
             p = chain.tremolo,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(tremolo = next) } }
         )
-        FxType.GUITAR_AMP -> GuitarAmpEditor(
+        FxType.GUITAR_AMP -> GrandDistortionFaceplate(
             p = chain.guitarAmp,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(guitarAmp = next) } }
         )
-        FxType.SATURATOR -> SaturatorEditor(
+        FxType.SATURATOR -> ClaEffectsLuxuryFaceplate(
             p = chain.saturator,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(saturator = next) } }
         )
-        FxType.TELEPHONE -> TelephoneEditor(
+        FxType.TELEPHONE -> GrandTelephoneFaceplate(
             p = chain.telephone,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(telephone = next) } }
         )
-        FxType.UNDERWATER -> UnderwaterEditor(
+        FxType.UNDERWATER -> GrandUnderwaterFaceplate(
             p = chain.underwater,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(underwater = next) } }
         )
-        FxType.VINTAGE_LOFI -> VintageEditor(
+        FxType.VINTAGE_LOFI -> GrandVintageLuxuryFaceplate(
             p = chain.vintage,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(vintage = next) } }
         )
-        FxType.H_DELAY -> HDelayEditor(
+        FxType.H_DELAY -> WavesHDelayLuxuryFaceplate(
             p = chain.hDelay,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(hDelay = next) } }
         )
-        FxType.LOVE_PHILTER -> LovePhilterEditor(
+        FxType.LOVE_PHILTER -> GrandPhilterLuxuryFaceplate(
             p = chain.lovePhilter,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(lovePhilter = next) } }
         )
-        FxType.REEVERB_2 -> Reeverb2Editor(
+        FxType.REEVERB_2 -> GrandConvolverFaceplate(
             p = chain.reeverb2,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(reeverb2 = next) } }
         )
-        FxType.STEREO_WIDTH -> StereoWidthEditor(
+        FxType.STEREO_WIDTH -> GrandStereoLuxuryFaceplate(
             p = chain.stereoWidth,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(stereoWidth = next) } }
         )
-        FxType.STEALTH_DELAY -> StealthDelayEditor(
+        FxType.STEALTH_DELAY -> GrandPingPongDelayLuxuryFaceplate(
             p = chain.stealthDelay,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
             onChange = { next -> onUpdateFx { it.copy(stealthDelay = next) } }
         )
-        FxType.ONE_KNOB_DRIVER -> OneKnobBigEditor(
-            title = "ONE-KNOB DRIVER",
-            subtitle = "Warm analog saturation & harmonic grit in one dial",
-            amount = chain.okDriver.amount,
-            accent = fxType.accentColor,
-            onChange = { v -> onUpdateFx { it.copy(okDriver = it.okDriver.copy(amount = v)) } }
+        FxType.ONE_KNOB_DRIVER -> GrandDriverLuxuryFaceplate(
+            p = chain.okDriver,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onChange = { next -> onUpdateFx { it.copy(okDriver = next) } }
         )
-        FxType.ONE_KNOB_FILTER -> OneKnobBigEditor(
-            title = "ONE-KNOB FILTER",
-            subtitle = "Left: warm low-pass sweep  •  Center: bypass  •  Right: crisp high-pass",
-            amount = chain.okFilter.amount,
-            accent = fxType.accentColor,
-            onChange = { v -> onUpdateFx { it.copy(okFilter = it.okFilter.copy(amount = v)) } }
+        FxType.ONE_KNOB_FILTER -> GrandFilterLuxuryFaceplate(
+            p = chain.lovePhilter.copy(enabled = chain.okFilter.enabled),
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onChange = { next ->
+                onUpdateFx {
+                    it.copy(
+                        okFilter = it.okFilter.copy(enabled = next.enabled, amount = next.cutoff),
+                        lovePhilter = next
+                    )
+                }
+            }
         )
-        FxType.ONE_KNOB_LOUDER -> OneKnobBigEditor(
-            title = "ONE-KNOB LOUDER",
-            subtitle = "Instant loudness boost with soft peak limiting",
-            amount = chain.okLouder.amount,
-            accent = fxType.accentColor,
-            onChange = { v -> onUpdateFx { it.copy(okLouder = it.okLouder.copy(amount = v)) } }
+        FxType.ONE_KNOB_LOUDER -> GrandLouderLuxuryFaceplate(
+            p = chain.okLouder,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onChange = { next -> onUpdateFx { it.copy(okLouder = next) } }
         )
-        FxType.ONE_KNOB_BRIGHTER -> OneKnobBigEditor(
-            title = "ONE-KNOB BRIGHTER",
-            subtitle = "Adds silky presence & airy vocal shine",
+        FxType.ONE_KNOB_BRIGHTER -> GrandBrighterFaceplate(
             amount = chain.okBrighter.amount,
-            accent = fxType.accentColor,
-            onChange = { v -> onUpdateFx { it.copy(okBrighter = it.okBrighter.copy(amount = v)) } }
+            enabled = chain.okBrighter.enabled,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onAmountChange = { v -> onUpdateFx { it.copy(okBrighter = it.okBrighter.copy(amount = v)) } },
+            onToggleEnabled = { onUpdateFx { it.copy(okBrighter = it.okBrighter.copy(enabled = !it.okBrighter.enabled)) } }
         )
-        FxType.ONE_KNOB_WIDER -> OneKnobBigEditor(
-            title = "ONE-KNOB WIDER",
-            subtitle = "Expands stereo image while keeping center solid",
-            amount = chain.okWider.amount,
-            accent = fxType.accentColor,
-            onChange = { v -> onUpdateFx { it.copy(okWider = it.okWider.copy(amount = v)) } }
+        FxType.ONE_KNOB_WIDER -> GrandShimmerLuxuryFaceplate(
+            p = chain.grandReverb.copy(enabled = chain.okWider.enabled),
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onChange = { next ->
+                onUpdateFx {
+                    it.copy(
+                        okWider = it.okWider.copy(enabled = next.enabled, amount = next.shimmer),
+                        grandReverb = next
+                    )
+                }
+            }
         )
-        FxType.ONE_KNOB_SMOOTHER -> OneKnobBigEditor(
-            title = "ONE-KNOB SMOOTHER",
-            subtitle = "Tames harsh highs & softens edgy transients",
-            amount = chain.okSmoother.amount,
-            accent = fxType.accentColor,
-            onChange = { v -> onUpdateFx { it.copy(okSmoother = it.okSmoother.copy(amount = v)) } }
+        FxType.ONE_KNOB_SMOOTHER -> GrandGainLuxuryFaceplate(
+            p = chain.okSmoother,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onChange = { next -> onUpdateFx { it.copy(okSmoother = next) } }
         )
-        FxType.ONE_KNOB_PUMPER -> OneKnobBigEditor(
-            title = "ONE-KNOB PUMPER",
-            subtitle = "Rhythmic sidechain pumping groove in one knob",
-            amount = chain.okPumper.amount,
-            accent = fxType.accentColor,
-            onChange = { v -> onUpdateFx { it.copy(okPumper = it.okPumper.copy(amount = v)) } }
+        FxType.ONE_KNOB_PUMPER -> GrandAdlibLuxuryFaceplate(
+            p = chain.okPumper,
+            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            onChange = { next -> onUpdateFx { it.copy(okPumper = next) } }
         )
     }
 }

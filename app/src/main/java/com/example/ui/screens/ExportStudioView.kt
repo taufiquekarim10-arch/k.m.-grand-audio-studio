@@ -15,10 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -46,14 +43,18 @@ import com.example.audio.ExportFormat
 import com.example.audio.ExportQuality
 import com.example.audio.StudioUiState
 import com.example.audio.WavCodec
+import com.example.ui.components.EmeraldMarbleSurface
+import com.example.ui.components.GoldBorderBrush
+import com.example.ui.components.GoldButtonBrush
 import com.example.ui.theme.*
 import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * Full-screen Luxury Midnight-Navy & Brushed-Gold Master Export Studio screen.
- * Every format (WAV 16/24/32-bit float, M4A AAC 192/256/320kbps, native MP3 if supported)
- * and sample-rate tier (44.1 / 48 / 96 kHz) maps directly to real DSP resampling & encoding.
+ * Emerald Luxury Edition Master Export Studio matching the user's exact layout:
+ * - Left: Grand Piano framed artwork, project title, scrubbable emerald-gold waveform, stats
+ * - Right: Project name input, 3 Format cards (WAV/MP3/M4A), 3 side-by-side Quality cards,
+ *   summary bar, big brushed-gold EXPORT NOW button + Cancel + top-right Share pill.
  */
 @Composable
 fun ExportStudioView(
@@ -67,17 +68,17 @@ fun ExportStudioView(
     BackHandler(onBack = onClose)
 
     var projectTitle by remember(state.currentProjectName) {
-        mutableStateOf(state.currentProjectName.ifBlank { "My Master Session" })
+        mutableStateOf(state.currentProjectName.ifBlank { "My Classic Song" })
     }
     var selectedFormat by remember { mutableStateOf(ExportFormat.WAV) }
-    var selectedQuality by remember { mutableStateOf(ExportQuality.GRAND) }
+    var selectedQuality by remember { mutableStateOf(ExportQuality.GRAND_PRO) }
     var previewFrac by remember { mutableFloatStateOf(0.32f) }
 
     val totalDurationSec = remember(state.tracks) {
         (state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec } ?: 8.0).coerceIn(2.0, 180.0)
     }
     val previewPeaks = remember(state.tracks, totalDurationSec) {
-        buildMixPreviewPeaks(state, totalDurationSec, bins = 64)
+        buildMixPreviewPeaks(state, totalDurationSec, bins = 56)
     }
     val estBytes = remember(totalDurationSec, selectedFormat, selectedQuality) {
         WavCodec.estimateExportSizeBytes(totalDurationSec + 1.2, selectedFormat, selectedQuality)
@@ -87,10 +88,6 @@ fun ExportStudioView(
         if (mb >= 1.0) String.format("%.1f MB", mb) else String.format("%.0f KB", estBytes / 1024.0)
     }
 
-    val goldBrush = Brush.horizontalGradient(
-        listOf(Color(0xFFC89B4D), Color(0xFFF3D496), Color(0xFFC89B4D))
-    )
-
     val safeFileName = remember(projectTitle) {
         projectTitle.trim()
             .lowercase()
@@ -98,70 +95,69 @@ fun ExportStudioView(
             .trim('_')
             .ifBlank { "best_classic_master" }
     }
-
     val canExport = selectedFormat != ExportFormat.MP3 || mp3Supported
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF0A0F1D), Color(0xFF0E1526), Color(0xFF080C17))
-                )
-            )
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top Header Bar: [X]   EXPORT   [Share]
+    EmeraldMarbleSurface(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.dp, GoldBorderBrush, RoundedCornerShape(0.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Top Header: [X] EXPORT (BEST CLASSIC MUSIC PRO)   [Share]
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .background(Color(0xFF0C1222))
-                    .border(width = 0.8.dp, color = Color(0xFF26324E))
-                    .padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth().height(42.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF151E33))
-                        .border(1.dp, Color(0xFF334266), CircleShape)
-                        .clickable(onClick = onClose)
-                        .testTag("export_close_btn"),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close Export", tint = TextPrimary, modifier = Modifier.size(18.dp))
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "EXPORT",
-                        color = AccentGoldBright,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 3.sp
-                    )
-                    Text(
-                        text = "MASTER STUDIO BOUNCE",
-                        color = Color(0xFF8EA1C7),
-                        fontSize = 7.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.6.sp
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xCC062B22))
+                            .border(1.2.dp, GoldBorderBrush, CircleShape)
+                            .clickable(onClick = onClose)
+                            .testTag("export_close_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close Export", tint = AccentGoldBright, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text(
+                            text = "EXPORT",
+                            fontFamily = PlayfairDisplayFont,
+                            color = AccentGoldBright,
+                            fontSize = 20.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 3.sp
+                        )
+                        Text(
+                            text = "BEST CLASSIC MUSIC PRO",
+                            fontFamily = SpaceGroteskFont,
+                            color = AccentAmber.copy(alpha = 0.85f),
+                            fontSize = 7.2.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp
+                        )
+                    }
                 }
 
                 Row(
                     modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF151E33))
-                        .border(1.dp, if (canExport) AccentAmber.copy(alpha = 0.7f) else Color(0xFF2D3852), RoundedCornerShape(8.dp))
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xCC062B22))
+                        .border(1.dp, if (canExport) GoldBorderBrush else SolidColor(Color(0xFF1D4438)), RoundedCornerShape(50))
                         .clickable(enabled = canExport && !state.isExporting) {
                             onShare("${safeFileName}_master.${selectedFormat.ext}", selectedFormat, selectedQuality)
                         }
-                        .padding(horizontal = 12.dp)
+                        .padding(horizontal = 14.dp)
                         .testTag("export_share_btn"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -170,7 +166,7 @@ fun ExportStudioView(
                         Icons.Filled.Share,
                         contentDescription = "Share Master",
                         tint = if (canExport) AccentGoldBright else TextMuted,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = "Share",
@@ -183,98 +179,68 @@ fun ExportStudioView(
 
             // Main 2-Column Landscape Body
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // LEFT COLUMN: PREVIEW CARD (Artwork + Title + Live Waveform Scrubber + Stats)
+                // LEFT: Framed Grand Piano Album Art + Title + Waveform Scrubber + Footer Stats
                 Column(
                     modifier = Modifier
-                        .weight(0.46f)
+                        .weight(0.39f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF10182B))
-                        .border(1.dp, Color(0xFF2A3958), RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xDD062E24), Color(0xEE031A14))))
+                        .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "PREVIEW",
-                            color = AccentAmber,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.6.sp
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF1B2844))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "${selectedFormat.label} • ${selectedQuality.tierBadge.uppercase()}",
-                                color = Color(0xFF9AC5FF),
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    // Artwork + Project Name Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.splash_vinyl_hero),
-                            contentDescription = "Session Artwork",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.2.dp, AccentAmber.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = projectTitle.ifBlank { "Untitled Session" },
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${state.tracks.size} Channels • ${state.bpm} BPM • ${state.activeMasterProfile.label}",
-                                color = Color(0xFF8EA1C7),
-                                fontSize = 10.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    // Scrubbable Live Gold/Blue Waveform Preview
-                    Column(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF0A101E))
-                            .border(0.9.dp, Color(0xFF23304C), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.4.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
                     ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.export_piano_art),
+                            contentDescription = "Classic Piano Cover Art",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    Text(
+                        text = projectTitle.ifBlank { "My Classic Song" },
+                        fontFamily = PlayfairDisplayFont,
+                        color = AccentGoldBright,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    // Waveform scrubber with round gold play dot
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, AccentAmber, CircleShape)
+                                .background(Color(0xFF04221B)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = AccentGoldBright, modifier = Modifier.size(15.dp))
+                        }
                         Canvas(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth()
+                                .fillMaxHeight()
                                 .pointerInput(Unit) {
                                     detectTapGestures { pos ->
                                         previewFrac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -291,237 +257,257 @@ fun ExportStudioView(
                             val h = size.height
                             val cy = h / 2f
                             val step = w / previewPeaks.size.coerceAtLeast(1)
-                            val barW = (step * 0.62f).coerceAtLeast(2f)
+                            val barW = (step * 0.56f).coerceAtLeast(2f)
                             val scrubX = previewFrac * w
-
                             previewPeaks.forEachIndexed { idx, amp ->
                                 val x = idx * step + (step - barW) * 0.5f
-                                val barH = (amp.coerceIn(0.06f, 1f) * h * 0.86f)
+                                val barH = amp.coerceIn(0.10f, 1f) * h * 0.90f
                                 val passed = x <= scrubX
                                 drawRoundRect(
-                                    color = if (passed) AccentGoldBright else Color(0xFF3E6DA8),
+                                    color = if (passed) AccentGreen else AccentAmber.copy(alpha = 0.52f),
                                     topLeft = Offset(x, cy - barH / 2f),
                                     size = Size(barW, barH),
                                     cornerRadius = CornerRadius(barW / 2f, barW / 2f)
                                 )
                             }
-                            drawLine(Color.White, Offset(scrubX, 0f), Offset(scrubX, h), strokeWidth = 2.dp.toPx())
-                            drawCircle(AccentGoldBright, radius = 4.dp.toPx(), center = Offset(scrubX, 4.dp.toPx()))
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(formatMmSs(previewFrac * totalDurationSec), color = AccentGoldBright, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(formatMmSs(totalDurationSec), color = Color(0xFF8EA1C7), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            drawCircle(AccentGoldBright, radius = 3.5.dp.toPx(), center = Offset(scrubX, cy))
                         }
                     }
 
-                    // Bottom Stats Strip (DURATION | QUALITY | STEREO)
+                    // Bottom 3-stat strip
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF0C1324))
-                            .border(0.8.dp, Color(0xFF23304C), RoundedCornerShape(8.dp))
-                            .padding(vertical = 7.dp, horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                            .border(0.6.dp, BevelBorder.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                            .background(Color(0xFF041D17), RoundedCornerShape(6.dp))
+                            .padding(vertical = 5.dp, horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        PreviewStat("DURATION", formatMmSs(totalDurationSec), AccentGoldBright)
-                        Box(Modifier.width(1.dp).height(24.dp).background(Color(0xFF263350)))
-                        PreviewStat(
-                            "QUALITY",
-                            if (selectedFormat == ExportFormat.WAV) "${selectedQuality.sampleRate / 1000.0}k / ${selectedQuality.bitDepth}b"
-                            else "${selectedQuality.bitRate / 1000} kbps",
-                            Color(0xFF7CB4FF)
+                        ExportStat(Icons.Filled.Schedule, "Duration", formatMmSs(totalDurationSec))
+                        Box(Modifier.width(0.8.dp).height(20.dp).background(BevelBorder.copy(alpha = 0.35f)))
+                        ExportStat(
+                            Icons.Filled.GraphicEq,
+                            "Quality",
+                            if (selectedFormat == ExportFormat.WAV) "${selectedQuality.sampleRate / 1000.0} kHz"
+                            else "${selectedQuality.bitRate / 1000} kbps"
                         )
-                        Box(Modifier.width(1.dp).height(24.dp).background(Color(0xFF263350)))
-                        PreviewStat("CHANNELS", "STEREO", AccentGreen)
+                        Box(Modifier.width(0.8.dp).height(20.dp).background(BevelBorder.copy(alpha = 0.35f)))
+                        ExportStat(Icons.Filled.Headphones, "Stereo", "Stereo")
                     }
                 }
 
-                // RIGHT COLUMN: PROJECT NAME + FORMAT CARDS + QUALITY CARDS + SUMMARY + EXPORT NOW
+                // RIGHT: PROJECT NAME + FORMAT CARDS + 3-COLUMN QUALITY CARDS + SUMMARY + EXPORT NOW
                 Column(
                     modifier = Modifier
-                        .weight(0.54f)
+                        .weight(0.61f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Editable PROJECT NAME
-                    Text("PROJECT NAME", color = Color(0xFF8EA1C7), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Box(
+                    Text(
+                        "— PROJECT NAME —",
+                        fontFamily = SpaceGroteskFont,
+                        color = AccentAmber,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(38.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF10182B))
-                            .border(1.dp, Color(0xFF2F4064), RoundedCornerShape(8.dp))
+                            .background(Color(0xFF04221B))
+                            .border(1.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
                             .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.CenterStart
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         BasicTextField(
                             value = projectTitle,
                             onValueChange = { projectTitle = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                            textStyle = TextStyle(
+                                color = AccentGoldBright,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = PlayfairDisplayFont
+                            ),
                             cursorBrush = SolidColor(AccentGoldBright),
-                            modifier = Modifier.fillMaxWidth().testTag("export_project_name_input")
+                            modifier = Modifier.weight(1f).testTag("export_project_name_input")
+                        )
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = "Edit Name",
+                            tint = AccentAmber,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
-                    // FORMAT Selector (3 Cards)
-                    Text("FORMAT", color = Color(0xFF8EA1C7), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    // FORMAT (3 Gold/Emerald Cards)
+                    Text(
+                        "♫ FORMAT",
+                        fontFamily = SpaceGroteskFont,
+                        color = AccentAmber,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ExportFormatCard(
+                        ExportFormatLuxuryCard(
                             title = "WAV",
-                            subtitle = "LOSSLESS",
+                            subtitle = "Lossless • Uncompressed",
                             selected = selectedFormat == ExportFormat.WAV,
                             enabled = true,
                             modifier = Modifier.weight(1f).testTag("export_fmt_wav")
                         ) { selectedFormat = ExportFormat.WAV }
 
-                        ExportFormatCard(
+                        ExportFormatLuxuryCard(
                             title = "MP3",
-                            subtitle = if (mp3Supported) "COMPRESSED" else "UNSUPPORTED",
+                            subtitle = if (mp3Supported) "Compressed • Smaller" else "Not supported",
                             selected = selectedFormat == ExportFormat.MP3,
                             enabled = mp3Supported,
                             modifier = Modifier.weight(1f).testTag("export_fmt_mp3")
                         ) { selectedFormat = ExportFormat.MP3 }
 
-                        ExportFormatCard(
+                        ExportFormatLuxuryCard(
                             title = "M4A",
-                            subtitle = "AAC",
+                            subtitle = "AAC • High Efficiency",
                             selected = selectedFormat == ExportFormat.M4A,
                             enabled = true,
                             modifier = Modifier.weight(1f).testTag("export_fmt_m4a")
                         ) { selectedFormat = ExportFormat.M4A }
                     }
-                    if (!mp3Supported) {
-                        Text(
-                            text = "Note: This Android device has no native MP3 encoder — use WAV (lossless) or M4A (AAC).",
-                            color = AccentAmber,
-                            fontSize = 8.5.sp
-                        )
-                    }
 
-                    // QUALITY Selector (3 Real Encoding Tiers)
-                    Text("QUALITY", color = Color(0xFF8EA1C7), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // QUALITY (3 Side-by-Side Cards with Crown on GRAND PRO QUALITY!)
+                    Text(
+                        "◇ QUALITY",
+                        fontFamily = SpaceGroteskFont,
+                        color = AccentAmber,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         ExportQuality.entries.forEach { q ->
                             val isSel = selectedQuality == q
-                            val spec = if (selectedFormat == ExportFormat.WAV) {
-                                q.specLabel
-                            } else {
-                                val cappedSr = if (q.sampleRate > 48000) "48 kHz" else "${q.sampleRate / 1000.0} kHz"
-                                "$cappedSr / ${q.bitRate / 1000} kbps"
-                            }
-                            Row(
+                            val isPro = q == ExportQuality.GRAND_PRO
+                            val rateText = if (selectedFormat == ExportFormat.WAV) "${q.sampleRate / 1000.0} kHz" else "${q.bitRate / 1000} kbps"
+                            val subText = if (selectedFormat == ExportFormat.WAV) "${q.bitDepth}-bit • ${q.tierBadge}" else q.tierBadge
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(if (isSel) Color(0xFF212B42) else Color(0xFF10182B))
+                                    .weight(1f)
+                                    .height(74.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSel) GoldButtonBrush else Brush.verticalGradient(listOf(Color(0xFF0A3B2F), Color(0xFF04221B))))
                                     .border(
                                         width = if (isSel) 1.5.dp else 0.9.dp,
-                                        color = if (isSel) AccentGoldBright else Color(0xFF283550),
-                                        shape = RoundedCornerShape(9.dp)
+                                        color = if (isSel) Color(0xFFFFF0C2) else BevelBorder.copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(10.dp)
                                     )
                                     .clickable { selectedQuality = q }
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("export_quality_${q.name.lowercase()}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                                    .testTag("export_quality_${q.name.lowercase()}")
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .border(1.5.dp, if (isSel) AccentGoldBright else Color(0xFF56688D), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isSel) {
-                                            Box(Modifier.size(8.dp).clip(CircleShape).background(AccentGoldBright))
-                                        }
-                                    }
-                                    Column {
-                                        Text(
-                                            text = q.title,
-                                            color = if (isSel) AccentGoldBright else TextPrimary,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                        Text(text = spec, color = Color(0xFF8EA1C7), fontSize = 8.5.sp)
-                                    }
-                                }
+                                // Check ring top-right
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isSel) AccentAmber.copy(alpha = 0.22f) else Color(0xFF1A2540))
-                                        .border(0.8.dp, if (isSel) AccentGoldBright else Color(0xFF334466), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        .align(Alignment.TopEnd)
+                                        .size(15.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSel) Color(0xFF1B1508) else Color.Transparent)
+                                        .border(1.dp, if (isSel) Color(0xFF1B1508) else BevelBorder.copy(alpha = 0.55f), CircleShape),
+                                    contentAlignment = Alignment.Center
                                 ) {
+                                    if (isSel) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = AccentGoldBright, modifier = Modifier.size(10.dp))
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.align(Alignment.Center),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPro) Icons.Filled.WorkspacePremium else if (q == ExportQuality.GRAND) Icons.Filled.GraphicEq else Icons.Filled.Equalizer,
+                                        contentDescription = null,
+                                        tint = if (isSel) Color(0xFF1E1607) else AccentAmber,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                     Text(
-                                        text = q.tierBadge,
-                                        color = if (isSel) AccentGoldBright else Color(0xFF9FB2D6),
-                                        fontSize = 8.5.sp,
+                                        text = q.title.uppercase(),
+                                        color = if (isSel) Color(0xFF1E1607) else AccentGoldBright,
+                                        fontSize = 7.8.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = rateText,
+                                        color = if (isSel) Color(0xFF33260C) else TextPrimary,
+                                        fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = subText,
+                                        color = if (isSel) Color(0xFF473612) else TextMuted,
+                                        fontSize = 7.sp,
+                                        maxLines = 1
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Live Summary Bar
+                    // Info Summary Strip
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF0D1426))
-                            .border(0.8.dp, Color(0xFF25324E), RoundedCornerShape(8.dp))
+                            .background(Color(0xFF042019))
+                            .border(0.9.dp, BevelBorder.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SummaryChip("Duration", formatMmSs(totalDurationSec))
-                        SummaryChip("Est. Size", estSizeLabel)
-                        SummaryChip("Format", ".${selectedFormat.ext.uppercase()} Stereo")
+                        Column {
+                            Text("Duration", fontSize = 7.5.sp, color = TextMuted)
+                            Text(formatMmSs(totalDurationSec), fontSize = 11.5.sp, color = AccentGoldBright, fontWeight = FontWeight.Bold)
+                        }
+                        Box(Modifier.width(0.8.dp).height(24.dp).background(BevelBorder.copy(alpha = 0.35f)))
+                        Column {
+                            Text("Size", fontSize = 7.5.sp, color = TextMuted)
+                            Text(estSizeLabel, fontSize = 11.5.sp, color = AccentGoldBright, fontWeight = FontWeight.Bold)
+                        }
+                        Box(Modifier.width(0.8.dp).height(24.dp).background(BevelBorder.copy(alpha = 0.35f)))
+                        Text(
+                            text = "${selectedFormat.label} • ${selectedQuality.sampleRate / 1000.0} kHz • Stereo",
+                            fontSize = 9.5.sp,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
 
-                    // EXPORT NOW -> + Cancel
+                    // Action Row: big gold EXPORT NOW + Cancel
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .height(44.dp)
-                                .width(84.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF141D32))
-                                .border(1.dp, Color(0xFF2D3C5C), RoundedCornerShape(10.dp))
-                                .clickable(onClick = onClose)
-                                .testTag("export_cancel_btn"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Cancel", color = TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        }
-
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (canExport) goldBrush else SolidColor(Color(0xFF283044)))
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (canExport) GoldButtonBrush else SolidColor(Color(0xFF1A3A30)))
+                                .border(1.2.dp, if (canExport) Color(0xFFFFF0C2) else Color(0xFF285245), RoundedCornerShape(50))
                                 .clickable(enabled = canExport && !state.isExporting) {
                                     onExport(
                                         "${safeFileName}_master.${selectedFormat.ext}",
@@ -536,18 +522,37 @@ fun ExportStudioView(
                             if (state.isExporting) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
-                                    color = Color(0xFF10131C),
+                                    color = Color(0xFF1A1408),
                                     strokeWidth = 2.2.dp
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text("RENDERING...", color = Color(0xFF10131C), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("RENDERING...", color = Color(0xFF1A1408), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
                             } else {
-                                Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Color(0xFF10131C), modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("EXPORT NOW", color = Color(0xFF10131C), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                                Spacer(Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFF10131C), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Download, contentDescription = null, tint = Color(0xFF1A1408), modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "EXPORT NOW",
+                                    fontFamily = PlayfairDisplayFont,
+                                    color = Color(0xFF1A1408),
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 1.6.sp
+                                )
                             }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .height(42.dp)
+                                .width(92.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF04221B))
+                                .border(1.dp, BevelBorder.copy(alpha = 0.65f), RoundedCornerShape(50))
+                                .clickable(onClick = onClose)
+                                .testTag("export_cancel_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Cancel", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -557,7 +562,7 @@ fun ExportStudioView(
 }
 
 @Composable
-private fun ExportFormatCard(
+private fun ExportFormatLuxuryCard(
     title: String,
     subtitle: String,
     selected: Boolean,
@@ -565,80 +570,102 @@ private fun ExportFormatCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Column(
+    Box(
         modifier = modifier
-            .height(50.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .height(62.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
-                    !enabled -> Color(0xFF101521)
-                    selected -> Color(0xFF232E47)
-                    else -> Color(0xFF10182B)
+                    !enabled -> SolidColor(Color(0xFF052019))
+                    selected -> GoldButtonBrush
+                    else -> Brush.verticalGradient(listOf(Color(0xFF0A3B2F), Color(0xFF04221B)))
                 }
             )
             .border(
-                width = if (selected) 1.6.dp else 0.9.dp,
+                width = if (selected) 1.5.dp else 0.9.dp,
                 color = when {
-                    !enabled -> Color(0xFF222A3C)
-                    selected -> AccentGoldBright
-                    else -> Color(0xFF2A3958)
+                    !enabled -> Color(0xFF1C4034)
+                    selected -> Color(0xFFFFF0C2)
+                    else -> BevelBorder.copy(alpha = 0.5f)
                 },
-                shape = RoundedCornerShape(9.dp)
+                shape = RoundedCornerShape(10.dp)
             )
-            .clickable(enabled = enabled, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(6.dp)
     ) {
-        Text(
-            text = title,
-            color = when {
-                !enabled -> TextMuted.copy(alpha = 0.45f)
-                selected -> AccentGoldBright
-                else -> TextPrimary
-            },
-            fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Text(
-            text = subtitle,
-            color = when {
-                !enabled -> AccentRed.copy(alpha = 0.65f)
-                selected -> Color(0xFFF3D496)
-                else -> Color(0xFF8EA1C7)
-            },
-            fontSize = 7.5.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp
-        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(15.dp)
+                .clip(CircleShape)
+                .background(if (selected) Color(0xFF1B1508) else Color.Transparent)
+                .border(1.dp, if (selected) Color(0xFF1B1508) else BevelBorder.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = AccentGoldBright, modifier = Modifier.size(10.dp))
+            }
+        }
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = if (title == "WAV") Icons.Filled.GraphicEq else Icons.Filled.AudioFile,
+                contentDescription = null,
+                tint = when {
+                    !enabled -> TextMuted.copy(alpha = 0.4f)
+                    selected -> Color(0xFF1A1408)
+                    else -> AccentAmber
+                },
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = title,
+                color = when {
+                    !enabled -> TextMuted.copy(alpha = 0.45f)
+                    selected -> Color(0xFF1A1408)
+                    else -> AccentGoldBright
+                },
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = subtitle,
+                color = when {
+                    !enabled -> AccentRed.copy(alpha = 0.65f)
+                    selected -> Color(0xFF3E2E0E)
+                    else -> TextMuted
+                },
+                fontSize = 6.8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
 @Composable
-private fun PreviewStat(label: String, value: String, valueColor: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Color(0xFF7D90B8), fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-        Text(value, color = valueColor, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-    }
-}
-
-@Composable
-private fun SummaryChip(label: String, value: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$label:", color = Color(0xFF7D90B8), fontSize = 8.5.sp)
-        Text(value, color = TextPrimary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+private fun ExportStat(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(icon, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(12.dp))
+        Column {
+            Text(label, fontSize = 6.5.sp, color = TextMuted)
+            Text(value, fontSize = 8.5.sp, color = AccentGoldBright, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
 private fun formatMmSs(sec: Double): String {
     val s = sec.toInt().coerceAtLeast(0)
-    return String.format("%d:%02d", s / 60, s % 60)
+    return String.format("%02d:%02d", s / 60, s % 60)
 }
 
 private fun buildMixPreviewPeaks(state: StudioUiState, totalSec: Double, bins: Int): FloatArray {
     val out = FloatArray(bins)
     val audible = state.tracks.filter { !it.muted }
     if (audible.isEmpty() || totalSec <= 0.1) {
-        for (i in 0 until bins) out[i] = 0.12f
+        for (i in 0 until bins) out[i] = 0.18f + 0.55f * kotlin.math.abs(kotlin.math.sin(i * 0.45)).toFloat()
         return out
     }
     for (tr in audible) {
@@ -657,7 +684,7 @@ private fun buildMixPreviewPeaks(state: StudioUiState, totalSec: Double, bins: I
     }
     val maxPeak = out.maxOrNull()?.coerceAtLeast(0.05f) ?: 1f
     for (i in 0 until bins) {
-        out[i] = (out[i] / maxPeak).coerceIn(0.08f, 1f)
+        out[i] = (out[i] / maxPeak).coerceIn(0.10f, 1f)
     }
     return out
 }

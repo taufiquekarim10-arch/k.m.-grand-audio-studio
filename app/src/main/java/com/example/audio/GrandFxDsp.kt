@@ -110,6 +110,7 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
     private var ghmIdx = 0
     private val ghmPhases = FloatArray(4)
     private val ghmTilts = FloatArray(4)
+    private val ghR = FloatArray(4)
 
     // --- Basic Vocal Tune ---
     private val btBuf = FloatArray(4096)
@@ -182,8 +183,8 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
         // Grand Reverb block params
         val grP = fx.grandReverb
         val grSizeScale = (0.55f + grP.size.coerceIn(0f, 1f) * 1.40f)
-        val grFb = if (grP.freeze) 0.996f else (0.38f + grP.decay.coerceIn(0f, 1f) * 0.59f).coerceAtMost(0.975f)
-        val grDamp = (0.12f + grP.damping.coerceIn(0f, 1f) * 0.72f)
+        val grFb = if (grP.freeze) 0.96f else (0.38f + grP.decay.coerceIn(0f, 1f) * 0.54f).coerceAtMost(0.93f)
+        val grDamp = (0.14f + grP.damping.coerceIn(0f, 1f) * 0.72f)
         val grPreSamples = (grP.preDelayMs.coerceIn(0f, 180f) * 0.001f * sampleRate).toInt().coerceIn(0, grPreDelayMax - 2)
         val grWidth = grP.width.coerceIn(0f, 1.8f)
 
@@ -191,11 +192,10 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
         val gdP = fx.grandDelay
         val gdSampL = (gdP.timeLMs.coerceIn(40f, 1600f) * 0.001f * sampleRate).toInt().coerceIn(32, gdMax - 8)
         val gdSampR = (gdP.timeRMs.coerceIn(40f, 1600f) * 0.001f * sampleRate).toInt().coerceIn(32, gdMax - 8)
-        val gdFb = gdP.feedback.coerceIn(0f, 0.90f)
+        val gdFb = gdP.feedback.coerceIn(0f, 0.86f)
 
-        // Grand Harmonizer voice ratios
+        // Grand Harmonizer voice ratios (zero-allocation reuse of ghR field)
         val ghP = fx.grandHarmonizer
-        val ghR = FloatArray(4)
         if (ghP.enabled) {
             ghR[0] = 2f.pow(ghP.voice1Semi / 12f)
             ghR[1] = 2f.pow(ghP.voice2Semi / 12f)
@@ -264,10 +264,10 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 btPhase = (btPhase + (1f - btSmoothRatio)) % 1024f
                 if (btPhase < 0f) btPhase += 1024f
                 val p2 = (btPhase + 512f) % 1024f
-                val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * btPhase / 1024f)
+                val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(btPhase / 1024f)
                 val w2 = 1f - w1
-                val s1 = readBuf4k(btBuf, btIdx, 40f + btPhase)
-                val s2 = readBuf4k(btBuf, btIdx, 40f + p2)
+                val s1 = readBuf4k(btBuf, btIdx, 96f + btPhase)
+                val s2 = readBuf4k(btBuf, btIdx, 96f + p2)
                 val tuned = s1 * w1 + s2 * w2
                 val amt = fx.vocalTuneLite.amount.coerceIn(0f, 1f)
                 l = l * (1f - amt) + tuned * amt
@@ -324,40 +324,39 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                     }
                 }
                 if (grDb > maxGr) maxGr = grDb
-                val g = DspMath.dbToLin(-grDb) * gcMakeLin
+                val g = DspMath.dbToLin(-grDb) * gcMakeLin.coerceIn(0.45f, 3.2f)
                 var wetL = l * g
                 var wetR = r * g
                 if (p.warmth > 0.01f) {
-                    val dr = 1f + p.warmth * 1.5f
+                    val dr = 1f + p.warmth * 1.4f
                     wetL = tanh(wetL * dr) / tanh(dr)
                     wetR = tanh(wetR * dr) / tanh(dr)
                 }
                 val mix = p.mix.coerceIn(0f, 1f)
-                l = l * (1f - mix) + wetL * mix
-                r = r * (1f - mix) + wetR * mix
+                l = transparentGrandLimit(l * (1f - mix) + wetL * mix, 0.96f)
+                r = transparentGrandLimit(r * (1f - mix) + wetR * mix, 0.96f)
             }
 
             // 7. Grand Saturator (Dual tube + tape harmonics + DC guard + tone)
             if (fx.grandSaturator.enabled) {
                 val p = fx.grandSaturator
-                val dr = 1f + p.drive.coerceIn(0f, 1f) * 4.5f
-                val bias = p.bias.coerceIn(-0.4f, 0.4f)
-                var sl = tanh((l + bias) * dr) - tanh(bias * dr)
-                var sr = tanh((r + bias) * dr) - tanh(bias * dr)
-                // Add crisp subtle odd/even warmth
-                sl += p.tapeGlue.coerceIn(0f, 1f) * (sl * sl * sl * -0.18f)
-                sr += p.tapeGlue.coerceIn(0f, 1f) * (sr * sr * sr * -0.18f)
+                val dr = 1f + p.drive.coerceIn(0f, 1f) * 3.8f
+                val bias = p.bias.coerceIn(-0.35f, 0.35f)
+                val norm = tanh(dr).coerceAtLeast(0.5f)
+                var sl = (tanh((l + bias) * dr) - tanh(bias * dr)) / norm
+                var sr = (tanh((r + bias) * dr) - tanh(bias * dr)) / norm
+                sl += p.tapeGlue.coerceIn(0f, 1f) * (sl * sl * sl * -0.14f)
+                sr += p.tapeGlue.coerceIn(0f, 1f) * (sr * sr * sr * -0.14f)
                 sl = gsToneLp.processLeft(sl)
                 sr = gsToneLp.processRight(sr)
-                // Simple DC blocker
                 val dl = sl - gsDcL; gsDcL = sl * 0.992f; sl = dl
                 val dr2 = sr - gsDcR; gsDcR = sr * 0.992f; sr = dr2
                 val mix = p.mix.coerceIn(0f, 1f)
-                l = l * (1f - mix) + sl * mix
-                r = r * (1f - mix) + sr * mix
+                l = transparentGrandLimit(l * (1f - mix) + sl * mix, 0.96f)
+                r = transparentGrandLimit(r * (1f - mix) + sr * mix, 0.96f)
             }
 
-            // 8. Grand Harmonizer (4-voice lush stereo choir + formant tilt + shimmer)
+            // 8. Grand Harmonizer (4-voice lush stereo choir + formant tilt + fast LUT)
             if (fx.grandHarmonizer.enabled) {
                 val mono = (l + r) * 0.5f
                 ghmBuf[ghmIdx] = mono
@@ -370,10 +369,10 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                     if (ghmPhases[v] < 0f) ghmPhases[v] += 1400f
                     val ph1 = ghmPhases[v]
                     val ph2 = (ph1 + 700f) % 1400f
-                    val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * ph1 / 1400f)
+                    val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(ph1 / 1400f)
                     val w2 = 1f - w1
-                    val s = readBuf8k(ghmBuf, ghmIdx, 64f + v * 50f + ph1) * w1 +
-                        readBuf8k(ghmBuf, ghmIdx, 64f + v * 50f + ph2) * w2
+                    val s = readBuf8k(ghmBuf, ghmIdx, 96f + v * 50f + ph1) * w1 +
+                        readBuf8k(ghmBuf, ghmIdx, 96f + v * 50f + ph2) * w2
                     ghmTilts[v] += (0.18f + ghP.formantShift * 0.25f) * (s - ghmTilts[v])
                     val voiced = s * (1f - ghP.formantShift * 0.35f) + ghmTilts[v] * (ghP.formantShift * 0.55f)
                     val pan = when (v) { 0 -> -ghP.spread; 1 -> ghP.spread; 2 -> -ghP.spread * 0.5f; else -> ghP.spread * 0.5f }
@@ -381,11 +380,11 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                     hR += voiced * (0.5f + pan * 0.42f)
                 }
                 val mix = ghP.mix.coerceIn(0f, 1f)
-                l = l * (1f - mix * 0.35f) + hL * mix * 0.42f
-                r = r * (1f - mix * 0.35f) + hR * mix * 0.42f
+                l = transparentGrandLimit(l * (1f - mix * 0.35f) + hL * mix * 0.38f, 0.96f)
+                r = transparentGrandLimit(r * (1f - mix * 0.35f) + hR * mix * 0.38f, 0.96f)
             }
 
-            // 9. Grand Chorus (4-voice lush stereo dimension ensemble)
+            // 9. Grand Chorus (4-voice lush stereo dimension ensemble + fast LUT)
             if (fx.grandChorus.enabled) {
                 val p = fx.grandChorus
                 gchBufL[gchIdx] = l
@@ -395,20 +394,20 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 var cR = 0f
                 val depthSamp = 18f + p.depth.coerceIn(0f, 1f) * 185f
                 for (v in 0 until 4) {
-                    val mod = sin(gchPhase + v * (PI / 2.0)).toFloat() * depthSamp
+                    val mod = DspMath.fastSinRad(gchPhase + v * (PI / 2.0)) * depthSamp
                     val base = 240f + v * 115f + mod
                     val sL = readBuf4k(gchBufL, gchIdx, base)
                     val sR = readBuf4k(gchBufR, gchIdx, base + 42f)
                     if (v % 2 == 0) { cL += sL; cR += sR } else { cL += sR * 0.7f + sL * 0.3f; cR += sL * 0.7f + sR * 0.3f }
                 }
                 gchIdx = (gchIdx + 1) and 4095
-                val wetL = gchHp.processLeft(cL * 0.30f)
-                val wetR = gchHp.processRight(cR * 0.30f)
+                val wetL = gchHp.processLeft(cL * 0.28f)
+                val wetR = gchHp.processRight(cR * 0.28f)
                 val mid = (wetL + wetR) * 0.5f
                 val side = (wetL - wetR) * 0.5f * (1f + p.spread.coerceIn(0f, 1f) * 0.8f)
                 val mix = p.mix.coerceIn(0f, 1f)
-                l = l * (1f - mix * 0.3f) + (mid + side) * mix
-                r = r * (1f - mix * 0.3f) + (mid - side) * mix
+                l = transparentGrandLimit(l * (1f - mix * 0.35f) + (mid + side) * mix * 0.85f, 0.96f)
+                r = transparentGrandLimit(r * (1f - mix * 0.35f) + (mid - side) * mix * 0.85f, 0.96f)
             }
 
             // 10. Grand Delay (Dual-tap ping-pong + tape flutter + drive + diffusion + ducking)
@@ -417,7 +416,7 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 val dryAbs = max(abs(l), abs(r))
                 gdDuckEnv += (if (dryAbs > gdDuckEnv) 0.08f else 0.002f) * (dryAbs - gdDuckEnv)
                 gdModPhase += (2.0 * PI * p.modRateHz.coerceIn(0.05f, 5f)) / sampleRate
-                val modOff = sin(gdModPhase).toFloat() * (p.modDepth.coerceIn(0f, 1f) * 48f)
+                val modOff = DspMath.fastSinRad(gdModPhase) * (p.modDepth.coerceIn(0f, 1f) * 48f)
                 var dL = gdHp.processLeft(readDelayInterp(gdBufL, gdIdx, gdSampL + modOff, gdMax))
                 var dR = gdHp.processRight(readDelayInterp(gdBufR, gdIdx, gdSampR - modOff, gdMax))
                 dL = gdLp.processLeft(dL)
@@ -427,23 +426,23 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                     val nl = dL + df * (gdDiffL - dL); gdDiffL = nl; dL = nl
                     val nr = dR + df * (gdDiffR - dR); gdDiffR = nr; dR = nr
                 }
-                val drv = 1f + p.drive.coerceIn(0f, 1f) * 2.2f
+                val drv = 1f + p.drive.coerceIn(0f, 1f) * 1.8f
                 val wL = tanh(dL * drv) / tanh(drv)
                 val wR = tanh(dR * drv) / tanh(drv)
 
-                val inDL = if (p.pingPong) (l + r) * 0.65f + wR * gdFb else l + wL * gdFb
-                val inDR = if (p.pingPong) wL * gdFb else r + wR * gdFb
-                gdBufL[gdIdx] = inDL.coerceIn(-1.5f, 1.5f)
-                gdBufR[gdIdx] = inDR.coerceIn(-1.5f, 1.5f)
+                val inDL = if (p.pingPong) (l + r) * 0.55f + wR * gdFb else l * 0.85f + wL * gdFb
+                val inDR = if (p.pingPong) wL * gdFb else r * 0.85f + wR * gdFb
+                gdBufL[gdIdx] = transparentGrandLimit(inDL, 1.0f)
+                gdBufR[gdIdx] = transparentGrandLimit(inDR, 1.0f)
                 gdIdx = (gdIdx + 1) % gdMax
 
                 val duckG = 1f - (gdDuckEnv * p.ducking.coerceIn(0f, 1f) * 2.4f).coerceIn(0f, 0.78f)
                 val mix = p.mix.coerceIn(0f, 1f) * duckG
-                l += wL * mix
-                r += wR * mix
+                l = transparentGrandLimit(l * (1f - mix * 0.25f) + wL * mix * 0.88f, 0.96f)
+                r = transparentGrandLimit(r * (1f - mix * 0.25f) + wR * mix * 0.88f, 0.96f)
             }
 
-            // 11. Grand Reverb (Massive 8-line FDN concert hall + shimmer octave halo + pre-delay + freeze)
+            // 11. Grand Reverb (Massive 8-line FDN concert hall + controlled shimmer + zero crackle)
             if (fx.grandReverb.enabled) {
                 val p = fx.grandReverb
                 val dryAbs = max(abs(l), abs(r))
@@ -460,12 +459,11 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 grModPhase += (2.0 * PI * (0.25 + p.modulation * 1.4)) / sampleRate
                 val modAmt = p.modulation.coerceIn(0f, 1f) * 18f
 
-                // Read all 8 FDN lines
                 var sumAll = 0f
                 for (k in 0 until 8) {
                     val buf = grLines[k]
                     val len = (grBaseLens[k] * grSizeScale).toInt().coerceIn(128, buf.size - 32)
-                    val lfo = sin(grModPhase + k * 0.785).toFloat() * modAmt
+                    val lfo = DspMath.fastSinRad(grModPhase + k * 0.785) * modAmt
                     var rPos = grIdxs[k] - len + lfo
                     while (rPos < 0f) rPos += buf.size
                     val i0 = rPos.toInt() % buf.size
@@ -480,41 +478,40 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                     sumAll += lp
                 }
 
-                // Shimmer octave-up halo fed gently into FDN feedback!
-                val revMono = sumAll * 0.25f
+                // Controlled silky shimmer halo (eliminates runaway high-frequency crackling!)
+                val revMono = sumAll * 0.16f
                 grShimBuf[grShimIdx] = revMono
                 grShimIdx = (grShimIdx + 1) and 4095
                 var shimOut = 0f
                 if (p.shimmer > 0.01f) {
-                    grShimPhase = (grShimPhase + 1f) % 1024f // octave up speed
+                    grShimPhase = (grShimPhase + 1f) % 1024f
                     val sp2 = (grShimPhase + 512f) % 1024f
-                    val w1 = 0.5f - 0.5f * cos(2f * PI.toFloat() * grShimPhase / 1024f)
-                    shimOut = (readBuf4k(grShimBuf, grShimIdx, 80f + grShimPhase) * w1 +
-                        readBuf4k(grShimBuf, grShimIdx, 80f + sp2) * (1f - w1)) * p.shimmer * 0.36f
+                    val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(grShimPhase / 1024f)
+                    shimOut = (readBuf4k(grShimBuf, grShimIdx, 96f + grShimPhase) * w1 +
+                        readBuf4k(grShimBuf, grShimIdx, 96f + sp2) * (1f - w1)) * p.shimmer * 0.20f
                 }
 
-                // Householder-style orthogonal mixing matrix (ultra-dense, metallic-free!)
                 val h = sumAll * 0.25f
                 for (k in 0 until 8) {
                     val buf = grLines[k]
-                    val inj = (if (k % 2 == 0) srcL else srcR) * 0.45f + shimOut
+                    val inj = (if (k % 2 == 0) srcL else srcR) * 0.34f + shimOut
                     val fbVal = (grOutTap[k] - h) * grFb
-                    buf[grIdxs[k]] = (inj + fbVal).coerceIn(-1.8f, 1.8f)
+                    buf[grIdxs[k]] = transparentGrandLimit(inj + fbVal, 1.0f)
                     grIdxs[k] = (grIdxs[k] + 1) % buf.size
                 }
 
-                var wL = (grOutTap[0] + grOutTap[2] - grOutTap[4] + grOutTap[6]) * 0.34f
-                var wR = (grOutTap[1] - grOutTap[3] + grOutTap[5] + grOutTap[7]) * 0.34f
+                var wL = (grOutTap[0] + grOutTap[2] - grOutTap[4] + grOutTap[6]) * 0.28f
+                var wR = (grOutTap[1] - grOutTap[3] + grOutTap[5] + grOutTap[7]) * 0.28f
                 wL = grLp.processLeft(wL)
                 wR = grLp.processRight(wR)
 
                 val mid = (wL + wR) * 0.5f
                 val side = (wL - wR) * 0.5f * grWidth
                 val duckG = 1f - (grDuckEnv * p.ducking.coerceIn(0f, 1f) * 2.1f).coerceIn(0f, 0.72f)
-                val wetMix = p.mix.coerceIn(0f, 1f) * duckG * 1.15f
-                val dryKeep = if (p.freeze) 0.85f else (1f - p.mix * 0.32f)
-                l = l * dryKeep + (mid + side) * wetMix
-                r = r * dryKeep + (mid - side) * wetMix
+                val wetMix = p.mix.coerceIn(0f, 1f) * duckG * 0.92f
+                val dryKeep = if (p.freeze) 0.80f else (1f - p.mix * 0.36f)
+                l = transparentGrandLimit(l * dryKeep + (mid + side) * wetMix, 0.96f)
+                r = transparentGrandLimit(r * dryKeep + (mid - side) * wetMix, 0.96f)
             }
 
             // 12. Grand Limiter (Dual-stage true-peak soft clip + punch + stereo link)
@@ -525,7 +522,7 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 val pk = max(abs(pl), abs(pr))
                 glPunchEnv += (if (pk > glPunchEnv) 0.25f else 0.01f) * (pk - glPunchEnv)
                 if (p.punch > 0.01f && pk > glPunchEnv * 1.1f) {
-                    val boost = 1f + p.punch * 0.22f
+                    val boost = 1f + p.punch * 0.18f
                     pl *= boost; pr *= boost
                 }
                 val overPk = max(abs(pl), abs(pr))
@@ -537,8 +534,8 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 r = transparentGrandLimit(pr * glEnv, glCeil)
             }
 
-            inL[i] = if (l.isFinite()) l.coerceIn(-1.4f, 1.4f) else 0f
-            inR[i] = if (r.isFinite()) r.coerceIn(-1.4f, 1.4f) else 0f
+            inL[i] = transparentGrandLimit(l, 0.96f)
+            inR[i] = transparentGrandLimit(r, 0.96f)
         }
 
         lastGrandGrDb = maxGr

@@ -271,10 +271,130 @@ class StudioViewModel : ViewModel() {
         redoStack.clear()
         engine.seekTo(0.0)
         val newId = UUID.randomUUID().toString()
-        val tracks = if (name == "New Project") {
-            emptyList()
-        } else {
-            listOf(
+        val tracks = when {
+            name == "New Project" -> emptyList()
+            name.contains("Vocal Booth", ignoreCase = true) -> listOf(
+                StudioTrack(
+                    name = "Lead Vocal",
+                    colorHex = TRACK_PALETTE[0],
+                    volume = 0.84f,
+                    armed = true,
+                    routing = RoutingBus.VOC,
+                    fx = TrackFxChain(
+                        grandTune = GrandTuneParams(enabled = true, retuneTimeMs = 20f, retuneAmount = 0.85f),
+                        grandCompressor = GrandCompressorParams(enabled = true, thresholdDb = -18f, ratio = 3.5f, makeupDb = 3f)
+                    )
+                ),
+                StudioTrack(
+                    name = "Harmony",
+                    colorHex = TRACK_PALETTE[2],
+                    volume = 0.68f,
+                    armed = false,
+                    routing = RoutingBus.VOC
+                ),
+                StudioTrack(
+                    name = "Beat / Music",
+                    colorHex = TRACK_PALETTE[1],
+                    volume = 0.72f,
+                    armed = false,
+                    routing = RoutingBus.BEAT
+                )
+            )
+            name.contains("Bongo", ignoreCase = true) -> listOf(
+                StudioTrack(
+                    name = "Lead Bongo Vox",
+                    colorHex = TRACK_PALETTE[0],
+                    volume = 0.84f,
+                    armed = true,
+                    routing = RoutingBus.VOC,
+                    fx = TrackFxChain(
+                        grandTune = GrandTuneParams(enabled = true, retuneTimeMs = 16f, retuneAmount = 0.90f),
+                        grandEq = GrandEqParams(enabled = true, lowMidDb = -1.8f, highMidDb = 2.4f, airDb = 2.8f)
+                    )
+                ),
+                StudioTrack(
+                    name = "Backing Choir",
+                    colorHex = TRACK_PALETTE[3],
+                    volume = 0.64f,
+                    armed = false,
+                    routing = RoutingBus.VOC
+                ),
+                StudioTrack(
+                    name = "Afrobeat Inst",
+                    colorHex = TRACK_PALETTE[1],
+                    volume = 0.74f,
+                    armed = false,
+                    routing = RoutingBus.BEAT
+                )
+            )
+            name.contains("Trap", ignoreCase = true) -> listOf(
+                StudioTrack(
+                    name = "Trap Lead Vox",
+                    colorHex = TRACK_PALETTE[0],
+                    volume = 0.85f,
+                    armed = true,
+                    routing = RoutingBus.VOC,
+                    fx = TrackFxChain(
+                        grandTune = GrandTuneParams(enabled = true, retuneTimeMs = 0f, retuneAmount = 1.0f, humanize = 0f),
+                        grandCompressor = GrandCompressorParams(enabled = true, thresholdDb = -22f, ratio = 5.0f, makeupDb = 4.5f)
+                    )
+                ),
+                StudioTrack(
+                    name = "Ad-Libs",
+                    colorHex = TRACK_PALETTE[4],
+                    volume = 0.62f,
+                    armed = false,
+                    routing = RoutingBus.VOC
+                ),
+                StudioTrack(
+                    name = "808 Trap Beat",
+                    colorHex = TRACK_PALETTE[1],
+                    volume = 0.74f,
+                    armed = false,
+                    routing = RoutingBus.BEAT
+                )
+            )
+            name.contains("Acoustic", ignoreCase = true) -> listOf(
+                StudioTrack(
+                    name = "Warm Vocal",
+                    colorHex = TRACK_PALETTE[0],
+                    volume = 0.82f,
+                    armed = true,
+                    routing = RoutingBus.VOC,
+                    fx = TrackFxChain(
+                        vintage = VintageParams(enabled = true, warmth = 0.48f, wowFlutter = 0.12f, mix = 0.45f)
+                    )
+                ),
+                StudioTrack(
+                    name = "Acoustic Guitar",
+                    colorHex = TRACK_PALETTE[2],
+                    volume = 0.76f,
+                    armed = false,
+                    routing = RoutingBus.BEAT
+                )
+            )
+            name.contains("Podcast", ignoreCase = true) -> listOf(
+                StudioTrack(
+                    name = "Host Mic",
+                    colorHex = TRACK_PALETTE[0],
+                    volume = 0.86f,
+                    armed = true,
+                    routing = RoutingBus.VOC,
+                    fx = TrackFxChain(
+                        grandDenoiser = GrandDenoiserParams(enabled = true, thresholdDb = -42f, reduction = 0.68f),
+                        grandGate = GrandGateParams(enabled = true, thresholdDb = -40f, rangeDb = -30f),
+                        grandCompressor = GrandCompressorParams(enabled = true, thresholdDb = -16f, ratio = 3.0f, makeupDb = 3.0f)
+                    )
+                ),
+                StudioTrack(
+                    name = "Guest Mic",
+                    colorHex = TRACK_PALETTE[1],
+                    volume = 0.84f,
+                    armed = false,
+                    routing = RoutingBus.VOC
+                )
+            )
+            else -> listOf(
                 StudioTrack(
                     name = "Lead Vocal",
                     colorHex = TRACK_PALETTE[0],
@@ -779,6 +899,7 @@ class StudioViewModel : ViewModel() {
         FxType.GRAND_GATE -> fx.copy(grandGate = fx.grandGate.copy(enabled = !fx.grandGate.enabled))
         FxType.GRAND_DENOISER -> fx.copy(grandDenoiser = fx.grandDenoiser.copy(enabled = !fx.grandDenoiser.enabled))
         FxType.GRAND_HARMONIZER -> fx.copy(grandHarmonizer = fx.grandHarmonizer.copy(enabled = !fx.grandHarmonizer.enabled))
+        FxType.GRAND_REEVERB -> fx.copy(reeverb2 = fx.reeverb2.copy(enabled = !fx.reeverb2.enabled))
         FxType.VOCAL_HARMONIZER -> fx.copy(harmonizer = fx.harmonizer.copy(enabled = !fx.harmonizer.enabled))
         FxType.VOCAL_HARMONIZER_2 -> fx.copy(vocalHarmonizer2 = fx.vocalHarmonizer2.copy(enabled = !fx.vocalHarmonizer2.enabled))
         FxType.TUNE_EQ -> fx.copy(tuneEq = fx.tuneEq.copy(enabled = !fx.tuneEq.enabled))
@@ -827,8 +948,12 @@ class StudioViewModel : ViewModel() {
     fun updateMaster(transform: (MasterParams) -> MasterParams) = pushState { it.copy(master = transform(it.master)) }
 
     // --- Timeline Editing ---
-    fun zoomIn() = pushState { it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec * 1.25f).coerceAtMost(180f)) }
-    fun zoomOut() = pushState { it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec / 1.25f).coerceAtLeast(24f)) }
+    fun zoomIn() = pushState { it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec * 1.25f).coerceAtMost(320f)) }
+    fun zoomOut() = pushState { it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec / 1.25f).coerceAtLeast(20f)) }
+    fun zoomByFactor(factor: Float) = pushState {
+        if (!factor.isFinite() || factor <= 0f) it
+        else it.copy(timelineZoomPxPerSec = (it.timelineZoomPxPerSec * factor).coerceIn(20f, 320f))
+    }
 
     fun moveClip(clipId: String, deltaSec: Double) = moveClipToTrack(clipId, deltaSec, 0)
 
