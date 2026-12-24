@@ -334,329 +334,62 @@ fun VocalTuneProView(
         return
     }
 
-    var selectedPreset by remember { mutableIntStateOf(0) }
     val outLevel = state.meters.trackPeaks[track.id] ?: 0f
+    val tunePresetCtrl = remember(track.fx) {
+        com.example.ui.components.FxPresetController(
+            fxType = FxType.GRAND_TUNE,
+            currentChain = track.fx,
+            onUpdateFx = onUpdateFx,
+            onOpenBrowser = onOpenFxGrid
+        )
+    }
 
-    Row(
-        modifier = modifier
-            .fillMaxSize()
-            .background(RoyalPurpleDeep)
-    ) {
-        // Left Signature Emerald Luxury Sidebar (Real Factory + Persistent My Presets)
-        val tunePresetCtrl = remember(track.fx) {
-            com.example.ui.components.FxPresetController(
-                fxType = FxType.GRAND_TUNE,
-                currentChain = track.fx,
-                onUpdateFx = onUpdateFx,
-                onOpenBrowser = onOpenFxGrid
-            )
-        }
+    Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(com.example.ui.components.LocalFxPresetController provides tunePresetCtrl) {
-            EmeraldPluginSidebar(
-                brandTitle = "GRAND TUNE",
-                brandSubtitle = "PRO • AUTO KEY",
-                presets = GrandTunePresets,
-                selectedPresetIndex = selectedPreset,
-                onSelectPreset = { idx ->
-                    selectedPreset = idx
-                },
-                onSwitchListBrowse = onOpenFxGrid,
-                modifier = Modifier.width(126.dp)
+            PhotoGrandTunePro(
+                p = p,
+                outLevel = outLevel,
+                onChange = { next -> onUpdateFx { it.copy(grandTune = next) } },
+                onAutoDetectKey = onAutoDetectKey,
+                onOpenTunePro = onToggleEditorMode,
+                modifier = Modifier.fillMaxSize()
             )
         }
-
-        // Main Royal Purple + Brushed Gold Chassis
-        Column(
+        // Subtle compact floating Play + Close pill in top-right corner
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(RoyalPurpleGlow.copy(alpha = 0.85f), RoyalPurpleMid, RoyalPurpleDeep),
-                        radius = 900f
-                    )
-                )
-                .border(1.4.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+                .align(Alignment.TopEnd)
+                .padding(top = 6.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Header bar: Title + AUTO KEY ON/OFF + CLIP EDITOR + Play + Close + Output meter
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "GRAND TUNE PRO",
-                    fontFamily = PlayfairDisplayFont,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AccentGoldBright,
-                    letterSpacing = 0.8.sp
-                )
-                LuxuryTogglePill(
-                    text = if (p.enabled) "TUNE ON" else "BYPASS",
-                    active = p.enabled,
-                    onClick = { onUpdateFx { it.copy(grandTune = p.copy(enabled = !p.enabled)) } },
-                    modifier = Modifier.testTag("grand_tune_power_btn")
-                )
-                LuxuryTogglePill(
-                    text = if (p.autoDetect) "AUTO KEY ON" else "AUTO KEY OFF",
-                    active = p.autoDetect,
-                    onClick = { onUpdateFx { it.copy(grandTune = p.copy(autoDetect = !p.autoDetect)) } },
-                    activeBrush = Brush.horizontalGradient(listOf(AccentGoldBright, AccentAmberSoft))
-                )
-                Spacer(Modifier.weight(1f))
-                LuxuryGoldButton(
-                    text = "CLIP EDITOR",
-                    onClick = { onToggleEditorMode(true) },
-                    height = 28.dp,
-                    fontSize = 9,
-                    modifier = Modifier.testTag("open_pitch_editor_btn")
-                )
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (state.isPlaying) AccentGreen else Color(0xFF1D0C3B))
-                        .border(1.dp, AccentAmberSoft, RoundedCornerShape(6.dp))
-                        .clickable(onClick = onTogglePlay),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = "Play/Pause",
-                        tint = if (state.isPlaying) ChassisDeep else AccentGreen,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                EmeraldHorizontalMeter(level = outLevel, label = "OUT")
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF1D0C3B))
-                        .border(1.dp, AccentAmberSoft.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                        .clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = AccentGoldBright, modifier = Modifier.size(15.dp))
-                }
-            }
-
-            // Middle Row: 4 Amber Pill Readouts (left) + Pitch Meter Display (center) + Key/Scale/Vibrato (right)
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (state.isPlaying) AccentGreen else Color(0xCC12062A))
+                    .border(1.dp, AccentGoldBright, RoundedCornerShape(6.dp))
+                    .clickable(onClick = onTogglePlay),
+                contentAlignment = Alignment.Center
             ) {
-                // Left: 4 Glowing Amber Pill Sliders
-                Column(
-                    modifier = Modifier
-                        .weight(0.32f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xAA170830))
-                        .border(1.dp, AccentAmberSoft.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    TuneAmberPillSlider(
-                        label = "Retune Time",
-                        valueText = "${p.retuneTimeMs.toInt()} ms",
-                        value = p.retuneTimeMs,
-                        range = 0f..250f
-                    ) { v -> onUpdateFx { it.copy(grandTune = p.copy(retuneTimeMs = v)) } }
-
-                    TuneAmberPillSlider(
-                        label = "Retune Amount",
-                        valueText = "${(p.retuneAmount * 100).toInt()}%",
-                        value = p.retuneAmount,
-                        range = 0f..1f
-                    ) { v -> onUpdateFx { it.copy(grandTune = p.copy(retuneAmount = v)) } }
-
-                    TuneAmberPillSlider(
-                        label = "Volume",
-                        valueText = String.format("%+.1f dB", p.volumeDb),
-                        value = p.volumeDb,
-                        range = -12f..12f
-                    ) { v -> onUpdateFx { it.copy(grandTune = p.copy(volumeDb = v)) } }
-
-                    TuneAmberPillSlider(
-                        label = "Formant corr.",
-                        valueText = "${(p.formantCorr * 100).toInt()}%",
-                        value = p.formantCorr,
-                        range = 0f..1f
-                    ) { v -> onUpdateFx { it.copy(grandTune = p.copy(formantCorr = v)) } }
-                }
-
-                // Center: Key/Scale Selectors + Amber Vertical Pitch Bars + Note Name
-                Column(
-                    modifier = Modifier
-                        .weight(0.36f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xCC120526))
-                        .border(1.1.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        InlineCycleDropdown("KEY", NOTE_NAMES[p.rootNote], Modifier.weight(1f)) {
-                            onUpdateFx { it.copy(grandTune = p.copy(rootNote = (p.rootNote + 1) % 12)) }
-                        }
-                        InlineCycleDropdown("SCALE", p.scale.label, Modifier.weight(1f)) {
-                            val vals = MusicalScale.entries
-                            val next = vals[(vals.indexOf(p.scale) + 1) % vals.size]
-                            onUpdateFx { it.copy(grandTune = p.copy(scale = next, enabledNotes = next.intervals)) }
-                        }
-                    }
-
-                    // Glowing Amber Vertical Pitch Correction Meter
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        VocalTuneMeterBars(
-                            detectedNote = state.meters.detectedPitchNote,
-                            detectedHz = state.meters.detectedPitchHz,
-                            rootNote = p.rootNote,
-                            scale = p.scale,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-
-                // Right: Vibrato 2x2 Gold Luxury Knobs
-                Column(
-                    modifier = Modifier
-                        .weight(0.32f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xAA170830))
-                        .border(1.dp, AccentAmberSoft.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    Text(
-                        "VIBRATO",
-                        fontFamily = SpaceGroteskFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 8.5.sp,
-                        letterSpacing = 1.2.sp,
-                        color = AccentGoldBright
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        LuxuryDialKnob(
-                            label = "DEPTH",
-                            value = p.vibratoDepth,
-                            valueRange = 0f..100f,
-                            onValueChange = { v -> onUpdateFx { it.copy(grandTune = p.copy(vibratoDepth = v)) } },
-                            displayValue = "${p.vibratoDepth.toInt()}%",
-                            size = 38.dp,
-                            ringColor = TuneOrangeBar
-                        )
-                        LuxuryDialKnob(
-                            label = "RATE",
-                            value = p.vibratoRate,
-                            valueRange = 1f..12f,
-                            onValueChange = { v -> onUpdateFx { it.copy(grandTune = p.copy(vibratoRate = v)) } },
-                            displayValue = "${String.format("%.1f", p.vibratoRate)}Hz",
-                            size = 38.dp,
-                            ringColor = TuneOrangeBar
-                        )
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        LuxuryDialKnob(
-                            label = "PRE DLY",
-                            value = p.vibratoPreDelayMs,
-                            valueRange = 0f..2000f,
-                            onValueChange = { v -> onUpdateFx { it.copy(grandTune = p.copy(vibratoPreDelayMs = v)) } },
-                            displayValue = "${p.vibratoPreDelayMs.toInt()}ms",
-                            size = 38.dp,
-                            ringColor = AccentGoldBright
-                        )
-                        LuxuryDialKnob(
-                            label = "R.DELAY",
-                            value = p.vibratoRateDelayMs,
-                            valueRange = 0f..1000f,
-                            onValueChange = { v -> onUpdateFx { it.copy(grandTune = p.copy(vibratoRateDelayMs = v)) } },
-                            displayValue = "${p.vibratoRateDelayMs.toInt()}ms",
-                            size = 38.dp,
-                            ringColor = AccentGoldBright
-                        )
-                    }
-                }
+                Icon(
+                    if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = "Play/Pause",
+                    tint = if (state.isPlaying) ChassisDeep else AccentGreen,
+                    modifier = Modifier.size(16.dp)
+                )
             }
-
-            // Glowing Piano Keyboard Scale Selector
-            PianoScaleRoll(
-                rootNote = p.rootNote,
-                enabledNotes = if (p.autoDetect) p.scale.intervals else p.enabledNotes,
-                detectedNote = state.meters.detectedPitchNote,
-                onToggleNote = { rel ->
-                    val cur = if (p.autoDetect) p.scale.intervals else p.enabledNotes
-                    val next = if (cur.contains(rel)) cur - rel else cur + rel
-                    onUpdateFx { it.copy(grandTune = p.copy(autoDetect = false, enabledNotes = next)) }
-                }
-            )
-
-            // Bottom AUTO KEY DETECTOR Bar
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF1F0A42), Color(0xFF2D1260), Color(0xFF1F0A42))))
-                    .border(1.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xCC12062A))
+                    .border(1.dp, AccentGoldBright.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                    .clickable(onClick = onClose)
+                    .testTag("grand_tune_close_btn"),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = AccentGoldBright, modifier = Modifier.size(15.dp))
-                Text(
-                    "AUTO KEY DETECTOR",
-                    fontFamily = SpaceGroteskFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    color = AccentGoldBright
-                )
-                // Confidence pill bar
-                val conf = if (state.meters.detectedPitchNote in 0..127) 0.88f else 0.35f
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color(0xFF0E041F))
-                        .border(0.75.dp, AccentAmberSoft.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(conf)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Brush.horizontalGradient(listOf(TuneOrangeBar, AccentGoldBright, AccentGreen)))
-                    )
-                }
-                Text(
-                    "${NOTE_NAMES[p.rootNote]} ${p.scale.label.uppercase()}",
-                    fontFamily = JetBrainsMonoFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    color = AccentGreen
-                )
-                LuxuryGoldButton(
-                    text = "DETECT KEY",
-                    onClick = onAutoDetectKey,
-                    height = 24.dp,
-                    fontSize = 9,
-                    modifier = Modifier.testTag("auto_key_detect_btn")
-                )
+                Icon(Icons.Filled.Close, contentDescription = "Close", tint = AccentGoldBright, modifier = Modifier.size(15.dp))
             }
         }
     }

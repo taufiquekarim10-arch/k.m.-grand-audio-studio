@@ -126,16 +126,16 @@ fun FxRackView(
             .fillMaxSize()
             .background(Color(0xFF041C16))
     ) {
-        // Emerald Luxury Top Bar (44dp)
+        // Emerald Luxury Top Bar (compact 38dp so FX artwork fills maximum vertical space)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(38.dp)
                 .background(Brush.verticalGradient(listOf(Color(0xFF0A3A2E), Color(0xFF04211A))))
                 .border(0.8.dp, AccentAmberSoft.copy(alpha = 0.7f))
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Brushed-gold EDITOR / FX LIST toggle pill
             Row(
@@ -364,7 +364,7 @@ fun FxRackView(
                     .background(Color(0xFF031712))
                     .padding(3.dp)
             ) {
-                GrandMultiFxFaceplate(
+                PhotoGrandMultiFx(
                     chain = track.fx,
                     outLevel = state.meters.trackPeaks[track.id] ?: 0f,
                     onUpdateFx = onUpdateFx,
@@ -416,12 +416,12 @@ fun FxRackView(
                             )
                         }
                     }
-                    FxRackPanel.SEND_REVERB -> GrandProReverbFaceplate(
+                    FxRackPanel.SEND_REVERB -> PhotoGrandProReverb(
                         p = state.sendReverb,
                         outLevel = state.meters.masterPeakL,
                         onChange = { next -> onUpdateSendReverb { next } }
                     )
-                    FxRackPanel.SEND_DELAY -> GrandProDelayFaceplate(
+                    FxRackPanel.SEND_DELAY -> PhotoGrandProDelay(
                         p = state.sendDelay,
                         outLevel = state.meters.masterPeakR,
                         onChange = { next -> onUpdateSendDelay { next } }

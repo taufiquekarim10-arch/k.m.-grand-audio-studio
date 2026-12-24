@@ -56,10 +56,12 @@ fun FxModuleEditorContent(
     val grDb = meters.trackGrDb[trackId] ?: 0f
     val mbGr = meters.trackMbGr[trackId] ?: Triple(0f, 0f, 0f)
 
+    val trackPeak = meters.trackPeaks[trackId] ?: 0f
+
     when (fxType) {
-        FxType.GRAND_TUNE -> GrandTuneInlineEditor(
+        FxType.GRAND_TUNE -> PhotoGrandTunePro(
             p = chain.grandTune,
-            meters = meters,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandTune = next) } },
             onAutoDetectKey = onAutoDetectKey,
             onOpenTunePro = onOpenTunePro
@@ -68,108 +70,108 @@ fun FxModuleEditorContent(
             tune = chain.grandTune,
             lite = chain.vocalTuneLite,
             meters = meters,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onUpdateTune = { next -> onUpdateFx { it.copy(grandTune = next) } },
             onUpdateLite = { next -> onUpdateFx { it.copy(vocalTuneLite = next) } },
             onAutoDetectKey = onAutoDetectKey
         )
-        FxType.GRAND_REVERB -> GrandReverbLuxuryFaceplate(
+        FxType.GRAND_REVERB -> PhotoGrandReverb(
             p = chain.grandReverb,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandReverb = next) } }
         )
-        FxType.GRAND_DELAY -> GrandDelayLuxuryFaceplate(
+        FxType.GRAND_DELAY -> PhotoGrandDelay(
             p = chain.grandDelay,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandDelay = next) } }
         )
-        FxType.GRAND_COMPRESSOR -> VoxProLuxuryFaceplate(
+        FxType.GRAND_COMPRESSOR -> PhotoVoxPro(
             p = chain.grandCompressor,
             grDb = grDb,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandCompressor = next) } }
         )
-        FxType.GRAND_EQ -> GrandGraphicEqLuxuryFaceplate(
+        FxType.GRAND_EQ -> PhotoGrandGraphicEq(
             p = chain.grandEq,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandEq = next) } }
         )
-        FxType.GRAND_LIMITER -> GrandLimiterLuxuryFaceplate(
+        FxType.GRAND_LIMITER -> PhotoGrandLimiter(
             p = chain.grandLimiter,
             grDb = grDb,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandLimiter = next) } }
         )
-        FxType.GRAND_SATURATOR -> GrandSaturationLuxuryFaceplate(
+        FxType.GRAND_SATURATOR -> PhotoGrandSaturation(
             p = chain.grandSaturator,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandSaturator = next) } }
         )
-        FxType.GRAND_CHORUS -> GrandChorusLuxuryFaceplate(
+        FxType.GRAND_CHORUS -> PhotoGrandChorus(
             p = chain.grandChorus,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandChorus = next) } }
         )
-        FxType.GRAND_DE_ESSER -> GrandDeEsserLuxuryFaceplate(
+        FxType.GRAND_DE_ESSER -> PhotoGrandDeEsser(
             p = chain.grandDeEsser,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandDeEsser = next) } }
         )
-        FxType.GRAND_GATE -> GrandGateLuxuryFaceplate(
+        FxType.GRAND_GATE -> PhotoGrandGate(
             p = chain.grandGate,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandGate = next) } }
         )
-        FxType.GRAND_DENOISER -> GrandDenoiserLuxuryFaceplate(
+        FxType.GRAND_DENOISER -> PhotoGrandDenoiser(
             p = chain.grandDenoiser,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandDenoiser = next) } }
         )
-        FxType.GRAND_HARMONIZER -> GrandHarmonizerLuxuryFaceplate(
+        FxType.GRAND_HARMONIZER -> PhotoGrandHarmonizer(
             p = chain.grandHarmonizer,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(grandHarmonizer = next) } },
             onAutoDetectKey = onAutoDetectKey
         )
-        FxType.GRAND_REEVERB -> GrandReeverbLuxuryFaceplate(
+        FxType.GRAND_REEVERB -> PhotoGrandReeverb(
             p = chain.reeverb2,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(reeverb2 = next) } }
         )
-        FxType.COMPRESSOR -> Cla2aLuxuryFaceplate(
+        FxType.COMPRESSOR -> PhotoCla2a(
             p = chain.compressor,
             grDb = grDb,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(compressor = next) } }
         )
         FxType.PEQ_2 -> Peq2Editor(
             p = chain.peq2,
             onChange = { next -> onUpdateFx { it.copy(peq2 = next) } }
         )
-        FxType.MULTIBAND_COMP -> GrandMultibandCompLuxuryFaceplate(
+        FxType.MULTIBAND_COMP -> PhotoGrandMultiband(
             p = chain.multibandComp,
             mbGr = mbGr,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(multibandComp = next) } }
         )
-        FxType.STEREO_REVERB -> GrandProReverbFaceplate(
+        FxType.STEREO_REVERB -> PhotoGrandProReverb(
             p = chain.stereoReverb,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(stereoReverb = next) } }
         )
-        FxType.PING_PONG_DELAY -> GrandProDelayFaceplate(
+        FxType.PING_PONG_DELAY -> PhotoGrandProDelay(
             p = chain.pingPongDelay,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(pingPongDelay = next) } }
         )
-        FxType.EQ_3BAND -> GrandBassyLuxuryFaceplate(
+        FxType.EQ_3BAND -> PhotoGrandBassy(
             p = chain.eq3Band,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(eq3Band = next) } }
         )
-        FxType.EQ_4BAND -> GrandFourBandEqFaceplate(
+        FxType.EQ_4BAND -> PhotoGrandFourBandEq(
             p = chain.eq4Band,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(eq4Band = next) } }
         )
         FxType.DYNAMIC_EQ -> DynamicEqEditor(
@@ -180,140 +182,140 @@ fun FxModuleEditorContent(
             p = chain.gateExpander,
             onChange = { next -> onUpdateFx { it.copy(gateExpander = next) } }
         )
-        FxType.LIMITER -> GrandPeakProtectorLuxuryFaceplate(
+        FxType.LIMITER -> PhotoGrandPeakProtector(
             p = chain.limiter,
             grDb = grDb,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(limiter = next) } }
         )
-        FxType.ONE_KNOB_PUNCHY -> GrandPunchyFaceplate(
+        FxType.ONE_KNOB_PUNCHY -> PhotoGrandPunchy(
             p = chain.oneKnobPunchy,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(oneKnobPunchy = next) } }
         )
         FxType.DENOISER -> DenoiserEditor(
             p = chain.denoiser,
-            livePeak = meters.trackPeaks[trackId] ?: 0f,
+            livePeak = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(denoiser = next) } }
         )
-        FxType.DE_REVERB -> GrandDiffusionLuxuryFaceplate(
+        FxType.DE_REVERB -> PhotoGrandDiffusion(
             p = chain.deReverb,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(deReverb = next) } }
         )
-        FxType.VOCAL_HARMONIZER -> GrandVocalHarmonicsLuxuryFaceplate(
+        FxType.VOCAL_HARMONIZER -> PhotoGrandVocalHarmonics(
             p = chain.harmonizer,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(harmonizer = next) } }
         )
-        FxType.VOCAL_HARMONIZER_2 -> GrandBackVocalLuxuryFaceplate(
+        FxType.VOCAL_HARMONIZER_2 -> PhotoGrandBackVocal(
             p = chain.vocalHarmonizer2,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(vocalHarmonizer2 = next) } },
             onAutoDetectKey = onAutoDetectKey
         )
-        FxType.TUNE_EQ -> GrandTuneEqLuxuryFaceplate(
+        FxType.TUNE_EQ -> PhotoGrandTuneEq(
             p = chain.tuneEq,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(tuneEq = next) } }
         )
-        FxType.VOCAL_ENHANCER -> GrandEnhancerLuxuryFaceplate(
+        FxType.VOCAL_ENHANCER -> PhotoGrandEnhancer(
             p = chain.vocalEnhancer,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(vocalEnhancer = next) } }
         )
         FxType.DE_ESSER -> DeEsserEditor(
             p = chain.deEsser,
             onChange = { next -> onUpdateFx { it.copy(deEsser = next) } }
         )
-        FxType.VOCAL_LEVELER -> GrandLevelFaceplate(
+        FxType.VOCAL_LEVELER -> PhotoGrandLevel(
             p = chain.vocalLeveler,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(vocalLeveler = next) } }
         )
-        FxType.CHORUS -> GrandVocalDoubleLuxuryFaceplate(
+        FxType.CHORUS -> PhotoGrandVocalDouble(
             p = chain.chorus,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(chorus = next) } }
         )
-        FxType.CHORUS_ENSEMBLE -> GrandEnsembleLuxuryFaceplate(
+        FxType.CHORUS_ENSEMBLE -> PhotoGrandEnsemble(
             p = chain.chorusEnsemble,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(chorusEnsemble = next) } }
         )
-        FxType.FLANGER -> GrandFlangerLuxuryFaceplate(
+        FxType.FLANGER -> PhotoGrandFlanger(
             p = chain.flanger,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(flanger = next) } }
         )
-        FxType.PHASER -> GrandPhaserFaceplate(
+        FxType.PHASER -> PhotoGrandPhaser(
             p = chain.phaser,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(phaser = next) } }
         )
-        FxType.TREMOLO -> GrandTremoloLuxuryFaceplate(
+        FxType.TREMOLO -> PhotoGrandTremolo(
             p = chain.tremolo,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(tremolo = next) } }
         )
-        FxType.GUITAR_AMP -> GrandDistortionFaceplate(
+        FxType.GUITAR_AMP -> PhotoGrandDistortion(
             p = chain.guitarAmp,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(guitarAmp = next) } }
         )
-        FxType.SATURATOR -> ClaEffectsLuxuryFaceplate(
+        FxType.SATURATOR -> PhotoClaEffects(
             p = chain.saturator,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(saturator = next) } }
         )
-        FxType.TELEPHONE -> GrandTelephoneFaceplate(
+        FxType.TELEPHONE -> PhotoGrandTelephone(
             p = chain.telephone,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(telephone = next) } }
         )
-        FxType.UNDERWATER -> GrandUnderwaterFaceplate(
+        FxType.UNDERWATER -> PhotoGrandUnderwater(
             p = chain.underwater,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(underwater = next) } }
         )
-        FxType.VINTAGE_LOFI -> GrandVintageLuxuryFaceplate(
+        FxType.VINTAGE_LOFI -> PhotoGrandVintage(
             p = chain.vintage,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(vintage = next) } }
         )
-        FxType.H_DELAY -> WavesHDelayLuxuryFaceplate(
+        FxType.H_DELAY -> PhotoHDelay(
             p = chain.hDelay,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(hDelay = next) } }
         )
-        FxType.LOVE_PHILTER -> GrandPhilterLuxuryFaceplate(
+        FxType.LOVE_PHILTER -> PhotoGrandPhilter(
             p = chain.lovePhilter,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(lovePhilter = next) } }
         )
-        FxType.REEVERB_2 -> GrandConvolverFaceplate(
+        FxType.REEVERB_2 -> PhotoGrandConvolverb(
             p = chain.reeverb2,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(reeverb2 = next) } }
         )
-        FxType.STEREO_WIDTH -> GrandStereoLuxuryFaceplate(
+        FxType.STEREO_WIDTH -> PhotoGrandStereo(
             p = chain.stereoWidth,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(stereoWidth = next) } }
         )
-        FxType.STEALTH_DELAY -> GrandPingPongDelayLuxuryFaceplate(
+        FxType.STEALTH_DELAY -> PhotoGrandPingPong(
             p = chain.stealthDelay,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(stealthDelay = next) } }
         )
-        FxType.ONE_KNOB_DRIVER -> GrandDriverLuxuryFaceplate(
+        FxType.ONE_KNOB_DRIVER -> PhotoGrandDriver(
             p = chain.okDriver,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(okDriver = next) } }
         )
-        FxType.ONE_KNOB_FILTER -> GrandFilterLuxuryFaceplate(
+        FxType.ONE_KNOB_FILTER -> PhotoGrandFilter(
             p = chain.lovePhilter.copy(enabled = chain.okFilter.enabled),
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next ->
                 onUpdateFx {
                     it.copy(
@@ -323,21 +325,21 @@ fun FxModuleEditorContent(
                 }
             }
         )
-        FxType.ONE_KNOB_LOUDER -> GrandLouderLuxuryFaceplate(
+        FxType.ONE_KNOB_LOUDER -> PhotoGrandLouder(
             p = chain.okLouder,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(okLouder = next) } }
         )
-        FxType.ONE_KNOB_BRIGHTER -> GrandBrighterFaceplate(
+        FxType.ONE_KNOB_BRIGHTER -> PhotoGrandBrighter(
             amount = chain.okBrighter.amount,
             enabled = chain.okBrighter.enabled,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onAmountChange = { v -> onUpdateFx { it.copy(okBrighter = it.okBrighter.copy(amount = v)) } },
             onToggleEnabled = { onUpdateFx { it.copy(okBrighter = it.okBrighter.copy(enabled = !it.okBrighter.enabled)) } }
         )
-        FxType.ONE_KNOB_WIDER -> GrandShimmerLuxuryFaceplate(
+        FxType.ONE_KNOB_WIDER -> PhotoGrandShimmer(
             p = chain.grandReverb.copy(enabled = chain.okWider.enabled),
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next ->
                 onUpdateFx {
                     it.copy(
@@ -347,14 +349,14 @@ fun FxModuleEditorContent(
                 }
             }
         )
-        FxType.ONE_KNOB_SMOOTHER -> GrandGainLuxuryFaceplate(
+        FxType.ONE_KNOB_SMOOTHER -> PhotoGrandGain(
             p = chain.okSmoother,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(okSmoother = next) } }
         )
-        FxType.ONE_KNOB_PUMPER -> GrandAdlibLuxuryFaceplate(
+        FxType.ONE_KNOB_PUMPER -> PhotoGrandAdlib(
             p = chain.okPumper,
-            outLevel = meters.trackPeaks[trackId] ?: 0f,
+            outLevel = trackPeak,
             onChange = { next -> onUpdateFx { it.copy(okPumper = next) } }
         )
     }
