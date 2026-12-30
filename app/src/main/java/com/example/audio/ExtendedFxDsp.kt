@@ -79,6 +79,27 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
     private val okSmoothDeEss = BiquadFilter()
     private var okPumpPhase = 0.0
 
+    // 8 New Iconic FL Studio Desktop FX DSP States
+    private val sgLow = BiquadFilter()
+    private val sgHigh = BiquadFilter()
+    private val bbFilter = BiquadFilter()
+    private val fsLowLpL = BiquadFilter()
+    private val fsHighHpL = BiquadFilter()
+    private val effFilter = BiquadFilter()
+    private val effBuf = FloatArray(16384)
+    private var effIdx = 0
+    private var effPhase = 0.0
+    private var gbPhase = 0.0
+    private val gbBufL = FloatArray(32768)
+    private val gbBufR = FloatArray(32768)
+    private var gbWriteIdx = 0
+    private var trFastEnv = 0f
+    private var trSlowEnv = 0f
+    private var sqHoldCounter = 0
+    private var sqHoldL = 0f
+    private var sqHoldR = 0f
+    private var panLfoPhase = 0.0
+
     private var ctrlCounter = 0
     private val grandFx = GrandFxProcessor(sampleRate)
 
@@ -90,7 +111,10 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
             fx.reeverb2.enabled || fx.stereoWidth.enabled || fx.stealthDelay.enabled ||
             fx.vocalHarmonizer2.enabled ||
             fx.okDriver.enabled || fx.okFilter.enabled || fx.okLouder.enabled ||
-            fx.okBrighter.enabled || fx.okWider.enabled || fx.okSmoother.enabled || fx.okPumper.enabled
+            fx.okBrighter.enabled || fx.okWider.enabled || fx.okSmoother.enabled || fx.okPumper.enabled ||
+            fx.flSoundgoodizer.enabled || fx.flGrossBeat.enabled || fx.flTransient.enabled ||
+            fx.flEffector.enabled || fx.flBassBoost.enabled || fx.flSqueeze.enabled ||
+            fx.flFreqSplitter.enabled || fx.flPanOMatic.enabled
         if (!anyEnabled) return
 
         // Update block-rate biquads cleanly
@@ -127,6 +151,32 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
         }
         if (fx.okSmoother.enabled) {
             okSmoothDeEss.configure(FilterType.PEAK, 4200f, -fx.okSmoother.amount.coerceIn(0f, 1f) * 4.5f, 1.8f, sampleRate)
+        }
+        if (fx.flSoundgoodizer.enabled) {
+            val p = fx.flSoundgoodizer
+            val a = p.amount.coerceIn(0f, 1f)
+            val (lowGain, hiGain, hiFreq) = when (p.mode) {
+                0 -> Triple(a * 4.2f, a * 4.6f, 6500f) // A: Punchy Bright
+                1 -> Triple(a * 5.5f, a * 2.8f, 4500f) // B: Warm Sub
+                2 -> Triple(a * 3.0f, a * 6.0f, 8200f) // C: Airy Sparkle
+                else -> Triple(a * 4.8f, a * 3.6f, 3400f) // D: Tight Mid
+            }
+            sgLow.configure(FilterType.LOW_SHELF, 130f, lowGain, 0.8f, sampleRate)
+            sgHigh.configure(FilterType.HIGH_SHELF, hiFreq, hiGain, 0.8f, sampleRate)
+        }
+        if (fx.flBassBoost.enabled) {
+            bbFilter.configure(FilterType.PEAK, fx.flBassBoost.freqHz.coerceIn(30f, 250f), fx.flBassBoost.amountDb.coerceIn(0f, 12f), 1.1f, sampleRate)
+        }
+        if (fx.flFreqSplitter.enabled) {
+            fsLowLpL.configure(FilterType.LOW_SHELF, fx.flFreqSplitter.lowHz.coerceIn(80f, 600f), fx.flFreqSplitter.lowDb.coerceIn(-18f, 12f), 0.75f, sampleRate)
+            fsHighHpL.configure(FilterType.HIGH_SHELF, fx.flFreqSplitter.highHz.coerceIn(1800f, 9000f), fx.flFreqSplitter.highDb.coerceIn(-18f, 12f), 0.75f, sampleRate)
+        }
+        if (fx.flEffector.enabled) {
+            val p = fx.flEffector
+            val cut = 180f * (95f.pow(p.x.coerceIn(0.05f, 0.98f)))
+            val q = 0.75f + p.y.coerceIn(0f, 1f) * 5.0f
+            val fType = when (p.mode) { 4 -> FilterType.LOW_PASS; 10 -> FilterType.BAND_PASS; else -> FilterType.LOW_PASS }
+            effFilter.configure(fType, cut.coerceIn(120f, sampleRate * 0.42f), 0f, q, sampleRate)
         }
 
         val sr = sampleRate.toFloat()
@@ -233,7 +283,7 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
                 val d = readCircular1k(okWiderBuf, okWiderIdx, 18f + a * 340f)
                 okWiderIdx = (okWiderIdx + 1) and 1023
                 val mid = (l + r) * 0.5f
-                val side = ((l - r) * 0.5f) * (1f + a * 0.85f) + d * a * 0.22f
+                val side = ((l - r) * 0.5f) * (1f + a * 1.35f) + d * a * 0.35f
                 l = mid + side; r = mid - side
             }
             if (fx.stereoWidth.enabled) {
@@ -347,8 +397,8 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
                 rv2Core.process(l, r, mapped, rv2Pair)
                 val wetL = rv2Lp.processLeft(rv2Hp.processLeft(rv2Pair[0]))
                 val wetR = rv2Lp.processRight(rv2Hp.processRight(rv2Pair[1]))
-                l = l * p.dry + wetL * p.wet * 0.85f
-                r = r * p.dry + wetR * p.wet * 0.85f
+                l = l * p.dry + wetL * p.wet * 1.15f
+                r = r * p.dry + wetR * p.wet * 1.15f
             }
 
             // 12. One-Knob Louder (transparent soft maximizer)
@@ -399,6 +449,129 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
                 vh2WriteIdx = (vh2WriteIdx + 1) and 8191
                 l = l * dryGain + sumL * wetGain * 0.58f
                 r = r * dryGain + sumR * wetGain * 0.58f
+            }
+
+            // 14. Soundgoodizer (4-mode psychoacoustic EQ + soft maximize)
+            if (fx.flSoundgoodizer.enabled) {
+                val a = fx.flSoundgoodizer.amount.coerceIn(0f, 1f)
+                val wl = tanh(sgHigh.processLeft(sgLow.processLeft(l)) * (1f + a * 1.15f))
+                val wr = tanh(sgHigh.processRight(sgLow.processRight(r)) * (1f + a * 1.15f))
+                l = l * (1f - a * 0.72f) + wl * (a * 0.72f)
+                r = r * (1f - a * 0.72f) + wr * (a * 0.72f)
+            }
+
+            // 15. Fruity Bass Boost
+            if (fx.flBassBoost.enabled) {
+                l = bbFilter.processLeft(l)
+                r = bbFilter.processRight(r)
+            }
+
+            // 16. Frequency Splitter (3-band tonal balance)
+            if (fx.flFreqSplitter.enabled) {
+                val midG = DspMath.dbToLin(fx.flFreqSplitter.midDb.coerceIn(-18f, 12f))
+                l = fsHighHpL.processLeft(fsLowLpL.processLeft(l * midG))
+                r = fsHighHpL.processRight(fsLowLpL.processRight(r * midG))
+            }
+
+            // 17. Transient Processor (attack & sustain shaper)
+            if (fx.flTransient.enabled) {
+                val p = fx.flTransient
+                val pk = max(abs(l), abs(r))
+                trFastEnv += (if (pk > trFastEnv) 0.14f else 0.008f) * (pk - trFastEnv)
+                trSlowEnv += (if (pk > trSlowEnv) 0.004f else 0.001f) * (pk - trSlowEnv)
+                val diff = (trFastEnv - trSlowEnv).coerceIn(-0.6f, 0.6f)
+                val attGain = 1f + (if (diff > 0f) diff * p.attack * 3.5f else diff * p.release * 2.5f)
+                val g = (attGain * (1f + p.drive * 0.45f)).coerceIn(0.2f, 2.4f)
+                l = tanh(l * g); r = tanh(r * g)
+            }
+
+            // 18. Gross Beat (Time stutter + Volume sidechain/gate envelope)
+            if (fx.flGrossBeat.enabled) {
+                val p = fx.flGrossBeat
+                gbBufL[gbWriteIdx] = l; gbBufR[gbWriteIdx] = r
+                gbPhase = (gbPhase + 2.0 / sr) % 1.0 // ~120 BPM quarter-note beat cycle
+                val ph = gbPhase.toFloat()
+                if (p.timeMix > 0.01f && p.timeSlot > 0) {
+                    val repeatLen = when (p.timeSlot % 4) { 1 -> 11025f; 2 -> 5512f; 3 -> 2756f; else -> 8268f }
+                    val delay = (ph * repeatLen) % 32000f
+                    val tl = gbBufL[((gbWriteIdx - delay.toInt()) and 32767)]
+                    val tr = gbBufR[((gbWriteIdx - delay.toInt()) and 32767)]
+                    l = l * (1f - p.timeMix) + tl * p.timeMix
+                    r = r * (1f - p.timeMix) + tr * p.timeMix
+                }
+                gbWriteIdx = (gbWriteIdx + 1) and 32767
+                if (p.volMix > 0.01f && p.volSlot > 0) {
+                    val env = when (p.volSlot % 4) {
+                        1 -> ph.pow(0.55f) // classic 4/4 sidechain pump
+                        2 -> if (((ph * 4f).toInt() % 2) == 0) 1f else 0.12f // trance gate
+                        3 -> (1f - ph).pow(0.75f) // reverse decay
+                        else -> if (ph > 0.15f) 1f else 0.1f
+                    }
+                    val vg = 1f - p.volMix * (1f - env)
+                    l *= vg; r *= vg
+                }
+            }
+
+            // 19. Fruity Squeeze (bitcrush + squarize lo-fi)
+            if (fx.flSqueeze.enabled) {
+                val p = fx.flSqueeze
+                val holdStep = (1 + (p.squarize * 14f).toInt()).coerceIn(1, 16)
+                if (sqHoldCounter++ % holdStep == 0) {
+                    sqHoldL = l; sqHoldR = r
+                }
+                val levels = (32f - p.bitcrush * 26f).coerceIn(4f, 64f)
+                val wl = round(sqHoldL * levels) / levels
+                val wr = round(sqHoldR * levels) / levels
+                val m = p.mix.coerceIn(0f, 1f)
+                l = l * (1f - m) + wl * m
+                r = r * (1f - m) + wr * m
+            }
+
+            // 20. Effector (XY live multi-effect pad)
+            if (fx.flEffector.enabled) {
+                val p = fx.flEffector
+                effPhase = (effPhase + (0.6 + p.x * 7.5) / sr) % 1.0
+                var wl = l; var wr = r
+                when (p.mode) {
+                    0 -> { val drv = 1f + p.x * 5f; wl = tanh(l * drv); wr = tanh(r * drv) } // DIST
+                    1 -> { val lv = 24f - p.y * 19f; wl = round(l * lv) / lv; wr = round(r * lv) / lv } // LO-FI
+                    4, 10 -> { wl = effFilter.processLeft(l); wr = effFilter.processRight(r) } // FILT / VOX
+                    5, 6 -> { // DELAY / REVERB
+                        effBuf[effIdx] = (l + r) * 0.5f + effBuf[(effIdx + 1) and 16383] * (0.25f + p.y * 0.55f)
+                        val dOff = (400 + (p.x * 14000f).toInt()).coerceIn(100, 16000)
+                        val tap = effBuf[(effIdx - dOff) and 16383]
+                        effIdx = (effIdx + 1) and 16383
+                        wl = l + tap * 0.65f; wr = r + tap * 0.65f
+                    }
+                    7 -> { val panL = (1f - sin(effPhase * 2 * PI).toFloat() * p.y).coerceIn(0f, 1f); wl = l * panL; wr = r * (1f - panL * 0.7f) } // PAN
+                    8 -> { val gate = if (effPhase < (0.2f + p.x * 0.6f)) 1f else 0.08f; wl = l * gate; wr = r * gate } // GATE
+                    11 -> { val ring = sin(effPhase * 2 * PI * 40.0).toFloat(); wl = l * (1f - p.y + p.y * ring); wr = r * (1f - p.y + p.y * ring) } // RING
+                    else -> { wl = effFilter.processLeft(l); wr = effFilter.processRight(r) }
+                }
+                val m = p.mix.coerceIn(0f, 1f)
+                l = l * (1f - m) + wl * m
+                r = r * (1f - m) + wr * m
+            }
+
+            // 21. Fruity PanOMatic (dual pan / volume LFO)
+            if (fx.flPanOMatic.enabled) {
+                val p = fx.flPanOMatic
+                panLfoPhase = (panLfoPhase + p.speedHz.coerceIn(0.1f, 12f) / sr) % 1.0
+                val ph = panLfoPhase.toFloat()
+                val lfo = when (p.shape) {
+                    1 -> (if (ph < 0.5f) ph * 4f - 1f else 3f - ph * 4f) // Tri
+                    2 -> (if (ph < 0.5f) 1f else -1f) // Square
+                    else -> sin(ph * 2f * PI).toFloat() // Sine
+                }
+                if (p.target == 0) {
+                    val panPos = (p.pan + lfo * p.lfoAmt).coerceIn(-1f, 1f)
+                    val gL = cos((panPos + 1f) * 0.25f * PI.toFloat()) * 1.414f * p.vol
+                    val gR = sin((panPos + 1f) * 0.25f * PI.toFloat()) * 1.414f * p.vol
+                    l *= gL; r *= gR
+                } else {
+                    val vg = (p.vol * (1f - p.lfoAmt * 0.55f * (0.5f - 0.5f * lfo))).coerceIn(0f, 1.8f)
+                    l *= vg; r *= vg
+                }
             }
 
             inL[i] = softExtLimit(l)
@@ -460,10 +633,11 @@ class ExtendedFxProcessor(private val sampleRate: Int = 44100) {
         vintBufL.fill(0f); vintBufR.fill(0f)
         hBufL.fill(0f); hBufR.fill(0f)
         stBufL.fill(0f); stBufR.fill(0f)
-        swBuf.fill(0f); okWiderBuf.fill(0f); vh2Buf.fill(0f)
+        swBuf.fill(0f); okWiderBuf.fill(0f); vh2Buf.fill(0f); effBuf.fill(0f); gbBufL.fill(0f); gbBufR.fill(0f)
         rv2Core.reset()
         grandFx.reset()
         philFilter.reset(); hHp.reset(); hLp.reset(); rv2Hp.reset(); rv2Lp.reset(); stHp.reset(); stLp.reset()
+        sgLow.reset(); sgHigh.reset(); bbFilter.reset(); fsLowLpL.reset(); fsHighHpL.reset(); effFilter.reset()
     }
 }
 

@@ -62,6 +62,9 @@ fun ExportStudioView(
     mp3Supported: Boolean,
     onExport: (fileName: String, format: ExportFormat, quality: ExportQuality) -> Unit,
     onShare: (fileName: String, format: ExportFormat, quality: ExportQuality) -> Unit,
+    onExportStems: (baseName: String, format: ExportFormat, quality: ExportQuality) -> Unit = { _, _, _ -> },
+    onTogglePlay: () -> Unit = {},
+    onSeek: (Double) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -76,6 +79,11 @@ fun ExportStudioView(
 
     val totalDurationSec = remember(state.tracks) {
         (state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec } ?: 8.0).coerceIn(2.0, 180.0)
+    }
+    LaunchedEffect(state.playheadSec, state.isPlaying, totalDurationSec) {
+        if (state.isPlaying) {
+            previewFrac = (state.playheadSec / totalDurationSec).toFloat().coerceIn(0f, 1f)
+        }
     }
     val previewPeaks = remember(state.tracks, totalDurationSec) {
         buildMixPreviewPeaks(state, totalDurationSec, bins = 56)
@@ -119,7 +127,7 @@ fun ExportStudioView(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(Color(0xCC062B22))
+                            .background(Color(0xFF1B212E))
                             .border(1.2.dp, GoldBorderBrush, CircleShape)
                             .clickable(onClick = onClose)
                             .testTag("export_close_btn"),
@@ -152,8 +160,8 @@ fun ExportStudioView(
                     modifier = Modifier
                         .height(32.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xCC062B22))
-                        .border(1.dp, if (canExport) GoldBorderBrush else SolidColor(Color(0xFF1D4438)), RoundedCornerShape(50))
+                        .background(Color(0xFF1B212E))
+                        .border(1.dp, if (canExport) GoldBorderBrush else SolidColor(Color(0xFF39445C)), RoundedCornerShape(50))
                         .clickable(enabled = canExport && !state.isExporting) {
                             onShare("${safeFileName}_master.${selectedFormat.ext}", selectedFormat, selectedQuality)
                         }
@@ -188,7 +196,7 @@ fun ExportStudioView(
                         .weight(0.39f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xDD062E24), Color(0xEE031A14))))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF1B2230), Color(0xFF11151E))))
                         .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(12.dp))
                         .padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -229,27 +237,38 @@ fun ExportStudioView(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .border(1.dp, AccentAmber, CircleShape)
-                                .background(Color(0xFF04221B)),
+                                .border(1.dp, if (state.isPlaying) AccentGreen else AccentAmber, CircleShape)
+                                .background(if (state.isPlaying) Color(0xFF133A29) else Color(0xFF272D33))
+                                .clickable(onClick = onTogglePlay)
+                                .testTag("export_preview_play_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = AccentGoldBright, modifier = Modifier.size(15.dp))
+                            Icon(
+                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (state.isPlaying) "Pause Preview" else "Play Preview",
+                                tint = if (state.isPlaying) AccentGreen else AccentGoldBright,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                         Canvas(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .pointerInput(Unit) {
+                                .pointerInput(totalDurationSec) {
                                     detectTapGestures { pos ->
-                                        previewFrac = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        val f = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        previewFrac = f
+                                        onSeek(f * totalDurationSec)
                                     }
                                 }
-                                .pointerInput(Unit) {
+                                .pointerInput(totalDurationSec) {
                                     detectHorizontalDragGestures { change, _ ->
                                         change.consume()
-                                        previewFrac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        previewFrac = f
+                                        onSeek(f * totalDurationSec)
                                     }
                                 }
                         ) {
@@ -295,6 +314,41 @@ fun ExportStudioView(
                         Box(Modifier.width(0.8.dp).height(20.dp).background(BevelBorder.copy(alpha = 0.35f)))
                         ExportStat(Icons.Filled.Headphones, "Stereo", "Stereo")
                     }
+
+                    // Live Master Headroom & Loudness Readiness Strip
+                    val estPeakDb = remember(previewPeaks, state.master.limiterCeilingDb) {
+                        val rawMax = previewPeaks.maxOrNull() ?: 0f
+                        if (rawMax <= 0.001f) -60f else (20.0 * kotlin.math.log10(rawMax.toDouble())).toFloat().coerceAtMost(state.master.limiterCeilingDb)
+                    }
+                    val estLufs = remember(previewPeaks, state.master.gain) {
+                        val rms = kotlin.math.sqrt(previewPeaks.map { (it * state.master.gain) * (it * state.master.gain) }.average().coerceAtLeast(1e-6)).toFloat()
+                        (20.0 * kotlin.math.log10(rms.toDouble())).toFloat().coerceIn(-48f, -6f)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF0A1F1A))
+                            .border(0.7.dp, AccentGreen.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = String.format("LOUDNESS %.1f LUFS", estLufs),
+                            fontFamily = JetBrainsMonoFont,
+                            fontSize = 6.8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentGreen
+                        )
+                        Text(
+                            text = String.format("CEIL %.1f dB", state.master.limiterCeilingDb),
+                            fontFamily = JetBrainsMonoFont,
+                            fontSize = 6.8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (estPeakDb > -0.2f) AccentRed else AccentGoldBright
+                        )
+                    }
                 }
 
                 // RIGHT: PROJECT NAME + FORMAT CARDS + 3-COLUMN QUALITY CARDS + SUMMARY + EXPORT NOW
@@ -318,7 +372,7 @@ fun ExportStudioView(
                             .fillMaxWidth()
                             .height(38.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF04221B))
+                            .background(Color(0xFF272D33))
                             .border(1.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -406,7 +460,7 @@ fun ExportStudioView(
                                     .weight(1f)
                                     .height(74.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) GoldButtonBrush else Brush.verticalGradient(listOf(Color(0xFF0A3B2F), Color(0xFF04221B))))
+                                    .background(if (isSel) GoldButtonBrush else Brush.verticalGradient(listOf(Color(0xFF3B4249), Color(0xFF2C3238))))
                                     .border(
                                         width = if (isSel) 1.5.dp else 0.9.dp,
                                         color = if (isSel) Color(0xFFFFF0C2) else BevelBorder.copy(alpha = 0.55f),
@@ -471,7 +525,7 @@ fun ExportStudioView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF042019))
+                            .background(Color(0xFF272D33))
                             .border(0.9.dp, BevelBorder.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -506,8 +560,8 @@ fun ExportStudioView(
                                 .weight(1f)
                                 .height(42.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (canExport) GoldButtonBrush else SolidColor(Color(0xFF1A3A30)))
-                                .border(1.2.dp, if (canExport) Color(0xFFFFF0C2) else Color(0xFF285245), RoundedCornerShape(50))
+                                .background(if (canExport) GoldButtonBrush else SolidColor(Color(0xFF363D45)))
+                                .border(1.2.dp, if (canExport) Color(0xFFFFF0C2) else Color(0xFF3A455C), RoundedCornerShape(50))
                                 .clickable(enabled = canExport && !state.isExporting) {
                                     onExport(
                                         "${safeFileName}_master.${selectedFormat.ext}",
@@ -544,9 +598,28 @@ fun ExportStudioView(
                         Box(
                             modifier = Modifier
                                 .height(42.dp)
-                                .width(92.dp)
+                                .width(84.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color(0xFF04221B))
+                                .background(Color(0xFF1E2936))
+                                .border(1.dp, if (canExport) AccentCyan.copy(alpha = 0.8f) else BevelBorder.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                .clickable(enabled = canExport && !state.isExporting) {
+                                    onExportStems(safeFileName, selectedFormat, selectedQuality)
+                                }
+                                .testTag("export_stems_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Icon(Icons.Filled.Layers, contentDescription = "Export Stems", tint = AccentCyan, modifier = Modifier.size(14.dp))
+                                Text("STEMS", color = AccentCyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .height(42.dp)
+                                .width(78.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF272D33))
                                 .border(1.dp, BevelBorder.copy(alpha = 0.65f), RoundedCornerShape(50))
                                 .clickable(onClick = onClose)
                                 .testTag("export_cancel_btn"),
@@ -576,15 +649,15 @@ private fun ExportFormatLuxuryCard(
             .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
-                    !enabled -> SolidColor(Color(0xFF052019))
+                    !enabled -> SolidColor(Color(0xFF2C3238))
                     selected -> GoldButtonBrush
-                    else -> Brush.verticalGradient(listOf(Color(0xFF0A3B2F), Color(0xFF04221B)))
+                    else -> Brush.verticalGradient(listOf(Color(0xFF3B4249), Color(0xFF2C3238)))
                 }
             )
             .border(
                 width = if (selected) 1.5.dp else 0.9.dp,
                 color = when {
-                    !enabled -> Color(0xFF1C4034)
+                    !enabled -> Color(0xFF2E374B)
                     selected -> Color(0xFFFFF0C2)
                     else -> BevelBorder.copy(alpha = 0.5f)
                 },

@@ -52,8 +52,8 @@ import com.example.R
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 
-private val SplashBg = Color(0xFF031A14)
-private val OnbRightBg = Color(0xFF05241C)
+private val SplashBg = Color(0xFF0B0E15)
+private val OnbRightBg = Color(0xFF10151F)
 private val GoldGradient = Brush.horizontalGradient(
     listOf(Color(0xFFC29542), Color(0xFFF8E1A4), Color(0xFFD5AB64))
 )
@@ -69,106 +69,114 @@ private val GoldButtonGradient = Brush.horizontalGradient(
  */
 @Composable
 fun StudioSplashView(
-    versionName: String = "2.8",
+    versionName: String = "3.5",
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var targetProgress by remember { mutableFloatStateOf(0.08f) }
+    var targetProgress by remember { mutableFloatStateOf(0.15f) }
     val progress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 1550, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
         label = "splash_progress"
     )
 
     LaunchedEffect(Unit) {
-        delay(80)
+        delay(60)
         targetProgress = 1f
-        delay(1750)
+        delay(980)
         onFinished()
     }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SplashBg)
+            .background(Color(0xFF171A1F))
             .clickable(onClick = onFinished)
-            .testTag("studio_splash_view")
+            .testTag("studio_splash_view"),
+        contentAlignment = Alignment.Center
     ) {
-        val compact = maxHeight < 400.dp
-
-        // Full-bleed Emerald Luxury splash artwork (crown + vinyl + treble clef + piano + violin)
-        Image(
-            painter = painterResource(R.drawable.splash_vinyl_hero),
-            contentDescription = "Best Classic Music Pro Emerald Luxury Edition",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // Subtle dark bottom scrim so live progress bar & version stay razor-sharp
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.32f)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xBB021510), Color(0xF5021510))
-                    )
-                )
-        )
-
-        // Live animated gold loading bar + % + version footer
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .padding(bottom = if (compact) 10.dp else 18.dp, start = 24.dp, end = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(horizontal = 32.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .width(if (compact) 250.dp else 320.dp)
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xCC031B15))
-                    .border(1.dp, AccentAmber, RoundedCornerShape(50))
-                    .padding(1.5.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress.coerceIn(0.04f, 1f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(50))
-                        .background(GoldGradient)
-                )
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF2B3139), Color(0xFF1E2228))
+                            )
+                        )
+                        .border(1.dp, Color(0xFF404854), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CrownGlyph(
+                        color = Color(0xFFF5A623),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Best Classic ",
+                            fontFamily = SpaceGroteskFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp,
+                            color = Color(0xFFF2F4F7),
+                            letterSpacing = 0.2.sp
+                        )
+                        Text(
+                            text = "Music Pro",
+                            fontFamily = SpaceGroteskFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp,
+                            color = Color(0xFFF57518),
+                            letterSpacing = 0.2.sp
+                        )
+                    }
+                    Text(
+                        text = "STUDIO WORKSTATION  •  v$versionName",
+                        fontFamily = JetBrainsMonoFont,
+                        fontSize = 9.sp,
+                        color = Color(0xFF949CA8),
+                        letterSpacing = 1.sp
+                    )
+                }
             }
 
-            Text(
-                text = "${(progress * 100).toInt()}%",
-                fontFamily = PlayfairDisplayFont,
-                fontSize = if (compact) 14.sp else 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = AccentGoldBright
-            )
-            Text(
-                text = "Loading Studio...",
-                fontSize = 10.sp,
-                color = TextPrimary,
-                letterSpacing = 0.6.sp
-            )
-            Text(
-                text = "v$versionName",
-                fontSize = 8.5.sp,
-                color = AccentAmber.copy(alpha = 0.78f)
-            )
+            Box(
+                modifier = Modifier
+                    .width(240.dp)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFF121519))
+                    .border(0.7.dp, Color(0xFF363D47), RoundedCornerShape(3.dp))
+                    .padding(1.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0.06f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFE65D0E), Color(0xFFF57518), Color(0xFFFFA54F))
+                            )
+                        )
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun CrownGlyph(color: Color, modifier: Modifier = Modifier) {
+internal fun CrownGlyph(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -295,7 +303,7 @@ private fun OnboardingStepBadge(text: String, compact: Boolean) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF083227))
+            .background(Color(0xFF161B26))
             .border(1.dp, AccentAmberSoft.copy(alpha = 0.80f), RoundedCornerShape(50))
             .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = if (compact) 2.dp else 4.dp)
     ) {
@@ -375,7 +383,7 @@ private fun OnboardingDots(current: Int, total: Int = 3, showCounter: Boolean = 
                     .width(if (active) 20.dp else 6.dp)
                     .height(6.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) AccentGoldBright else Color(0xFF1B4B3E))
+                    .background(if (active) AccentGoldBright else Color(0xFF2E374B))
             )
         }
         if (showCounter) {
@@ -626,7 +634,7 @@ private fun FxHighlightRow(icon: ImageVector, title: String, subtitle: String, t
             modifier = Modifier
                 .size(if (compact) 25.dp else 30.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF073126))
+                .background(Color(0xFF151B26))
                 .border(1.dp, tint.copy(alpha = 0.8f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -800,10 +808,10 @@ private fun TemplatePhotoCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(9.dp))
-            .background(Color(0xFF062920))
+            .background(Color(0xFF181E2B))
             .border(
                 width = if (isSelected) 1.8.dp else 1.dp,
-                color = if (isSelected) AccentGoldBright else Color(0xFF1D4F40),
+                color = if (isSelected) AccentGoldBright else Color(0xFF333E54),
                 shape = RoundedCornerShape(9.dp)
             )
             .clickable(onClick = onClick)
@@ -833,7 +841,7 @@ private fun TemplatePhotoCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF04211A))
+                .background(Color(0xFF121722))
                 .padding(horizontal = 7.dp, vertical = if (compact) 4.dp else 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -860,7 +868,7 @@ private fun TemplatePhotoCard(
                 modifier = Modifier
                     .size(18.dp)
                     .clip(CircleShape)
-                    .border(1.dp, if (isSelected) AccentGoldBright else Color(0xFF2B6B58), CircleShape),
+                    .border(1.dp, if (isSelected) AccentGoldBright else Color(0xFF3D4963), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

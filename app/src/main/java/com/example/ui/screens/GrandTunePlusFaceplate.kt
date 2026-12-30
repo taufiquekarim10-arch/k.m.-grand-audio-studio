@@ -128,7 +128,7 @@ fun GrandTunePlusFaceplate(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF021611))
+            .background(Color(0xFF042219))
             .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
             .testTag("grand_tune_plus_faceplate")
     ) {
@@ -163,16 +163,24 @@ fun GrandTunePlusFaceplate(
             modifier = Modifier.width(128.dp)
         )
 
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandTunePlusFaceplate"),
+            outLevel = outLevel,
+            enabled = activeEnabled,
+            onToggleEnabled = { toggleAll() },
+            readoutText = "${NOTE_NAMES.getOrElse(tune.rootNote) { "G" }} ${tune.retuneTimeMs.toInt()}ms",
+            showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
+                .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         when (mode) {
-                            GrandTunePlusMode.NATURAL -> listOf(Color(0xFF062B21), Color(0xFF093B2E), Color(0xFF041D17))
-                            GrandTunePlusMode.HARD -> listOf(Color(0xFF1F2611), Color(0xFF0C2E24), Color(0xFF051812))
-                            GrandTunePlusMode.VOCODER -> listOf(Color(0xFF091B36), Color(0xFF072D35), Color(0xFF03141C))
+                            GrandTunePlusMode.NATURAL -> listOf(Color(0xFF08382B), Color(0xFF0C4838), Color(0xFF05241C))
+                            GrandTunePlusMode.HARD -> listOf(Color(0xFF2B3514), Color(0xFF10382C), Color(0xFF061E17))
+                            GrandTunePlusMode.VOCODER -> listOf(Color(0xFF0B2344), Color(0xFF093640), Color(0xFF041822))
                         }
                     )
                 )
@@ -506,6 +514,7 @@ fun GrandTunePlusFaceplate(
                 allActive = activeEnabled,
                 onToggleBypassAll = { toggleAll() }
             )
+        }
         }
     }
 }

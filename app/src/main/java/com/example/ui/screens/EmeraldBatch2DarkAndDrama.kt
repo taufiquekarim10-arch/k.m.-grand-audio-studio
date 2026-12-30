@@ -51,7 +51,7 @@ fun GrandDeEsserLuxuryFaceplate(
     val crimsonMid = Color(0xFF6B0F1A)
     val creamCard = Color(0xFFF6ECDD)
 
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND DE-ESSER",
             brandSubtitle = "TAME • SMOOTH • POLISH",
@@ -71,11 +71,18 @@ fun GrandDeEsserLuxuryFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandDeEsserLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.radialGradient(listOf(crimsonMid, crimsonDark), radius = 780f))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -235,6 +242,7 @@ fun GrandDeEsserLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "GDS", darkText = false, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -259,7 +267,7 @@ fun GrandPunchyFaceplate(
         EmeraldPresetItem("Trap Knock", "Hard • Deep"),
         EmeraldPresetItem("Gentle Snap", "Soft • Musical")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "PUNCHY",
             brandSubtitle = "PUNCH • IMPACT • PRESENCE",
@@ -272,11 +280,18 @@ fun GrandPunchyFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandPunchyFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.radialGradient(listOf(Color(0xFF7D1111), Color(0xFF2B0404)), radius = 780f))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -390,6 +405,7 @@ fun GrandPunchyFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "GRAND PUNCHY", darkText = false, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -413,7 +429,7 @@ fun GrandDistortionFaceplate(
         EmeraldPresetItem("Trap Fuzz", "Dirty • Heavy"),
         EmeraldPresetItem("Edge Bite", "Crisp • Focused")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "DISTORTION",
             brandSubtitle = "POWER • GRIT • HEAT",
@@ -433,11 +449,18 @@ fun GrandDistortionFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandDistortionFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.radialGradient(listOf(Color(0xFF3E1205), Color(0xFF140704)), radius = 780f))
+                
                 .border(1.3.dp, Brush.linearGradient(listOf(Color(0xFFFF8822), Color(0xFF9E2B07), Color(0xFFFFC145))), RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -549,6 +572,7 @@ fun GrandDistortionFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "DISTORTION", darkText = false, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -579,7 +603,7 @@ fun GrandSaturationLuxuryFaceplate(
         EmeraldPresetItem("Bongo Analog", "Natural • Vintage"),
         EmeraldPresetItem("Studio Glue", "Subtle • Rich")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "SATURATION",
             brandSubtitle = "WARMTH • BODY • POLISH",
@@ -599,11 +623,18 @@ fun GrandSaturationLuxuryFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandSaturationLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.radialGradient(listOf(Color(0xFF0D2140), Color(0xFF040D1C)), radius = 780f))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -712,6 +743,7 @@ fun GrandSaturationLuxuryFaceplate(
             }
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "SATURATION", darkText = false, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
+        }
         }
     }
 }

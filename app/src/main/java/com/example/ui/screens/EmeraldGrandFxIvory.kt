@@ -40,7 +40,7 @@ fun GrandTuneEqLuxuryFaceplate(
     var abSlot by remember { mutableIntStateOf(0) }
     val scales = listOf("Major", "Minor", "Dorian")
 
-    Row(modifier = modifier.fillMaxSize().background(IvoryPanelBg)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GTE",
             brandSubtitle = "GRAND TUNE EQ",
@@ -65,11 +65,18 @@ fun GrandTuneEqLuxuryFaceplate(
             modifier = Modifier.width(122.dp)
         )
 
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandTuneEqLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(IvoryFaceplateBrush)
+                
                 .border(1.4.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -218,6 +225,7 @@ fun GrandTuneEqLuxuryFaceplate(
                 LuxuryTogglePill(if (p.enabled) "ON" else "BYPASS", p.enabled, { onChange(p.copy(enabled = !p.enabled)) }, darkPanel = false)
             }
         }
+        }
     }
 }
 
@@ -242,7 +250,7 @@ fun GrandGraphicEqLuxuryFaceplate(
         "12k" to p.airDb + p.tiltDb * 0.3f
     )
     var curvePreset by remember { mutableIntStateOf(0) }
-    Row(modifier = modifier.fillMaxSize().background(IvoryPanelBg)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GGE",
             brandSubtitle = "GRAND GRAPHIC EQ",
@@ -266,11 +274,18 @@ fun GrandGraphicEqLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandGraphicEqLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(IvoryFaceplateBrush)
+                
                 .border(1.4.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -332,6 +347,7 @@ fun GrandGraphicEqLuxuryFaceplate(
                 }
             }
         }
+        }
     }
 }
 
@@ -356,7 +372,7 @@ fun GrandDenoiserLuxuryFaceplate(
 ) {
     var hum50 by remember { mutableStateOf(false) }
     var learned by remember { mutableStateOf(false) }
-    Row(modifier = modifier.fillMaxSize().background(IvoryPanelBg)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "DENOISER",
             brandSubtitle = "SPECTRAL CLEAN",
@@ -379,11 +395,18 @@ fun GrandDenoiserLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandDenoiserLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(IvoryFaceplateBrush)
+                
                 .border(1.4.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -420,6 +443,7 @@ fun GrandDenoiserLuxuryFaceplate(
                     fontSize = 10
                 )
             }
+        }
         }
     }
 }
@@ -466,7 +490,7 @@ fun GrandEnhancerLuxuryFaceplate(
 ) {
     val styles = listOf("BODY", "CLARITY", "AIR", "SILK", "TUBE", "BROADCAST")
     var styleIdx by remember { mutableIntStateOf(1) }
-    Row(modifier = modifier.fillMaxSize().background(IvoryPanelBg)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "ENHANCER",
             brandSubtitle = "HARMONIC SHINE",
@@ -489,11 +513,18 @@ fun GrandEnhancerLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandEnhancerLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(IvoryFaceplateBrush)
+                
                 .border(1.4.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -553,6 +584,7 @@ fun GrandEnhancerLuxuryFaceplate(
                 LuxuryDialKnob("MIX", p.mix, 0f..1f, { onChange(p.copy(mix = it)) }, "${(p.mix * 100).toInt()}%", size = 36.dp, ringColor = AccentAmberSoft, darkText = true)
             }
         }
+        }
     }
 }
 
@@ -569,7 +601,7 @@ fun GrandLimiterLuxuryFaceplate(
 ) {
     var truePeak by remember { mutableStateOf(true) }
     var dither by remember { mutableStateOf(false) }
-    Row(modifier = modifier.fillMaxSize().background(IvoryPanelBg)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "LIMITER",
             brandSubtitle = "BRICKWALL MASTER",
@@ -592,11 +624,18 @@ fun GrandLimiterLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandLimiterLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(IvoryFaceplateBrush)
+                
                 .border(1.4.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -652,6 +691,7 @@ fun GrandLimiterLuxuryFaceplate(
                     IvorySliderRow("PUNCH", "${(p.punch * 100).toInt()}%", p.punch, 0f..1f) { onChange(p.copy(punch = it)) }
                 }
             }
+        }
         }
     }
 }

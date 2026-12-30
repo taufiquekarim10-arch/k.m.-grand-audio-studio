@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.audio.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -194,7 +195,7 @@ internal fun ClipPitchPreviewStrip(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFF0A241E))
+            .background(Color(0xFF11151E))
             .border(0.9.dp, AccentAmberSoft.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -346,8 +347,9 @@ fun VocalTuneProView(
 
     Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(com.example.ui.components.LocalFxPresetController provides tunePresetCtrl) {
-            PhotoGrandTunePro(
+            GrandTuneProLuxuryFaceplate(
                 p = p,
+                meters = state.meters,
                 outLevel = outLevel,
                 onChange = { next -> onUpdateFx { it.copy(grandTune = next) } },
                 onAutoDetectKey = onAutoDetectKey,
@@ -367,7 +369,7 @@ fun VocalTuneProView(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (state.isPlaying) AccentGreen else Color(0xCC12062A))
+                    .background(if (state.isPlaying) AccentGreen else Color(0xFF394048))
                     .border(1.dp, AccentGoldBright, RoundedCornerShape(6.dp))
                     .clickable(onClick = onTogglePlay),
                 contentAlignment = Alignment.Center
@@ -383,7 +385,7 @@ fun VocalTuneProView(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xCC12062A))
+                    .background(Color(0xFF394048))
                     .border(1.dp, AccentGoldBright.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
                     .clickable(onClick = onClose)
                     .testTag("grand_tune_close_btn"),
@@ -391,6 +393,386 @@ fun VocalTuneProView(
             ) {
                 Icon(Icons.Filled.Close, contentDescription = "Close", tint = AccentGoldBright, modifier = Modifier.size(15.dp))
             }
+        }
+    }
+}
+
+/**
+ * Clean single-layer native Emerald Luxury Edition faceplate for GRAND TUNE PRO.
+ * Zero ghost knobs or misaligned overlays: uses the real EmeraldPluginSidebar, gold-rimmed
+ * royal-emerald chassis, amber pitch correction sliders, live pitch deviation meter,
+ * brushed-gold rotary vibrato knobs, interactive scale piano keys, and gold CLIP EDITOR button.
+ */
+@Composable
+fun GrandTuneProLuxuryFaceplate(
+    p: GrandTuneParams,
+    meters: MeterSnapshot,
+    outLevel: Float,
+    onChange: (GrandTuneParams) -> Unit,
+    onAutoDetectKey: () -> Unit = {},
+    onOpenTunePro: (Boolean) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    var selPreset by remember { mutableIntStateOf(0) }
+    val keyName = NOTE_NAMES.getOrElse(p.rootNote) { "C" }
+    val scaleLabel = p.scale.label
+    val activeIntervals = if (p.enabledNotes.isNotEmpty()) p.enabledNotes else p.scale.intervals
+
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF121722))
+            .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(6.dp))
+    ) {
+        EmeraldPluginSidebar(
+            brandTitle = "GRAND TUNE",
+            brandSubtitle = "PRO PITCH SUITE",
+            presets = GrandTunePresets,
+            selectedPresetIndex = selPreset,
+            onSelectPreset = { idx ->
+                selPreset = idx
+                val next = when (idx) {
+                    0 -> p.copy(enabled = true, retuneTimeMs = 38f, retuneAmount = 0.72f, formantCorr = 0.90f, humanize = 0.45f)
+                    1 -> p.copy(enabled = true, retuneTimeMs = 18f, retuneAmount = 0.88f, formantCorr = 0.85f, humanize = 0.25f)
+                    2 -> p.copy(enabled = true, retuneTimeMs = 0f, retuneAmount = 1.0f, formantCorr = 0.82f, humanize = 0.0f)
+                    3 -> p.copy(enabled = true, retuneTimeMs = 45f, retuneAmount = 0.78f, formantCorr = 0.95f, vibratoDepth = 22f)
+                    else -> p.copy(enabled = true, retuneTimeMs = 58f, retuneAmount = 0.62f, formantCorr = 0.98f, humanize = 0.55f)
+                }
+                onChange(next)
+            },
+            modifier = Modifier.width(150.dp)
+        )
+
+        // Main Gold-Framed Hardware Chassis in unified H-Delay 4-band architecture
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandTuneProLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled,
+            onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) },
+            readoutText = "$keyName • ${p.retuneTimeMs.toInt()}ms",
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF1C2332), Color(0xFF2C3238), Color(0xFF252A2F))
+                    )
+                )
+        ) {
+            FxSignatureGlyphBackdrop(fxType = FxType.GRAND_TUNE)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Transparent)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Header: Title + Key/Scale + Bypass + Clip Editor
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(end = 68.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "GRAND TUNE PRO",
+                        fontFamily = PlayfairDisplayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = AccentGoldBright,
+                        maxLines = 1
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xCC062920))
+                            .border(1.dp, AccentGoldBright.copy(alpha = 0.75f), RoundedCornerShape(5.dp))
+                            .clickable {
+                                val nextRoot = (p.rootNote + 1) % 12
+                                onChange(p.copy(rootNote = nextRoot))
+                            }
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "KEY: $keyName",
+                            fontFamily = JetBrainsMonoFont,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentGoldBright
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xCC062920))
+                            .border(1.dp, Color(0xFF39E59A).copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                            .clickable {
+                                val vals = MusicalScale.entries
+                                val nextScale = vals[(vals.indexOf(p.scale) + 1) % vals.size]
+                                onChange(p.copy(scale = nextScale, enabledNotes = nextScale.intervals))
+                            }
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = scaleLabel.uppercase(),
+                            fontFamily = JetBrainsMonoFont,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4CF7A8)
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    LuxuryTogglePill(
+                        text = if (p.enabled) "ACTIVE" else "BYPASS",
+                        active = p.enabled,
+                        onClick = { onChange(p.copy(enabled = !p.enabled)) }
+                    )
+                    LuxuryGoldButton(
+                        text = "AUTO KEY",
+                        onClick = onAutoDetectKey,
+                        height = 26.dp,
+                        fontSize = 9
+                    )
+                    LuxuryGoldButton(
+                        text = "CLIP EDITOR",
+                        onClick = { onOpenTunePro(true) },
+                        height = 26.dp,
+                        fontSize = 9
+                    )
+                }
+
+                // Middle Stage: Left Sliders + Center Live Pitch Meter + Right Vibrato Knobs
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Left Pitch Correction Amber Pill Sliders
+                    Column(
+                        modifier = Modifier
+                            .weight(1.05f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x880E6C51))
+                            .border(1.dp, AccentGoldBright.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        TuneAmberPillSlider(
+                            label = "RETUNE TIME",
+                            valueText = "${p.retuneTimeMs.toInt()} ms",
+                            value = p.retuneTimeMs,
+                            range = 0f..250f,
+                            onChange = { onChange(p.copy(retuneTimeMs = it)) }
+                        )
+                        TuneAmberPillSlider(
+                            label = "RETUNE AMOUNT",
+                            valueText = "${(p.retuneAmount * 100).toInt()}%",
+                            value = p.retuneAmount,
+                            range = 0f..1f,
+                            onChange = { onChange(p.copy(retuneAmount = it)) }
+                        )
+                        TuneAmberPillSlider(
+                            label = "FORMANT",
+                            valueText = "${(p.formantCorr * 100).toInt()}%",
+                            value = p.formantCorr,
+                            range = 0f..1f,
+                            onChange = { onChange(p.copy(formantCorr = it)) }
+                        )
+                        TuneAmberPillSlider(
+                            label = "HUMANIZE",
+                            valueText = "${(p.humanize * 100).toInt()}%",
+                            value = p.humanize,
+                            range = 0f..1f,
+                            onChange = { onChange(p.copy(humanize = it)) }
+                        )
+                    }
+
+                    // Center Live Pitch Meter Bars & Detected Note
+                    Column(
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF394048))
+                            .border(1.dp, Color(0xFF3A455C), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (meters.detectedPitchNote in 24..108) {
+                                "${NOTE_NAMES[meters.detectedPitchNote % 12]}${meters.detectedPitchNote / 12 - 1}"
+                            } else keyName,
+                            fontFamily = PlayfairDisplayFont,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4CF7A8)
+                        )
+                        Text(
+                            text = if (meters.detectedPitchHz > 20f) String.format("%.1f Hz", meters.detectedPitchHz) else "READY",
+                            fontFamily = JetBrainsMonoFont,
+                            fontSize = 9.sp,
+                            color = AccentGoldBright.copy(alpha = 0.85f)
+                        )
+                        // Clean emerald/gold meter bars
+                        Canvas(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.dp)) {
+                            val barCount = 14
+                            val w = size.width
+                            val h = size.height
+                            val gap = 3.dp.toPx()
+                            val bw = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+                            val activeLevel = outLevel.coerceIn(0.05f, 1f)
+                            for (i in 0 until barCount) {
+                                val dist = abs(i - (barCount - 1) / 2f) / (barCount / 2f)
+                                val frac = (activeLevel * (1f - dist * 0.65f) * p.retuneAmount).coerceIn(0.08f, 1f)
+                                val bh = h * frac
+                                val x = i * (bw + gap)
+                                val col = if (dist < 0.25f) Color(0xFF4CF7A8) else AccentGoldBright
+                                drawRoundRect(
+                                    color = col.copy(alpha = 0.88f),
+                                    topLeft = Offset(x, h - bh),
+                                    size = Size(bw, bh),
+                                    cornerRadius = CornerRadius(2.dp.toPx())
+                                )
+                            }
+                        }
+                        Text(
+                            text = "MIX ${(p.mix * 100).toInt()}%",
+                            fontFamily = JetBrainsMonoFont,
+                            fontSize = 8.5.sp,
+                            color = TextSecondary
+                        )
+                    }
+
+                    // Right Brushed-Gold Vibrato Knobs (single-layer crisp vector dials)
+                    Column(
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x880E6C51))
+                            .border(1.dp, AccentGoldBright.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "EXPRESSION & VIBRATO",
+                            fontFamily = SpaceGroteskFont,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentGoldBright,
+                            letterSpacing = 1.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            RotaryKnob(
+                                label = "DEPTH",
+                                value = p.vibratoDepth,
+                                valueRange = 0f..100f,
+                                defaultValue = 12f,
+                                onValueChange = { onChange(p.copy(vibratoDepth = it)) },
+                                accentColor = AccentGoldBright,
+                                knobSize = 48.dp,
+                                valueText = "${p.vibratoDepth.toInt()}%"
+                            )
+                            RotaryKnob(
+                                label = "RATE",
+                                value = p.vibratoRate,
+                                valueRange = 1f..12f,
+                                defaultValue = 5.0f,
+                                onValueChange = { onChange(p.copy(vibratoRate = it)) },
+                                accentColor = Color(0xFF4CF7A8),
+                                knobSize = 48.dp,
+                                valueText = String.format("%.1fHz", p.vibratoRate)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            RotaryKnob(
+                                label = "PRE-DLY",
+                                value = p.vibratoPreDelayMs,
+                                valueRange = 0f..500f,
+                                defaultValue = 120f,
+                                onValueChange = { onChange(p.copy(vibratoPreDelayMs = it)) },
+                                accentColor = AccentGoldBright,
+                                knobSize = 48.dp,
+                                valueText = "${p.vibratoPreDelayMs.toInt()}ms"
+                            )
+                            RotaryKnob(
+                                label = "MIX",
+                                value = p.mix * 100f,
+                                valueRange = 0f..100f,
+                                defaultValue = 100f,
+                                onValueChange = { onChange(p.copy(mix = it / 100f)) },
+                                accentColor = Color(0xFF4CF7A8),
+                                knobSize = 48.dp,
+                                valueText = "${(p.mix * 100).toInt()}%"
+                            )
+                        }
+                    }
+                }
+
+                // Bottom Interactive 12-Note Scale Strip (Emerald + Gold Luxury Keys)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF151A25))
+                        .border(1.dp, AccentGoldBright.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    NOTE_NAMES.forEachIndexed { noteIdx, name ->
+                        val relInterval = (noteIdx - p.rootNote + 12) % 12
+                        val isInScale = activeIntervals.contains(relInterval)
+                        val isRoot = noteIdx == p.rootNote
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    when {
+                                        isRoot -> GoldButtonBrush
+                                        isInScale -> Brush.verticalGradient(listOf(Color(0xFF2D374D), Color(0xFF1C2332)))
+                                        else -> Brush.verticalGradient(listOf(Color(0xFF31373F), Color(0xFF121721)))
+                                    }
+                                )
+                                .border(
+                                    width = if (isRoot || isInScale) 0.9.dp else 0.5.dp,
+                                    color = if (isRoot) Color(0xFFFFF0C4) else if (isInScale) AccentCyan.copy(alpha = 0.7f) else Color(0xFF4A545F),
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                                .clickable {
+                                    val nextSet = if (isInScale) {
+                                        if (activeIntervals.size > 1) activeIntervals - relInterval else activeIntervals
+                                    } else {
+                                        activeIntervals + relInterval
+                                    }
+                                    onChange(p.copy(enabledNotes = nextSet))
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = name,
+                                fontFamily = JetBrainsMonoFont,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isRoot) Color(0xFF1A1306) else if (isInScale) Color.White else Color(0xFF5D8A7D)
+                            )
+                        }
+                    }
+                }
+            }
+        }
         }
     }
 }
@@ -629,8 +1011,14 @@ private fun GrandTuneClipEditorScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val selInfo = selectedBlockId?.let { id -> displayBlocks.find { it.id == id } }?.let { b ->
+                    val name = "${NOTE_NAMES[b.midiNote % 12]}${b.midiNote / 12 - 1}"
+                    val off = localOffsets[b.id] ?: 0
+                    val offTxt = if (off == 0) "0st" else String.format("%+dst", off)
+                    "SEL $name ($offTxt)  •  "
+                } ?: ""
                 Text(
-                    "${displayBlocks.size} notes",
+                    "${selInfo}${displayBlocks.size} notes",
                     fontFamily = JetBrainsMonoFont,
                     fontSize = 8.sp,
                     color = TuneOrangeBar

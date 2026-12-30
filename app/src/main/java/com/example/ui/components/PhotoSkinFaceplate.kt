@@ -185,11 +185,11 @@ fun PhotoSkinPluginShell(
             .fillMaxSize()
             .background(
                 Brush.radialGradient(
-                    colors = listOf(Color(0xFF062920), Color(0xFF02130E))
+                    colors = listOf(Color(0xFF1A202D), Color(0xFF0B0E14))
                 )
             )
     ) {
-        val wideTablet = maxWidth >= 920.dp
+        val wideTablet = maxWidth >= 980.dp
         val sidebarDocked = wideTablet
 
         Row(modifier = Modifier.fillMaxSize()) {
@@ -289,7 +289,7 @@ fun PhotoSkinPluginShell(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xE8041E17))
+                                .background(Color(0xEB111622))
                                 .border(1.dp, accentColor.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -328,7 +328,7 @@ fun PhotoSkinPluginShell(
                         .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xE6052D22), Color(0xE6021A14))
+                                listOf(Color(0xE8222938), Color(0xE8141822))
                             )
                         )
                         .border(
@@ -400,7 +400,7 @@ fun PhotoSkinPluginShell(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
-                            .background(Color(0xEE04281E))
+                            .background(Color(0xEE1A202D))
                             .border(1.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp))
                             .clickable { drawerOpen = false }
                             .padding(horizontal = 3.dp, vertical = 14.dp),

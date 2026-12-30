@@ -170,6 +170,14 @@ object FxStateCodec {
         put("okWider", encFlags(fx.okWider.enabled, "a" to fx.okWider.amount))
         put("okSmoother", encFlags(fx.okSmoother.enabled, "a" to fx.okSmoother.amount))
         put("okPumper", encFlags(fx.okPumper.enabled, "a" to fx.okPumper.amount))
+        put("flSg", encFlags(fx.flSoundgoodizer.enabled, "m" to fx.flSoundgoodizer.mode.toFloat(), "a" to fx.flSoundgoodizer.amount))
+        put("flGb", encFlags(fx.flGrossBeat.enabled, "ts" to fx.flGrossBeat.timeSlot.toFloat(), "vs" to fx.flGrossBeat.volSlot.toFloat(), "tm" to fx.flGrossBeat.timeMix, "vm" to fx.flGrossBeat.volMix))
+        put("flTr", encFlags(fx.flTransient.enabled, "a" to fx.flTransient.attack, "r" to fx.flTransient.release, "d" to fx.flTransient.drive, "s" to fx.flTransient.shape))
+        put("flEf", encFlags(fx.flEffector.enabled, "m" to fx.flEffector.mode.toFloat(), "x" to fx.flEffector.x, "y" to fx.flEffector.y, "mx" to fx.flEffector.mix))
+        put("flBb", encFlags(fx.flBassBoost.enabled, "f" to fx.flBassBoost.freqHz, "a" to fx.flBassBoost.amountDb))
+        put("flSq", encFlags(fx.flSqueeze.enabled, "sq" to fx.flSqueeze.squarize, "bc" to fx.flSqueeze.bitcrush, "pr" to fx.flSqueeze.preserve, "mx" to fx.flSqueeze.mix))
+        put("flFs", encFlags(fx.flFreqSplitter.enabled, "lh" to fx.flFreqSplitter.lowHz, "hh" to fx.flFreqSplitter.highHz, "ld" to fx.flFreqSplitter.lowDb, "md" to fx.flFreqSplitter.midDb, "hd" to fx.flFreqSplitter.highDb))
+        put("flPm", encFlags(fx.flPanOMatic.enabled, "p" to fx.flPanOMatic.pan, "v" to fx.flPanOMatic.vol, "la" to fx.flPanOMatic.lfoAmt, "sp" to fx.flPanOMatic.speedHz, "sh" to fx.flPanOMatic.shape.toFloat(), "tg" to fx.flPanOMatic.target.toFloat()))
     }
 
     fun decodeTrackFx(o: JSONObject?): TrackFxChain {
@@ -325,7 +333,15 @@ object FxStateCodec {
             okBrighter = obj("okBrighter")?.let { OneKnobParams(b(it, "en", false), f(it, "a", 0.50f)) } ?: d.okBrighter,
             okWider = obj("okWider")?.let { OneKnobParams(b(it, "en", false), f(it, "a", 0.50f)) } ?: d.okWider,
             okSmoother = obj("okSmoother")?.let { OneKnobParams(b(it, "en", false), f(it, "a", 0.45f)) } ?: d.okSmoother,
-            okPumper = obj("okPumper")?.let { OneKnobParams(b(it, "en", false), f(it, "a", 0.40f)) } ?: d.okPumper
+            okPumper = obj("okPumper")?.let { OneKnobParams(b(it, "en", false), f(it, "a", 0.40f)) } ?: d.okPumper,
+            flSoundgoodizer = obj("flSg")?.let { SoundgoodizerParams(b(it, "en", false), f(it, "m", 0f).toInt(), f(it, "a", 0.55f)) } ?: d.flSoundgoodizer,
+            flGrossBeat = obj("flGb")?.let { GrossBeatParams(b(it, "en", false), f(it, "ts", 0f).toInt(), f(it, "vs", 1f).toInt(), f(it, "tm", 0f), f(it, "vm", 0.65f)) } ?: d.flGrossBeat,
+            flTransient = obj("flTr")?.let { TransientProcessorParams(b(it, "en", false), f(it, "a", 0.35f), f(it, "r", 0f), f(it, "d", 0.25f), f(it, "s", 0.5f)) } ?: d.flTransient,
+            flEffector = obj("flEf")?.let { EffectorParams(b(it, "en", false), f(it, "m", 4f).toInt(), f(it, "x", 0.62f), f(it, "y", 0.38f), f(it, "mx", 0.85f)) } ?: d.flEffector,
+            flBassBoost = obj("flBb")?.let { BassBoostParams(b(it, "en", false), f(it, "f", 85f), f(it, "a", 6f)) } ?: d.flBassBoost,
+            flSqueeze = obj("flSq")?.let { SqueezeParams(b(it, "en", false), f(it, "sq", 0.35f), f(it, "bc", 0.25f), f(it, "pr", 0.45f), f(it, "mx", 0.7f)) } ?: d.flSqueeze,
+            flFreqSplitter = obj("flFs")?.let { FreqSplitterParams(b(it, "en", false), f(it, "lh", 240f), f(it, "hh", 3600f), f(it, "ld", 1.5f), f(it, "md", 0f), f(it, "hd", 1.5f)) } ?: d.flFreqSplitter,
+            flPanOMatic = obj("flPm")?.let { PanOMaticParams(b(it, "en", false), f(it, "p", 0f), f(it, "v", 1f), f(it, "la", 0.55f), f(it, "sp", 1.8f), f(it, "sh", 0f).toInt(), f(it, "tg", 0f).toInt()) } ?: d.flPanOMatic
         )
     }
 

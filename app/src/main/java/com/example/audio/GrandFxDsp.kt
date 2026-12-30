@@ -183,10 +183,10 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
         // Grand Reverb block params
         val grP = fx.grandReverb
         val grSizeScale = (0.55f + grP.size.coerceIn(0f, 1f) * 1.40f)
-        val grFb = if (grP.freeze) 0.96f else (0.38f + grP.decay.coerceIn(0f, 1f) * 0.54f).coerceAtMost(0.93f)
-        val grDamp = (0.14f + grP.damping.coerceIn(0f, 1f) * 0.72f)
+        val grFb = if (grP.freeze) 0.96f else (0.48f + grP.decay.coerceIn(0f, 1f) * 0.45f).coerceAtMost(0.945f)
+        val grDamp = (0.12f + grP.damping.coerceIn(0f, 1f) * 0.68f)
         val grPreSamples = (grP.preDelayMs.coerceIn(0f, 180f) * 0.001f * sampleRate).toInt().coerceIn(0, grPreDelayMax - 2)
-        val grWidth = grP.width.coerceIn(0f, 1.8f)
+        val grWidth = (grP.width.coerceIn(0f, 1.8f) * 1.25f).coerceAtMost(2.2f)
 
         // Grand Delay block params
         val gdP = fx.grandDelay
@@ -250,28 +250,33 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 }
             }
 
-            // 3. Basic Vocal Tune (lightweight quick pitch snap)
+            // 3. Basic Vocal Tune (natural echo-free pitch snap, delay-matched consonants)
             if (fx.vocalTuneLite.enabled) {
                 val m = (l + r) * 0.5f
                 btBuf[btIdx] = m
                 btIdx = (btIdx + 1) and 4095
                 btDetectCnt++
-                if (btDetectCnt >= 2048) {
+                if (btDetectCnt >= 384) {
                     btDetectCnt = 0
-                    btEstRatio = detectQuickSnapRatio(btBuf, btIdx, sampleRate, fx.vocalTuneLite.rootNote, fx.vocalTuneLite.scale)
+                    val raw = detectQuickSnapRatio(btBuf, btIdx, sampleRate, fx.vocalTuneLite.rootNote, fx.vocalTuneLite.scale)
+                    val amt = fx.vocalTuneLite.amount.coerceIn(0f, 1f)
+                    btEstRatio = 1f + (raw.coerceIn(0.78f, 1.28f) - 1f) * amt
                 }
-                btSmoothRatio += 0.008f * (btEstRatio - btSmoothRatio)
-                btPhase = (btPhase + (1f - btSmoothRatio)) % 1024f
+                btSmoothRatio += 0.0045f * (btEstRatio - btSmoothRatio)
+                val activeR = btSmoothRatio.coerceIn(0.78f, 1.28f)
+                btPhase = (btPhase + (1f - activeR)) % 1024f
                 if (btPhase < 0f) btPhase += 1024f
                 val p2 = (btPhase + 512f) % 1024f
                 val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(btPhase / 1024f)
                 val w2 = 1f - w1
-                val s1 = readBuf4k(btBuf, btIdx, 96f + btPhase)
-                val s2 = readBuf4k(btBuf, btIdx, 96f + p2)
+                val s1 = readBuf4k(btBuf, btIdx, 48f + btPhase)
+                val s2 = readBuf4k(btBuf, btIdx, 48f + p2)
                 val tuned = s1 * w1 + s2 * w2
-                val amt = fx.vocalTuneLite.amount.coerceIn(0f, 1f)
-                l = l * (1f - amt) + tuned * amt
-                r = r * (1f - amt) + tuned * amt
+                val alignedDry = readBuf4k(btBuf, btIdx, 48f + 512f)
+                val voicedW = if (abs(activeR - 1f) > 0.003f) 1f else 0f
+                val out = alignedDry * (1f - voicedW) + tuned * voicedW
+                l = out
+                r = out
             }
 
             // 4. Grand Equalizer (5-band + analog tilt + tube warmth + mid/side air)
@@ -392,22 +397,22 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 gchPhase += (2.0 * PI * p.rateHz.coerceIn(0.08f, 4.5f)) / sampleRate
                 var cL = 0f
                 var cR = 0f
-                val depthSamp = 18f + p.depth.coerceIn(0f, 1f) * 185f
+                val depthSamp = 28f + p.depth.coerceIn(0f, 1f) * 260f
                 for (v in 0 until 4) {
                     val mod = DspMath.fastSinRad(gchPhase + v * (PI / 2.0)) * depthSamp
-                    val base = 240f + v * 115f + mod
+                    val base = 240f + v * 125f + mod
                     val sL = readBuf4k(gchBufL, gchIdx, base)
-                    val sR = readBuf4k(gchBufR, gchIdx, base + 42f)
-                    if (v % 2 == 0) { cL += sL; cR += sR } else { cL += sR * 0.7f + sL * 0.3f; cR += sL * 0.7f + sR * 0.3f }
+                    val sR = readBuf4k(gchBufR, gchIdx, base + 56f)
+                    if (v % 2 == 0) { cL += sL; cR += sR } else { cL += sR * 0.72f + sL * 0.28f; cR += sL * 0.72f + sR * 0.28f }
                 }
                 gchIdx = (gchIdx + 1) and 4095
-                val wetL = gchHp.processLeft(cL * 0.28f)
-                val wetR = gchHp.processRight(cR * 0.28f)
+                val wetL = gchHp.processLeft(cL * 0.38f)
+                val wetR = gchHp.processRight(cR * 0.38f)
                 val mid = (wetL + wetR) * 0.5f
-                val side = (wetL - wetR) * 0.5f * (1f + p.spread.coerceIn(0f, 1f) * 0.8f)
+                val side = (wetL - wetR) * 0.5f * (1f + p.spread.coerceIn(0f, 1f) * 1.15f)
                 val mix = p.mix.coerceIn(0f, 1f)
-                l = transparentGrandLimit(l * (1f - mix * 0.35f) + (mid + side) * mix * 0.85f, 0.96f)
-                r = transparentGrandLimit(r * (1f - mix * 0.35f) + (mid - side) * mix * 0.85f, 0.96f)
+                l = transparentGrandLimit(l * (1f - mix * 0.35f) + (mid + side) * mix * 1.05f, 0.96f)
+                r = transparentGrandLimit(r * (1f - mix * 0.35f) + (mid - side) * mix * 1.05f, 0.96f)
             }
 
             // 10. Grand Delay (Dual-tap ping-pong + tape flutter + drive + diffusion + ducking)
@@ -494,22 +499,22 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 val h = sumAll * 0.25f
                 for (k in 0 until 8) {
                     val buf = grLines[k]
-                    val inj = (if (k % 2 == 0) srcL else srcR) * 0.34f + shimOut
+                    val inj = (if (k % 2 == 0) srcL else srcR) * 0.52f + shimOut
                     val fbVal = (grOutTap[k] - h) * grFb
                     buf[grIdxs[k]] = transparentGrandLimit(inj + fbVal, 1.0f)
                     grIdxs[k] = (grIdxs[k] + 1) % buf.size
                 }
 
-                var wL = (grOutTap[0] + grOutTap[2] - grOutTap[4] + grOutTap[6]) * 0.28f
-                var wR = (grOutTap[1] - grOutTap[3] + grOutTap[5] + grOutTap[7]) * 0.28f
+                var wL = (grOutTap[0] + grOutTap[2] - grOutTap[4] + grOutTap[6]) * 0.36f
+                var wR = (grOutTap[1] - grOutTap[3] + grOutTap[5] + grOutTap[7]) * 0.36f
                 wL = grLp.processLeft(wL)
                 wR = grLp.processRight(wR)
 
                 val mid = (wL + wR) * 0.5f
                 val side = (wL - wR) * 0.5f * grWidth
                 val duckG = 1f - (grDuckEnv * p.ducking.coerceIn(0f, 1f) * 2.1f).coerceIn(0f, 0.72f)
-                val wetMix = p.mix.coerceIn(0f, 1f) * duckG * 0.92f
-                val dryKeep = if (p.freeze) 0.80f else (1f - p.mix * 0.36f)
+                val wetMix = p.mix.coerceIn(0f, 1f) * duckG * 1.20f
+                val dryKeep = if (p.freeze) 0.80f else (1f - p.mix * 0.30f)
                 l = transparentGrandLimit(l * dryKeep + (mid + side) * wetMix, 0.96f)
                 r = transparentGrandLimit(r * dryKeep + (mid - side) * wetMix, 0.96f)
             }
@@ -580,28 +585,41 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
     }
 
     private fun detectQuickSnapRatio(buf: FloatArray, writeIdx: Int, sr: Int, root: Int, scale: MusicalScale): Float {
-        val win = 512
+        val win = 1024
         val minLag = (sr / 700).coerceAtLeast(32)
-        val maxLag = (sr / 85).coerceAtMost(win - 2)
+        val maxLag = (sr / 85).coerceAtMost(560)
         var bestLag = 0
         var bestCorr = 0f
+        var prevCorr = 0f
+        var bestPrev = 0f
+        var bestNext = 0f
         var energy = 0f
-        for (i in 0 until win step 4) {
+        for (i in 0 until win step 2) {
             val s = buf[(writeIdx - win + i) and 4095]
             energy += s * s
         }
-        if (energy < 0.01f) return 1f
-        for (lag in minLag..maxLag step 4) {
+        if (energy < 0.03f) return 1f
+        for (lag in minLag..maxLag step 2) {
             var corr = 0f
-            for (i in 0 until win - lag step 4) {
+            for (i in 0 until win - lag step 2) {
                 val a = buf[(writeIdx - win + i) and 4095]
                 val b = buf[(writeIdx - win + i + lag) and 4095]
                 corr += a * b
             }
-            if (corr > bestCorr) { bestCorr = corr; bestLag = lag }
+            if (corr > bestCorr) {
+                bestPrev = prevCorr
+                bestCorr = corr
+                bestLag = lag
+                bestNext = corr
+            } else if (bestLag == lag - 2) {
+                bestNext = corr
+            }
+            prevCorr = corr
         }
-        if (bestLag <= 0) return 1f
-        val hz = sr.toFloat() / bestLag.toFloat()
+        if (bestLag <= 0 || bestCorr < energy * 0.40f) return 1f
+        val denom = (bestPrev - 2f * bestCorr + bestNext)
+        val shift = if (abs(denom) > 1e-6f) ((bestPrev - bestNext) / (2f * denom)).coerceIn(-1f, 1f) * 2f else 0f
+        val hz = sr.toFloat() / (bestLag + shift).coerceAtLeast(minLag.toFloat())
         val midi = 69.0 + 12.0 * log2(hz / 440.0)
         var bestTarget = midi.roundToInt()
         var bestDiff = 999.0

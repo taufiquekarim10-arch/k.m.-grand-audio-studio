@@ -399,6 +399,138 @@ object WavCodec {
         }
     }
 
+    /**
+     * Decodes any Android-supported audio file (WAV, MP3, M4A, AAC, OGG) into separate L/R
+     * FloatArrays (44.1 kHz, capped at maxSeconds) for true stereo Mix Doctor analysis and
+     * Mid/Side vocal/beat separation. Returns (left, right, sampleRate, wasTrulyStereo).
+     */
+    data class StereoPcm(
+        val left: FloatArray,
+        val right: FloatArray,
+        val sampleRate: Int,
+        val isStereo: Boolean
+    )
+
+    fun decodeUriToStereoPcm(context: Context, uri: Uri, maxSeconds: Int = 60): StereoPcm? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            var trackIndex = -1
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME) ?: ""
+                if (mime.startsWith("audio/")) {
+                    trackIndex = i
+                    format = f
+                    break
+                }
+            }
+            if (trackIndex < 0 || format == null) return null
+            extractor.selectTrack(trackIndex)
+
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: return null
+            val srcRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            } else SAMPLE_RATE
+            val channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            } else 1
+
+            val codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(format, null, null, 0)
+            codec.start()
+
+            val info = MediaCodec.BufferInfo()
+            val maxSrcSamples = srcRate * maxSeconds
+            var accL = FloatArray(min(maxSrcSamples, srcRate * 16))
+            var accR = FloatArray(min(maxSrcSamples, srcRate * 16))
+            var outLen = 0
+            var inputDone = false
+            var outputDone = false
+
+            while (!outputDone && outLen < maxSrcSamples) {
+                if (!inputDone) {
+                    val inIdx = codec.dequeueInputBuffer(5000)
+                    if (inIdx >= 0) {
+                        val buf = codec.getInputBuffer(inIdx) ?: continue
+                        val sampleSize = extractor.readSampleData(buf, 0)
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val outIdx = codec.dequeueOutputBuffer(info, 5000)
+                if (outIdx >= 0) {
+                    val buf = codec.getOutputBuffer(outIdx)
+                    if (buf != null && info.size > 0) {
+                        buf.position(info.offset)
+                        buf.limit(info.offset + info.size)
+                        val shortBuf = buf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                        val totalShorts = shortBuf.remaining()
+                        val frames = totalShorts / channels.coerceAtLeast(1)
+                        if (outLen + frames > accL.size && accL.size < maxSrcSamples) {
+                            val newSize = min(maxSrcSamples, max(accL.size * 2, outLen + frames))
+                            accL = accL.copyOf(newSize)
+                            accR = accR.copyOf(newSize)
+                        }
+                        val writable = min(frames, accL.size - outLen)
+                        for (f in 0 until writable) {
+                            if (channels >= 2) {
+                                val l = (shortBuf.get() / 32768f).coerceIn(-1f, 1f)
+                                val r = (shortBuf.get() / 32768f).coerceIn(-1f, 1f)
+                                for (c in 2 until channels) shortBuf.get()
+                                accL[outLen] = l
+                                accR[outLen] = r
+                            } else {
+                                val m = (shortBuf.get() / 32768f).coerceIn(-1f, 1f)
+                                accL[outLen] = m
+                                accR[outLen] = m
+                            }
+                            outLen++
+                        }
+                    }
+                    codec.releaseOutputBuffer(outIdx, false)
+                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        outputDone = true
+                    }
+                } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER && inputDone) {
+                    break
+                }
+            }
+            codec.stop()
+            codec.release()
+
+            val rawL = accL.copyOf(outLen)
+            val rawR = accR.copyOf(outLen)
+            val finalL = if (srcRate != SAMPLE_RATE && rawL.isNotEmpty()) resampleFloat(rawL, srcRate, SAMPLE_RATE) else rawL
+            val finalR = if (srcRate != SAMPLE_RATE && rawR.isNotEmpty()) resampleFloat(rawR, srcRate, SAMPLE_RATE) else rawR
+
+            // Verify actual L/R difference so dual-mono files are labeled honestly
+            var sideEnergy = 0.0
+            var midEnergy = 0.0
+            val stride = (finalL.size / 4096).coerceAtLeast(1)
+            var idx = 0
+            while (idx < finalL.size) {
+                val m = 0.5 * (finalL[idx] + finalR[idx])
+                val s = 0.5 * (finalL[idx] - finalR[idx])
+                midEnergy += m * m
+                sideEnergy += s * s
+                idx += stride
+            }
+            val trulyStereo = channels >= 2 && sideEnergy > midEnergy * 0.0025
+            StereoPcm(finalL, finalR, SAMPLE_RATE, trulyStereo)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try { extractor.release() } catch (_: Throwable) {}
+        }
+    }
+
     fun resampleFloat(input: FloatArray, srcRate: Int, dstRate: Int): FloatArray {
         if (input.isEmpty() || srcRate == dstRate || srcRate <= 0 || dstRate <= 0) return input
         val ratio = srcRate.toDouble() / dstRate.toDouble()

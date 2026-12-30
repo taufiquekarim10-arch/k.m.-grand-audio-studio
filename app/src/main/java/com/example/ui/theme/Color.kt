@@ -3,45 +3,45 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // =====================================================================
-// Best Classic Music Pro — Emerald Luxury Edition Palette
-// Deep emerald marble, brushed royal gold, luminous emerald LEDs,
-// cream parchment light plugins, royal purple Grand Tune Pro.
+// Best Classic Music Pro — Dark Charcoal & Vivid Orange Edition
+// Matched to user reference: deep matte charcoal-slate panels,
+// vivid warm studio orange (#F57518), glowing amber highlights, & gold crown.
 // =====================================================================
 
-// Primary Emerald Luxury Chassis Tokens
-val ChassisDeep = Color(0xFF041C16)      // Deep emerald marble backdrop
-val LcdScreenBg = Color(0xFF071F19)      // Recessed emerald screen
-val ConsoleBase = Color(0xFF062920)      // Top toolbar / bottom transport dock
-val StripSurface = Color(0xFF0A3328)     // Mixer strips / track headers / sidebars
-val ModuleSurface = Color(0xFF0D3E31)    // Raised buttons / FX rows
-val ModuleRaised = Color(0xFF145241)     // Highlighted emerald surface
-val BevelBorder = Color(0xFFD1A856)      // Brushed royal gold edge border
-val BevelDark = Color(0xFF02110D)        // Deep emerald shadow seam
-val GridLineMajor = Color(0xFF1D4D40)
-val GridLineMinor = Color(0xFF0E2C24)
-val RulerTeal = Color(0xFF0D3B30)        // Signature emerald time ruler
+// Primary Dark Matte Charcoal Chassis Tokens
+val ChassisDeep = Color(0xFF1A1E24)      // Deep studio workspace backdrop
+val LcdScreenBg = Color(0xFF15181D)      // Recessed dark wells (BPM, Time, Loop)
+val ConsoleBase = Color(0xFF171A1F)      // Top bar & bottom navigation bar
+val StripSurface = Color(0xFF252A31)     // Track header / card surface
+val ModuleSurface = Color(0xFF2B3139)    // Raised buttons / controls
+val ModuleRaised = Color(0xFF343B45)     // Highlighted surface / active hover
+val BevelBorder = Color(0xFF363D47)      // Crisp subtle hairline border
+val BevelDark = Color(0xFF111418)        // Dark seam shadow
+val GridLineMajor = Color(0xFF3B424D)    // Timeline bar line
+val GridLineMinor = Color(0xFF282E36)    // Timeline beat line
+val RulerTeal = Color(0xFF1D2229)        // Timeline ruler
 
-val TextPrimary = Color(0xFFF6F1E3)      // Warm champagne ivory
-val TextSecondary = Color(0xFFCCDFD6)    // Soft mint-ivory silver
-val TextMuted = Color(0xFF7CA094)        // Muted sage-gold
+val TextPrimary = Color(0xFFF2F4F7)      // Crisp warm-white label
+val TextSecondary = Color(0xFFB6BDC6)    // Clean silver secondary text
+val TextMuted = Color(0xFF78828E)        // Muted slate caption
 
-// Royal Gold & Studio Accents
-val AccentAmber = Color(0xFFE7C272)      // Brushed royal gold (primary brand accent)
-val AccentAmberSoft = Color(0xFFC29542)  // Antique rich gold
-val AccentGoldBright = Color(0xFFF8E1A4) // Luminous specular gold
-val AccentGoldDeep = Color(0xFF8C6523)   // Deep bronze bevel
-val AccentCyan = Color(0xFF4ED8B4)       // Emerald-aqua luminous highlight
-val MeterBlueDeep = Color(0xFF0D4E3D)
-val AccentGreen = Color(0xFF2BF28A)      // Glowing emerald LED / ON pill / Monitor
-val AccentRed = Color(0xFFE54D42)        // Record arm circle
-val AccentSolo = Color(0xFFE7C272)
-val AccentViolet = Color(0xFF8C5AF5)
-val LcdText = Color(0xFFF5D893)          // Crisp champagne-gold readout digits
+// Signature Vivid Studio Orange & Gold Accents
+val AccentAmber = Color(0xFFF57518)      // Vivid studio orange (primary accent)
+val AccentAmberSoft = Color(0xFFC8560D)  // Deep burnt orange bevel
+val AccentGoldBright = Color(0xFFFF9A3C) // Warm orange highlight / waveform
+val AccentGoldDeep = Color(0xFFA6430B)   // Clip shadow / border orange
+val AccentCyan = Color(0xFF4AB8A8)       // Secondary muted teal indicator
+val MeterBlueDeep = Color(0xFF1E323A)
+val AccentGreen = Color(0xFF6BD65C)      // Active / audio engine LED green
+val AccentRed = Color(0xFFE5423E)        // Record arm & delete red
+val AccentSolo = Color(0xFFF5A623)       // Gold crown & Solo amber
+val AccentViolet = Color(0xFFA77BFF)     // Secondary accent purple
+val LcdText = Color(0xFFFF9436)          // Bright orange digital readout
 
-// Dedicated Plugin Surface Palettes (matching user's exact Emerald Luxury Edition artwork)
-val EmeraldSidebarDeep = Color(0xFF03211A)
-val EmeraldSidebarMid = Color(0xFF073A2E)
-val EmeraldGlow = Color(0xFF17D47A)
+// Dedicated Plugin Surface Palettes
+val EmeraldSidebarDeep = Color(0xFF1C2026)
+val EmeraldSidebarMid = Color(0xFF252A31)
+val EmeraldGlow = Color(0xFFF57518)
 
 val IvoryPanelBg = Color(0xFFF4EDE0)     // Grand Denoiser / Limiter / GGE / GTE cream base
 val IvoryPanelSoft = Color(0xFFEBE0CC)

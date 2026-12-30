@@ -387,7 +387,14 @@ private fun CalibrationTab(
             Text(String.format("%+.0f ms", io.latencyOffsetMs), fontSize = 10.5.sp, color = LcdText, fontWeight = FontWeight.Bold, modifier = Modifier.width(58.dp))
         }
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(-30f to "Later (-30ms)", 0f to "On Beat (0ms)", 18f to "Wired (18ms)", 42f to "Mic (42ms)", 95f to "Headset (95ms)").forEach { (ms, lbl) ->
+            listOf(
+                -30f to "Later (-30ms)",
+                0f to "On Beat (0ms)",
+                18f to "Wired (18ms)",
+                42f to "Mic (42ms)",
+                95f to "Headset (95ms)",
+                120f to "Bluetooth (120ms)"
+            ).forEach { (ms, lbl) ->
                 OptionChip(lbl, kotlin.math.abs(io.latencyOffsetMs - ms) < 2f) {
                     onUpdate(false) { it.copy(latencyOffsetMs = ms) }
                 }
@@ -425,6 +432,25 @@ private fun RecordingTimingTab(
         }
         ToggleRow("Metronome During Record", "Keep click playing automatically when recording", io.metronomeInRecord) {
             onUpdate(false) { it.copy(metronomeInRecord = !it.metronomeInRecord) }
+        }
+    }
+
+    SettingsCard("MIC SYNC OFFSET (LATENCY)") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Align", fontSize = 10.sp, color = TextSecondary, modifier = Modifier.width(50.dp))
+            HorizontalGrooveSlider(
+                value = io.latencyOffsetMs.coerceIn(-150f, 150f),
+                valueRange = -150f..150f,
+                onValueChange = { ms -> onUpdate(false) { it.copy(latencyOffsetMs = ms) } },
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                String.format("%+.0f ms", io.latencyOffsetMs),
+                fontSize = 10.5.sp,
+                color = AccentAmber,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(58.dp)
+            )
         }
     }
 
@@ -645,7 +671,7 @@ private fun UserInterfaceTab(
         }
     }
 
-    SettingsCard("EMERALD LUXURY WORKSPACE INFO") {
+    SettingsCard("WORKSPACE INFO") {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -656,7 +682,7 @@ private fun UserInterfaceTab(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Theme: Emerald Luxury", fontSize = 10.sp, color = AccentGoldBright, fontWeight = FontWeight.Bold)
+            Text("Theme: Dark Studio Pro", fontSize = 10.sp, color = AccentGoldBright, fontWeight = FontWeight.Bold)
             Text("Mode: ${currentMode.label}", fontSize = 10.sp, color = AccentGreen, fontWeight = FontWeight.Bold)
             Text("Density: ${(currentMode.scaleFactor * 100).toInt()}%", fontSize = 10.sp, color = LcdText)
         }

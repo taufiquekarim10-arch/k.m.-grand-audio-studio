@@ -397,6 +397,87 @@ object SmartStudioDsp {
         return bestKey to bestScale
     }
 
+    /**
+     * Finds the best instrumental/beat track (by name or non-selected longest track)
+     * and estimates its musical key & scale using pitch-class histogram matching.
+     */
+    fun detectBeatKeyAndScale(tracks: List<StudioTrack>, vocalTrackId: String? = null): Triple<Int, MusicalScale, String>? {
+        val beatKeywords = listOf("beat", "inst", "drum", "bass", "piano", "guitar", "music", "track")
+        val withClips = tracks.filter { !it.muted && it.clips.isNotEmpty() }
+        if (withClips.isEmpty()) return null
+        val beatTrack = withClips.firstOrNull { tr ->
+            tr.id != vocalTrackId && beatKeywords.any { kw -> tr.name.lowercase().contains(kw) }
+        } ?: withClips
+            .filter { it.id != vocalTrackId }
+            .maxByOrNull { tr -> tr.clips.sumOf { it.durationSec } }
+            ?: withClips.firstOrNull()
+            ?: return null
+        val (root, scale) = detectKeyAndScale(listOf(beatTrack), preferredTrackId = beatTrack.id)
+        return Triple(root, scale, beatTrack.name)
+    }
+
+    /**
+     * Estimates track tempo (BPM, 60..180) from onset energy envelope autocorrelation.
+     * Returns null when the clip is too short or lacks a rhythmic pulse.
+     */
+    fun detectBpm(samples: FloatArray, sampleRate: Int): Int? {
+        if (samples.size < sampleRate * 3) return null
+        val hop = (sampleRate / 100).coerceAtLeast(128) // ~10ms energy frames
+        val maxSamples = minOf(samples.size, sampleRate * 45)
+        val frames = maxSamples / hop
+        if (frames < 300) return null
+
+        val env = FloatArray(frames)
+        var prevEnergy = 0f
+        var maxOnset = 0f
+        for (f in 0 until frames) {
+            val base = f * hop
+            var e = 0f
+            val end = minOf(base + hop, maxSamples)
+            var i = base
+            while (i < end) {
+                val s = samples[i]
+                e += s * s
+                i += 2
+            }
+            val rms = sqrt(e / ((end - base) / 2).coerceAtLeast(1))
+            val onset = (rms - prevEnergy).coerceAtLeast(0f)
+            env[f] = onset
+            if (onset > maxOnset) maxOnset = onset
+            prevEnergy = rms
+        }
+        if (maxOnset < 0.01f) return null
+
+        // Autocorrelate over BPM range 68..176 (at ~100 frames/sec)
+        val minLag = (100.0 * 60.0 / 176.0).toInt().coerceAtLeast(25)
+        val maxLag = (100.0 * 60.0 / 68.0).toInt().coerceAtMost(frames / 2)
+        var bestLag = -1
+        var bestCorr = 0f
+        var sumTotal = 0f
+        for (lag in minLag..maxLag) {
+            var corr = 0f
+            var i = 0
+            val lim = frames - lag
+            while (i < lim) {
+                corr += env[i] * env[i + lag]
+                i++
+            }
+            sumTotal += corr
+            if (corr > bestCorr) {
+                bestCorr = corr
+                bestLag = lag
+            }
+        }
+        val avgCorr = sumTotal / (maxLag - minLag + 1).coerceAtLeast(1)
+        if (bestLag <= 0 || bestCorr < avgCorr * 1.25f) return null
+
+        val rawBpm = 60.0 * (sampleRate.toDouble() / hop.toDouble()) / bestLag.toDouble()
+        var bpm = rawBpm
+        while (bpm < 78.0) bpm *= 2.0
+        while (bpm > 164.0) bpm *= 0.5
+        return kotlin.math.round(bpm).toInt().coerceIn(60, 180)
+    }
+
     private fun detectFramePitchHz(pcm: FloatArray, start: Int, win: Int, sr: Int): Float {
         var rms = 0f
         for (i in 0 until win) {

@@ -49,7 +49,7 @@ fun GrandShimmerLuxuryFaceplate(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF031F18))
+            .background(Color.Transparent)
             .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
@@ -70,15 +70,22 @@ fun GrandShimmerLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandShimmerLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(
                     Brush.verticalGradient(
                         listOf(Color(0xFFF1EBF8), Color(0xFFE5EFF8), Color(0xFFDDE7F2))
                     )
                 )
+                
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -258,6 +265,7 @@ fun GrandShimmerLuxuryFaceplate(
                 onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) }
             )
         }
+        }
     }
 }
 
@@ -287,7 +295,7 @@ fun GrandTremoloLuxuryFaceplate(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF021611))
+            .background(Color.Transparent)
             .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
@@ -308,11 +316,18 @@ fun GrandTremoloLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandTremoloLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.verticalGradient(listOf(Color(0xFF042219), Color(0xFF02150E), Color(0xFF010D08))))
+                
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -469,6 +484,7 @@ fun GrandTremoloLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Tremolo", allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -497,7 +513,7 @@ fun GrandPingPongDelayLuxuryFaceplate(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF021611))
+            .background(Color.Transparent)
             .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
@@ -518,11 +534,18 @@ fun GrandPingPongDelayLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandPingPongDelayLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.horizontalGradient(listOf(Color(0xFF3E300C), Color(0xFF142731), Color(0xFF0A2E4D))))
+                
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -617,6 +640,7 @@ fun GrandPingPongDelayLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Ping Pong", allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -644,7 +668,7 @@ fun GrandDiffusionLuxuryFaceplate(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF021611))
+            .background(Color.Transparent)
             .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
@@ -665,11 +689,18 @@ fun GrandDiffusionLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandDiffusionLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.verticalGradient(listOf(Color(0xFFE7EEF2), Color(0xFFD5DFE6), Color(0xFFC8D4DC))))
+                
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -756,6 +787,7 @@ fun GrandDiffusionLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Diffusion", darkText = true, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -780,7 +812,7 @@ fun GrandReeverbLuxuryFaceplate(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF021611))
+            .background(Color.Transparent)
             .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
@@ -801,11 +833,18 @@ fun GrandReeverbLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandReeverbLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.verticalGradient(listOf(Color(0xFF072B21), Color(0xFF0E3D2F), Color(0xFF062018))))
+                
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -912,6 +951,7 @@ fun GrandReeverbLuxuryFaceplate(
                 }
             }
         }
+        }
     }
 }
 
@@ -940,7 +980,7 @@ fun GrandFlangerLuxuryFaceplate(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF021611))
+            .background(Color.Transparent)
             .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
@@ -961,11 +1001,18 @@ fun GrandFlangerLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandFlangerLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.linearGradient(listOf(Color(0xFF280B3D), Color(0xFF101B46), Color(0xFF082E3A))))
+                
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1057,6 +1104,7 @@ fun GrandFlangerLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Flanger", allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -1085,7 +1133,7 @@ fun GrandPhilterLuxuryFaceplate(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF021611))
+            .background(Color.Transparent)
             .border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
@@ -1106,11 +1154,18 @@ fun GrandPhilterLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandPhilterLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.linearGradient(listOf(Color(0xFF280B42), Color(0xFF14132E), Color(0xFF0D2E1C))))
+                
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1183,6 +1238,7 @@ fun GrandPhilterLuxuryFaceplate(
             }
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Philter", allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
+        }
         }
     }
 }

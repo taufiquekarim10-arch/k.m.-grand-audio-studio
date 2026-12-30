@@ -154,28 +154,45 @@ fun RotaryKnob(
                             style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
                         )
 
-                        // Brushed metallic dial body
+                        // Brushed rose-gold / copper-champagne metallic dial body (Image 3/4)
                         val capR = r - 20.dp.toPx()
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF3E4658), Color(0xFF1A202D), Color(0xFF0E1118)),
-                                center = Offset(center.x - capR * 0.25f, center.y - capR * 0.25f),
-                                radius = capR * 1.35f
+                                colors = listOf(accentColor.copy(alpha = 0.28f), Color.Transparent),
+                                center = center,
+                                radius = r * 1.02f
+                            ),
+                            radius = r * 1.02f,
+                            center = center
+                        )
+                        drawCircle(
+                            brush = Brush.linearGradient(
+                                colors = listOf(Color(0xFFFFF4E3), Color(0xFFE5A467), Color(0xFF9E5A27), Color(0xFFFFE8C8)),
+                                start = Offset(center.x - capR, center.y - capR),
+                                end = Offset(center.x + capR, center.y + capR)
                             ),
                             radius = capR,
                             center = center
                         )
+                        val faceR = capR * 0.85f
                         drawCircle(
-                            color = Color(0xFF566075),
-                            radius = capR,
-                            center = center,
-                            style = Stroke(width = 1.5.dp.toPx())
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFFFECCF), Color(0xFFE09556), Color(0xFF9D5322)),
+                                center = Offset(center.x - faceR * 0.25f, center.y - faceR * 0.25f),
+                                radius = faceR * 1.35f
+                            ),
+                            radius = faceR,
+                            center = center
                         )
-
-                        // Inner bevel ring
                         drawCircle(
-                            color = accentColor.copy(alpha = 0.28f),
-                            radius = capR - 8.dp.toPx(),
+                            color = Color(0xFFFFF5E0).copy(alpha = 0.82f),
+                            radius = faceR,
+                            center = center,
+                            style = Stroke(width = 1.4.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color(0xFF6B3614).copy(alpha = 0.45f),
+                            radius = faceR * 0.78f,
                             center = center,
                             style = Stroke(width = 1.dp.toPx())
                         )
@@ -183,14 +200,16 @@ fun RotaryKnob(
                         // Crisp glowing indicator needle
                         val angleRad = Math.toRadians((startDeg + norm * totalSweep).toDouble())
                         val p1 = Offset(
-                            center.x + cos(angleRad).toFloat() * (capR * 0.42f),
-                            center.y + sin(angleRad).toFloat() * (capR * 0.42f)
+                            center.x + cos(angleRad).toFloat() * (faceR * 0.44f),
+                            center.y + sin(angleRad).toFloat() * (faceR * 0.44f)
                         )
                         val p2 = Offset(
-                            center.x + cos(angleRad).toFloat() * (capR - 4.dp.toPx()),
-                            center.y + sin(angleRad).toFloat() * (capR - 4.dp.toPx())
+                            center.x + cos(angleRad).toFloat() * (faceR - 3.dp.toPx()),
+                            center.y + sin(angleRad).toFloat() * (faceR - 3.dp.toPx())
                         )
-                        drawLine(accentColor, p1, p2, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(Color(0xFF4A2208), p1, p2, strokeWidth = 4.2.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(Color(0xFFFFF5DC), p1, p2, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                        drawCircle(accentColor, radius = 2.6.dp.toPx(), center = p2)
                     }
 
                     // Live value centered cleanly inside the dial
@@ -363,35 +382,69 @@ fun RotaryKnob(
                     style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
                 )
 
-                // Deep matte dark metallic cap
-                val capR = r - 7.5.dp.toPx()
+                // Soft outer luminous glow halo (Image 3 GTE & Image 4 GMFX)
                 drawCircle(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF343434), Color(0xFF1A1A1A)),
-                        startY = center.y - capR,
-                        endY = center.y + capR
+                    brush = Brush.radialGradient(
+                        colors = listOf(accentColor.copy(alpha = 0.30f), Color.Transparent),
+                        center = center,
+                        radius = r * 1.05f
+                    ),
+                    radius = r * 1.05f,
+                    center = center
+                )
+
+                // 3D Brushed Rose-Gold / Copper-Champagne Metallic Cycle Knob
+                val capR = r - 7.dp.toPx()
+                drawCircle(
+                    color = Color(0xFF4B280D).copy(alpha = 0.45f),
+                    radius = capR * 1.03f,
+                    center = Offset(center.x, center.y + 1.5.dp.toPx())
+                )
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFFFFF4E3), Color(0xFFE5A467), Color(0xFF9E5A27), Color(0xFFFFE8C8)),
+                        start = Offset(center.x - capR, center.y - capR),
+                        end = Offset(center.x + capR, center.y + capR)
                     ),
                     radius = capR,
                     center = center
                 )
+                val faceR = capR * 0.83f
                 drawCircle(
-                    color = Color(0xFF4D4D4D),
-                    radius = capR,
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFECCF), Color(0xFFE09556), Color(0xFFA25724)),
+                        center = Offset(center.x - faceR * 0.25f, center.y - faceR * 0.28f),
+                        radius = faceR * 1.38f
+                    ),
+                    radius = faceR,
+                    center = center
+                )
+                drawCircle(
+                    color = Color(0xFFFFF6E6).copy(alpha = 0.85f),
+                    radius = faceR,
                     center = center,
                     style = Stroke(width = 1.dp.toPx())
+                )
+                drawCircle(
+                    color = Color(0xFF7D431C).copy(alpha = 0.42f),
+                    radius = faceR * 0.76f,
+                    center = center,
+                    style = Stroke(width = 0.8.dp.toPx())
                 )
 
                 if (!showValueInside) {
                     val angleRad = Math.toRadians((startDeg + norm * totalSweep).toDouble())
                     val p1 = Offset(
-                        center.x + cos(angleRad).toFloat() * (capR * 0.35f),
-                        center.y + sin(angleRad).toFloat() * (capR * 0.35f)
+                        center.x + cos(angleRad).toFloat() * (faceR * 0.34f),
+                        center.y + sin(angleRad).toFloat() * (faceR * 0.34f)
                     )
                     val p2 = Offset(
-                        center.x + cos(angleRad).toFloat() * (capR - 2.dp.toPx()),
-                        center.y + sin(angleRad).toFloat() * (capR - 2.dp.toPx())
+                        center.x + cos(angleRad).toFloat() * (faceR * 0.90f),
+                        center.y + sin(angleRad).toFloat() * (faceR * 0.90f)
                     )
-                    drawLine(accentColor, p1, p2, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(Color(0xFF4A2208), p1, p2, strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(Color(0xFFFFF5DC), p1, p2, strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
+                    drawCircle(accentColor, radius = 1.6.dp.toPx(), center = p2)
                 }
             }
             if (showValueInside) {
@@ -513,24 +566,62 @@ fun HorizontalGrooveSlider(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val pad = 10.dp.toPx()
                 val cy = size.height / 2f
+                val trackH = 4.5.dp.toPx()
                 val trackW = (size.width - pad * 2).coerceAtLeast(4f)
-                // Recessed slot
-                drawRoundRect(
-                    color = BevelDark,
-                    topLeft = Offset(pad, cy - 3.dp.toPx()),
-                    size = Size(trackW, 6.dp.toPx()),
-                    cornerRadius = CornerRadius(3.dp.toPx())
-                )
-                drawLine(Color(0xFF4F4F4F), Offset(pad, cy + 3.dp.toPx()), Offset(pad + trackW, cy + 3.dp.toPx()), 1.dp.toPx())
-                // Round silver thumb
                 val tx = pad + norm * trackW
-                drawCircle(Color(0xFF0A0A0A), radius = 8.5.dp.toPx(), center = Offset(tx, cy + 1.dp.toPx()))
+                // Dark emerald recessed slot + gold hairline border (Image 2 Grand Gate)
+                drawRoundRect(
+                    color = Color(0xFF0A241C),
+                    topLeft = Offset(pad, cy - trackH / 2f),
+                    size = Size(trackW, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f)
+                )
+                drawRoundRect(
+                    color = Color(0xFFD9B25F).copy(alpha = 0.28f),
+                    topLeft = Offset(pad, cy - trackH / 2f),
+                    size = Size(trackW, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f),
+                    style = Stroke(0.8f)
+                )
+                // Luminous warm gold active bar + soft halo
+                val fillW = (tx - pad).coerceAtLeast(0f)
+                if (fillW > 1f) {
+                    drawRoundRect(
+                        color = AccentGoldBright.copy(alpha = 0.30f),
+                        topLeft = Offset(pad, cy - trackH * 0.95f),
+                        size = Size(fillW, trackH * 1.9f),
+                        cornerRadius = CornerRadius(trackH)
+                    )
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(listOf(Color(0xFFA8731E), Color(0xFFEFC15D), Color(0xFFFFF2B8))),
+                        topLeft = Offset(pad, cy - trackH / 2f),
+                        size = Size(fillW, trackH),
+                        cornerRadius = CornerRadius(trackH / 2f)
+                    )
+                }
+                // Gold-ringed obsidian/deep-emerald jewel circular thumb
+                val tr = 7.2.dp.toPx()
+                drawCircle(AccentGoldBright.copy(alpha = 0.26f), radius = tr + 3.dp.toPx(), center = Offset(tx, cy))
+                drawCircle(Color.Black.copy(alpha = 0.5f), radius = tr + 1.dp.toPx(), center = Offset(tx, cy + 1.dp.toPx()))
                 drawCircle(
-                    brush = Brush.verticalGradient(listOf(Color(0xFFE0E0E0), Color(0xFF949494))),
-                    radius = 7.5.dp.toPx(),
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFFFFF3C6), Color(0xFFE2AF4B), Color(0xFF8F5E17), Color(0xFFFFE598)),
+                        start = Offset(tx - tr, cy - tr),
+                        end = Offset(tx + tr, cy + tr)
+                    ),
+                    radius = tr,
                     center = Offset(tx, cy)
                 )
-                drawCircle(Color(0xFF3A3A3A), radius = 2.5.dp.toPx(), center = Offset(tx, cy))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF1F7A60), Color(0xFF0A261E), Color(0xFF030D0A)),
+                        center = Offset(tx - tr * 0.2f, cy - tr * 0.2f),
+                        radius = tr * 0.9f
+                    ),
+                    radius = tr * 0.64f,
+                    center = Offset(tx, cy)
+                )
+                drawCircle(Color(0xFFFFF5D4).copy(alpha = 0.72f), radius = tr * 0.22f, center = Offset(tx - tr * 0.18f, cy - tr * 0.18f))
             }
         }
         if (leftLabel.isNotEmpty() || rightLabel.isNotEmpty()) {
@@ -620,46 +711,60 @@ fun VerticalHardwareFader(
                 drawLine(col, Offset(cx + tickInner, ty), Offset(cx + tickOuter, ty), 1.dp.toPx())
             }
 
-            // Metallic 3D ribbed silver fader cap
+            // Brushed Copper / Terracotta-Amber Rectangular 3D Hardware Fader Cap (matching Image 1 GGE!)
             val thumbY = topPad + (1f - norm) * trackH
             val capW = if (compact) 21.dp.toPx() else 28.dp.toPx()
             val capH = if (compact) 28.dp.toPx() else 34.dp.toPx()
+            val capLeft = cx - capW / 2f
             val capTop = thumbY - capH / 2f
-            // Drop shadow
+            val capR = 3.5.dp.toPx()
+            // Warm drop shadow
             drawRoundRect(
-                color = Color.Black.copy(alpha = 0.55f),
-                topLeft = Offset(cx - capW / 2f + 1.dp.toPx(), capTop + 3.dp.toPx()),
+                color = Color(0xFF421C06).copy(alpha = 0.50f),
+                topLeft = Offset(capLeft + 1.dp.toPx(), capTop + 3.dp.toPx()),
                 size = Size(capW, capH),
-                cornerRadius = CornerRadius(3.dp.toPx())
+                cornerRadius = CornerRadius(capR)
             )
+            // Brushed terracotta-copper metallic 3D body
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFFD0D4D8), Color(0xFF7D8287), Color(0xFFE6E9EC), Color(0xFF8B9096)),
+                    colors = listOf(Color(0xFFFFDDB0), Color(0xFFF29A49), Color(0xFFD66A22), Color(0xFF9F4410), Color(0xFFE3833A)),
                     startY = capTop,
                     endY = capTop + capH
                 ),
-                topLeft = Offset(cx - capW / 2f, capTop),
+                topLeft = Offset(capLeft, capTop),
                 size = Size(capW, capH),
-                cornerRadius = CornerRadius(2.dp.toPx())
+                cornerRadius = CornerRadius(capR)
             )
-            // Center dark ridge groove
+            drawRoundRect(
+                color = Color(0xFF6B2A07),
+                topLeft = Offset(capLeft, capTop),
+                size = Size(capW, capH),
+                cornerRadius = CornerRadius(capR),
+                style = Stroke(1.3.dp.toPx())
+            )
+            // Specular top bevel glint
             drawLine(
-                color = Color(0xFF222222),
-                start = Offset(cx - capW / 2f + 1.dp.toPx(), thumbY),
-                end = Offset(cx + capW / 2f - 1.dp.toPx(), thumbY),
-                strokeWidth = 2.6.dp.toPx()
+                color = Color(0xFFFFF3DC).copy(alpha = 0.85f),
+                start = Offset(capLeft + 2.dp.toPx(), capTop + 1.5.dp.toPx()),
+                end = Offset(capLeft + capW - 2.dp.toPx(), capTop + 1.5.dp.toPx()),
+                strokeWidth = 1.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            // Recessed horizontal center grip notch (shadow + cream highlight)
+            drawLine(
+                color = Color(0xFF5A2104),
+                start = Offset(capLeft + 2.dp.toPx(), thumbY - 0.5.dp.toPx()),
+                end = Offset(capLeft + capW - 2.dp.toPx(), thumbY - 0.5.dp.toPx()),
+                strokeWidth = 2.4.dp.toPx(),
+                cap = StrokeCap.Round
             )
             drawLine(
-                color = Color(0xFF555555),
-                start = Offset(cx - capW / 2f + 2.dp.toPx(), capTop + 5.dp.toPx()),
-                end = Offset(cx + capW / 2f - 2.dp.toPx(), capTop + 5.dp.toPx()),
-                strokeWidth = 1.dp.toPx()
-            )
-            drawLine(
-                color = Color(0xFF555555),
-                start = Offset(cx - capW / 2f + 2.dp.toPx(), capTop + capH - 5.dp.toPx()),
-                end = Offset(cx + capW / 2f - 2.dp.toPx(), capTop + capH - 5.dp.toPx()),
-                strokeWidth = 1.dp.toPx()
+                color = Color(0xFFFFF3DA),
+                start = Offset(capLeft + 2.5.dp.toPx(), thumbY + 1.2.dp.toPx()),
+                end = Offset(capLeft + capW - 2.5.dp.toPx(), thumbY + 1.2.dp.toPx()),
+                strokeWidth = 1.2.dp.toPx(),
+                cap = StrokeCap.Round
             )
         }
         // dB scale labels along right edge of fader

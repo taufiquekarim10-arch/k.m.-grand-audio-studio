@@ -48,7 +48,7 @@ fun GrandVintageLuxuryFaceplate(
     }
 
     Row(
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF021611)).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Transparent).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND VINTAGE",
@@ -61,8 +61,14 @@ fun GrandVintageLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandVintageLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFFEAD9BA), Color(0xFFDCC49B), Color(0xFFCDB184)))).padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFFEAD9BA), Color(0xFFDCC49B), Color(0xFFCDB184)))).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -129,6 +135,7 @@ fun GrandVintageLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Vintage", darkText = true, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -154,7 +161,7 @@ fun GrandFilterLuxuryFaceplate(
     }
 
     Row(
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF021611)).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Transparent).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND FILTER",
@@ -167,8 +174,14 @@ fun GrandFilterLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandFilterLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF141414), Color(0xFF0C0C0E), Color(0xFF181409)))).padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF141414), Color(0xFF0C0C0E), Color(0xFF181409)))).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -244,6 +257,7 @@ fun GrandFilterLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Filter", allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -270,7 +284,7 @@ fun GrandDriverLuxuryFaceplate(
     }
 
     Row(
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF021611)).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Transparent).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND DRIVER",
@@ -283,8 +297,14 @@ fun GrandDriverLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandDriverLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF2B090C), Color(0xFF471016), Color(0xFF1A0608)))).padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF2B090C), Color(0xFF471016), Color(0xFF1A0608)))).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -357,6 +377,7 @@ fun GrandDriverLuxuryFaceplate(
                 EmeraldHorizontalMeter(level = outLevel, label = "MASTER")
             }
         }
+        }
     }
 }
 
@@ -379,7 +400,7 @@ fun GrandGainLuxuryFaceplate(
     }
 
     Row(
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF021611)).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Transparent).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND GAIN",
@@ -392,8 +413,14 @@ fun GrandGainLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandGainLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFFFCFAF5), Color(0xFFF0E9DC), Color(0xFFE6DCC8)))).padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFFFCFAF5), Color(0xFFF0E9DC), Color(0xFFE6DCC8)))).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -424,6 +451,7 @@ fun GrandGainLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Gain", darkText = true, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -447,7 +475,7 @@ fun GrandPeakProtectorLuxuryFaceplate(
     }
 
     Row(
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF021611)).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Transparent).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
             brandTitle = "PEAK GUARD",
@@ -460,8 +488,14 @@ fun GrandPeakProtectorLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandPeakProtectorLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF072B21), Color(0xFF0B3D2F), Color(0xFF041C16)))).padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF072B21), Color(0xFF0B3D2F), Color(0xFF041C16)))).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -530,6 +564,7 @@ fun GrandPeakProtectorLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "Grand Peak Protector", allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -554,7 +589,7 @@ fun GrandLouderLuxuryFaceplate(
     }
 
     Row(
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF021611)).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Transparent).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND LOUDER",
@@ -567,8 +602,14 @@ fun GrandLouderLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandLouderLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF472706), Color(0xFF6B3909), Color(0xFF2B1504)))).padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF472706), Color(0xFF6B3909), Color(0xFF2B1504)))).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -623,6 +664,7 @@ fun GrandLouderLuxuryFaceplate(
                 }
             }
         }
+        }
     }
 }
 
@@ -646,7 +688,7 @@ fun GrandBassyLuxuryFaceplate(
     }
 
     Row(
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFF021611)).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Transparent).border(1.2.dp, GoldBorderBrush, RoundedCornerShape(8.dp))
     ) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND BASSY",
@@ -659,8 +701,14 @@ fun GrandBassyLuxuryFaceplate(
             },
             modifier = Modifier.width(128.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandBassyLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF061633), Color(0xFF0A2457), Color(0xFF040E21)))).padding(horizontal = 8.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF061633), Color(0xFF0A2457), Color(0xFF040E21)))).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -728,6 +776,7 @@ fun GrandBassyLuxuryFaceplate(
                     LuxuryTogglePill(lbl, selPreset == idx, { selPreset = idx }, activeBrush = Brush.horizontalGradient(listOf(cobalt, gold)))
                 }
             }
+        }
         }
     }
 }

@@ -44,7 +44,7 @@ fun GrandReverbLuxuryFaceplate(
         EmeraldPresetItem("Gold Plate", "Silky Vocal"),
         EmeraldPresetItem("Arena Stadium", "Epic • Shimmer")
     )
-    Row(modifier = modifier.fillMaxSize().background(SapphireDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND REVERB",
             brandSubtitle = "CATHEDRAL ENGINE",
@@ -64,11 +64,18 @@ fun GrandReverbLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandReverbLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Box(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.radialGradient(listOf(SapphireMid, SapphireDeep), radius = 780f))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
@@ -161,6 +168,7 @@ fun GrandReverbLuxuryFaceplate(
                 }
             }
         }
+        }
     }
 }
 
@@ -184,7 +192,7 @@ fun GrandDelayLuxuryFaceplate(
         EmeraldPresetItem("Dub Wash", "Deep Echo"),
         EmeraldPresetItem("Vocal Duck", "Smart Clean")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND DELAY",
             brandSubtitle = "TEMPO SYNC ENGINE",
@@ -204,11 +212,18 @@ fun GrandDelayLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandDelayLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Box(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.radialGradient(listOf(Color(0xFF0E4B3A), Color(0xFF041C16)), radius = 780f))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
@@ -317,6 +332,7 @@ fun GrandDelayLuxuryFaceplate(
                 }
             }
         }
+        }
     }
 }
 
@@ -332,7 +348,7 @@ fun GrandGateLuxuryFaceplate(
 ) {
     val threshNorm = ((p.thresholdDb + 72f) / 72f).coerceIn(0f, 1f)
     val gateOpen = outLevel > threshNorm * 0.6f
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND GATE",
             brandSubtitle = "SILENCE PRECISION",
@@ -355,11 +371,18 @@ fun GrandGateLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandGateLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.verticalGradient(listOf(Color(0xFF0B1915), Color(0xFF040D0B))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -433,6 +456,7 @@ fun GrandGateLuxuryFaceplate(
                 }
             }
         }
+        }
     }
 }
 
@@ -457,7 +481,7 @@ fun GrandStereoLuxuryFaceplate(
 ) {
     var monoCheck by remember { mutableStateOf(false) }
     val corr = if (monoCheck) 1.00f else (1.0f - (p.highWidth - 0.5f) * 0.28f).coerceIn(0.45f, 0.99f)
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND STEREO",
             brandSubtitle = "SOUNDSTAGE IMAGER",
@@ -480,11 +504,18 @@ fun GrandStereoLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandStereoLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.verticalGradient(listOf(Color(0xFF0A2E25), Color(0xFF031712))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -550,6 +581,7 @@ fun GrandStereoLuxuryFaceplate(
                 LuxuryDialKnob("OUTPUT", p.outputGain, 0.2f..1.8f, { onChange(p.copy(outputGain = it)) }, "${(p.outputGain * 100).toInt()}%", size = 38.dp, ringColor = AccentGoldBright)
             }
         }
+        }
     }
 }
 
@@ -565,7 +597,7 @@ fun GrandChorusLuxuryFaceplate(
 ) {
     var modeIdx by remember { mutableIntStateOf(0) }
     val types = listOf("DIMENSION", "ENSEMBLE", "WIDE POP", "TAPE", "GOSPEL", "STEREO")
-    Row(modifier = modifier.fillMaxSize().background(Color(0xFF031918))) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND CHORUS",
             brandSubtitle = "ENSEMBLE STAGE",
@@ -589,11 +621,18 @@ fun GrandChorusLuxuryFaceplate(
             },
             modifier = Modifier.width(122.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandChorusLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = true,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.verticalGradient(listOf(Color(0xFF083530), Color(0xFF031716))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -672,6 +711,7 @@ fun GrandChorusLuxuryFaceplate(
                     LuxuryTogglePill(lbl, modeIdx == i, { modeIdx = i })
                 }
             }
+        }
         }
     }
 }

@@ -489,27 +489,37 @@ fun BrushedVerticalFader(
                     size = Size(4.dp.toPx(), usableH),
                     cornerRadius = CornerRadius(2f, 2f)
                 )
-                // Brushed aluminum fader cap
+                // Brushed copper / terracotta-amber 3D rectangular fader cap (Image 1 GGE)
                 val capY = topPad + (1f - frac) * usableH
-                val capW = 24.dp.toPx()
-                val capH = 26.dp.toPx()
+                val capW = 22.dp.toPx()
+                val capH = 28.dp.toPx()
+                val capLeft = cx - capW / 2f
+                val capTop = capY - capH / 2f
                 drawRoundRect(
-                    color = Color.Black.copy(alpha = 0.55f),
-                    topLeft = Offset(cx - capW / 2f + 1.dp.toPx(), capY - capH / 2f + 2.dp.toPx()),
+                    color = Color(0xFF421C06).copy(alpha = 0.50f),
+                    topLeft = Offset(capLeft + 1.dp.toPx(), capTop + 2.5.dp.toPx()),
                     size = Size(capW, capH),
-                    cornerRadius = CornerRadius(3f, 3f)
+                    cornerRadius = CornerRadius(3.5.dp.toPx())
                 )
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        listOf(Color(0xFF9CA3AF), Color(0xFFF3F4F6), Color(0xFF6B7280), Color(0xFFE5E7EB), Color(0xFF4B5563)),
-                        startY = capY - capH / 2f,
-                        endY = capY + capH / 2f
+                        listOf(Color(0xFFFFDDB0), Color(0xFFF29A49), Color(0xFFD66A22), Color(0xFF9F4410), Color(0xFFE3833A)),
+                        startY = capTop,
+                        endY = capTop + capH
                     ),
-                    topLeft = Offset(cx - capW / 2f, capY - capH / 2f),
+                    topLeft = Offset(capLeft, capTop),
                     size = Size(capW, capH),
-                    cornerRadius = CornerRadius(3f, 3f)
+                    cornerRadius = CornerRadius(3.5.dp.toPx())
                 )
-                drawLine(Color(0xFF111827), Offset(cx - capW / 2f, capY), Offset(cx + capW / 2f, capY), 2.dp.toPx())
+                drawRoundRect(
+                    color = Color(0xFF6B2A07),
+                    topLeft = Offset(capLeft, capTop),
+                    size = Size(capW, capH),
+                    cornerRadius = CornerRadius(3.5.dp.toPx()),
+                    style = Stroke(1.2.dp.toPx())
+                )
+                drawLine(Color(0xFF5A2104), Offset(capLeft + 2.dp.toPx(), capY - 0.5.dp.toPx()), Offset(capLeft + capW - 2.dp.toPx(), capY - 0.5.dp.toPx()), 2.2.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(Color(0xFFFFF3DA), Offset(capLeft + 2.5.dp.toPx(), capY + 1.1.dp.toPx()), Offset(capLeft + capW - 2.5.dp.toPx(), capY + 1.1.dp.toPx()), 1.2.dp.toPx(), cap = StrokeCap.Round)
             }
         }
         Text(label, fontSize = 9.sp, color = Color(0xFFAEB4BE), maxLines = 1)
@@ -579,28 +589,60 @@ fun BrushedHorizontalSlider(
                         val th = if (i % 4 == 0) 5.dp.toPx() else 2.5.dp.toPx()
                         drawLine(Color(0xFF6B7280), Offset(tx, cy - 8.dp.toPx() - th), Offset(tx, cy - 8.dp.toPx()), 1.dp.toPx())
                     }
-                    // Dark track groove
-                    drawRoundRect(
-                        color = Color(0xFF0A0C10),
-                        topLeft = Offset(pad, cy - 2.dp.toPx()),
-                        size = Size(usableW, 4.dp.toPx()),
-                        cornerRadius = CornerRadius(2f, 2f)
-                    )
-                    // Brushed metal horizontal cap
+                    // Dark emerald recessed track groove + glowing gold bar (Image 2 Grand Gate)
+                    val trackH = 4.5.dp.toPx()
                     val capX = pad + frac * usableW
-                    val capW = 24.dp.toPx()
-                    val capH = 15.dp.toPx()
                     drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(Color(0xFF6B7280), Color(0xFFF3F4F6), Color(0xFF4B5563), Color(0xFFE5E7EB), Color(0xFF6B7280)),
-                            startX = capX - capW / 2f,
-                            endX = capX + capW / 2f
-                        ),
-                        topLeft = Offset(capX - capW / 2f, cy - capH / 2f),
-                        size = Size(capW, capH),
-                        cornerRadius = CornerRadius(2.5f, 2.5f)
+                        color = Color(0xFF0A241C),
+                        topLeft = Offset(pad, cy - trackH / 2f),
+                        size = Size(usableW, trackH),
+                        cornerRadius = CornerRadius(trackH / 2f)
                     )
-                    drawLine(Color(0xFF111827), Offset(capX, cy - capH / 2f), Offset(capX, cy + capH / 2f), 1.8.dp.toPx())
+                    drawRoundRect(
+                        color = Color(0xFFD9B25F).copy(alpha = 0.28f),
+                        topLeft = Offset(pad, cy - trackH / 2f),
+                        size = Size(usableW, trackH),
+                        cornerRadius = CornerRadius(trackH / 2f),
+                        style = Stroke(0.8f)
+                    )
+                    val fillW = (capX - pad).coerceAtLeast(0f)
+                    if (fillW > 1f) {
+                        drawRoundRect(
+                            color = Color(0xFFFFEEB8).copy(alpha = 0.28f),
+                            topLeft = Offset(pad, cy - trackH * 0.95f),
+                            size = Size(fillW, trackH * 1.9f),
+                            cornerRadius = CornerRadius(trackH)
+                        )
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(listOf(Color(0xFFA8731E), Color(0xFFEFC15D), Color(0xFFFFF2B8))),
+                            topLeft = Offset(pad, cy - trackH / 2f),
+                            size = Size(fillW, trackH),
+                            cornerRadius = CornerRadius(trackH / 2f)
+                        )
+                    }
+                    // Gold-ringed obsidian/deep-emerald jewel circular thumb
+                    val tr = 6.8.dp.toPx()
+                    drawCircle(Color(0xFFFFEEB8).copy(alpha = 0.26f), radius = tr + 2.8.dp.toPx(), center = Offset(capX, cy))
+                    drawCircle(Color.Black.copy(alpha = 0.48f), radius = tr + 1.dp.toPx(), center = Offset(capX, cy + 1.dp.toPx()))
+                    drawCircle(
+                        brush = Brush.linearGradient(
+                            listOf(Color(0xFFFFF3C6), Color(0xFFE2AF4B), Color(0xFF8F5E17), Color(0xFFFFE598)),
+                            start = Offset(capX - tr, cy - tr),
+                            end = Offset(capX + tr, cy + tr)
+                        ),
+                        radius = tr,
+                        center = Offset(capX, cy)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFF1F7A60), Color(0xFF0A261E), Color(0xFF030D0A)),
+                            center = Offset(capX - tr * 0.2f, cy - tr * 0.2f),
+                            radius = tr * 0.9f
+                        ),
+                        radius = tr * 0.64f,
+                        center = Offset(capX, cy)
+                    )
+                    drawCircle(Color(0xFFFFF5D4).copy(alpha = 0.72f), radius = tr * 0.22f, center = Offset(capX - tr * 0.18f, cy - tr * 0.18f))
                 }
             }
         }

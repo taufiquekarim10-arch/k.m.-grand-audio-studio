@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,9 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,9 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.audio.ProjectSummary
-import com.example.ui.components.EmeraldMarbleSurface
-import com.example.ui.components.GoldBorderBrush
-import com.example.ui.components.GoldButtonBrush
 import com.example.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -51,18 +44,15 @@ data class StudioTemplateSpec(
 )
 
 val QUICK_STUDIO_TEMPLATES = listOf(
-    StudioTemplateSpec("vocal_booth", "Vocal Booth", 116, "NEW", R.drawable.tpl_vocal_booth, "tpl_vocal_booth"),
+    StudioTemplateSpec("vocal_booth", "Vocal Booth", 116, "VOC", R.drawable.tpl_vocal_booth, "tpl_vocal_booth"),
     StudioTemplateSpec("bongo_afrobeat", "Bongo Afrobeat", 104, "HOT", R.drawable.tpl_bongo_afrobeat, "tpl_bongo_afrobeat"),
     StudioTemplateSpec("trap_hiphop", "Trap Hip-Hop", 140, "PRO", R.drawable.tpl_trap_hiphop, "tpl_trap_hiphop"),
     StudioTemplateSpec("live_acoustic", "Live Acoustic", 92, "WARM", R.drawable.tpl_live_acoustic, "tpl_live_acoustic"),
-    StudioTemplateSpec("podcast", "Podcast", 100, "NEW", R.drawable.tpl_podcast, "tpl_podcast")
+    StudioTemplateSpec("podcast", "Podcast", 100, "TALK", R.drawable.tpl_podcast, "tpl_podcast")
 )
 
 /**
- * Emerald Luxury Edition Launcher Hub matching the user's exact layout:
- * - Gold laurel "B" crest header + Resume Studio + PRO badge
- * - 3 prominent cards: NEW | OPEN RECENT | BROWSE
- * - Quick Studio Templates strip with 5 real photo cards & View All dialog
+ * Best Classic Music Pro — Project Hub (dark matte charcoal #1A1E24 + vivid orange #F57518 + gold crown).
  */
 @Composable
 fun LauncherHubView(
@@ -72,282 +62,151 @@ fun LauncherHubView(
     onOpenRecent: () -> Unit,
     onOpenProjectById: (String) -> Unit,
     onDeleteProjectById: (String) -> Unit,
+    onDuplicateProjectById: (String) -> Unit = {},
+    onRenameProjectById: (String, String) -> Unit = { _, _ -> },
     onDismissToCurrent: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showBrowse by remember { mutableStateOf(false) }
-    var showAllTemplates by remember { mutableStateOf(false) }
+    var renameProjectTarget by remember { mutableStateOf<ProjectSummary?>(null) }
+    var renameProjectInput by remember { mutableStateOf("") }
 
-    EmeraldMarbleSurface(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF1A1E24))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Top Header Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF171A1F))
+                .border(1.dp, Color(0xFF363D47), RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                CrownGlyph(
+                    color = Color(0xFFF5A623),
+                    modifier = Modifier.size(22.dp)
+                )
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Best Classic ", fontFamily = SpaceGroteskFont, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextPrimary)
+                        Text("Music Pro", fontFamily = SpaceGroteskFont, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = AccentAmber)
+                    }
+                    Text("PROJECT HUB  •  $lastProjectName", fontFamily = JetBrainsMonoFont, fontSize = 7.5.sp, color = TextMuted)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Brush.horizontalGradient(listOf(Color(0xFFE65D0E), Color(0xFFF57518))))
+                    .border(0.8.dp, Color(0xFFFFA54F), RoundedCornerShape(6.dp))
+                    .clickable(onClick = onDismissToCurrent)
+                    .padding(horizontal = 14.dp)
+                    .testTag("hub_resume_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Text("Open Studio", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+
+        // Action Row: New | Open Recent | Saved Projects
+        Row(
+            modifier = Modifier
+                .weight(0.40f)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HubActionCard("New Project", "Start empty multitrack session", Icons.Filled.Add, true, "hub_new_btn", Modifier.weight(1f).fillMaxHeight()) {
+                onNewProject("Untitled", 120)
+            }
+            HubActionCard("Open Recent", recentProjects.firstOrNull()?.name ?: "Continue last session", Icons.Filled.History, false, "hub_recent_btn", Modifier.weight(1f).fillMaxHeight()) {
+                onOpenRecent()
+            }
+            HubActionCard("Saved (${recentProjects.size})", "Browse & manage saved projects", Icons.Filled.FolderOpen, false, "hub_browse_btn", Modifier.weight(1f).fillMaxHeight()) {
+                showBrowse = true
+            }
+        }
+
+        // Templates Section
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .weight(0.60f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF22272E))
+                .border(1.dp, Color(0xFF363D47), RoundedCornerShape(8.dp))
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Top Royal-Gold Brand Bar
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(AccentAmber))
+                Text("PROJECT TEMPLATES", fontFamily = SpaceGroteskFont, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary, letterSpacing = 0.7.sp)
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.hub_brand_crest),
-                        contentDescription = "Best Classic Music Pro Crest",
-                        contentScale = ContentScale.Crop,
+                QUICK_STUDIO_TEMPLATES.forEach { tpl ->
+                    Column(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .border(1.4.dp, GoldBorderBrush, CircleShape)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Text(
-                            text = "BEST CLASSIC",
-                            fontFamily = PlayfairDisplayFont,
-                            fontSize = 18.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AccentGoldBright,
-                            letterSpacing = 1.2.sp
-                        )
-                        Text(
-                            text = "MUSIC PRO",
-                            fontFamily = PlayfairDisplayFont,
-                            fontSize = 16.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AccentAmber,
-                            letterSpacing = 1.4.sp
-                        )
-                        Text(
-                            text = "STUDIO  •  COMPOSE  •  CREATE",
-                            fontFamily = SpaceGroteskFont,
-                            fontSize = 7.2.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextSecondary.copy(alpha = 0.85f),
-                            letterSpacing = 1.5.sp
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Resume Studio Pill
-                    Row(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xCC062B22))
-                            .border(1.dp, GoldBorderBrush, RoundedCornerShape(50))
-                            .clickable(onClick = onDismissToCurrent)
-                            .padding(horizontal = 12.dp)
-                            .testTag("hub_resume_btn"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .width(150.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF252A31))
+                            .border(0.9.dp, Color(0xFF363D47), RoundedCornerShape(6.dp))
+                            .clickable { onNewProject(tpl.title, tpl.bpm) }
+                            .testTag(tpl.tag)
                     ) {
-                        Box(
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            Image(
+                                painter = painterResource(tpl.imageRes),
+                                contentDescription = tpl.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Text(
+                                text = tpl.badge,
+                                fontSize = 6.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(5.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(AccentAmber)
+                                    .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                            )
+                        }
+                        Row(
                             modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .border(1.dp, AccentAmber, CircleShape),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .background(Color(0xFF1A1E24))
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                tint = AccentGoldBright,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                        Text(
-                            text = "Resume Studio",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
-                            maxLines = 1
-                        )
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = AccentAmber,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-
-                    // PRO Badge Circle
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xCC0A382C))
-                            .border(1.dp, AccentGoldBright, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Filled.WorkspacePremium,
-                                contentDescription = "Pro Edition",
-                                tint = AccentGoldBright,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text("PRO", fontSize = 6.sp, fontWeight = FontWeight.Bold, color = AccentGoldBright)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tpl.title, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${tpl.bpm} BPM", fontFamily = JetBrainsMonoFont, fontSize = 7.4.sp, color = AccentAmber)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(13.dp))
                         }
                     }
-
-                    // Browse shortcut icon
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xCC062B22))
-                            .border(1.dp, BevelBorder.copy(alpha = 0.6f), CircleShape)
-                            .clickable { showBrowse = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.FolderOpen,
-                            contentDescription = "Browse Saved Projects",
-                            tint = AccentAmber,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            // Middle 3 Wide Emerald-Gold Glass Action Cards: NEW | OPEN RECENT | BROWSE
-            Row(
-                modifier = Modifier
-                    .weight(0.46f)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                HubWideActionCard(
-                    title = "NEW",
-                    subtitle = "Create a new studio project",
-                    badge = "NEW",
-                    icon = Icons.Filled.Add,
-                    showArrow = false,
-                    tag = "hub_new_btn",
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    onClick = { onNewProject("New Project", 116) }
-                )
-                HubWideActionCard(
-                    title = "OPEN RECENT",
-                    subtitle = recentProjects.firstOrNull()?.name ?: "Continue your recent sessions",
-                    badge = null,
-                    icon = Icons.Filled.History,
-                    showArrow = true,
-                    tag = "hub_recent_btn",
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    onClick = onOpenRecent
-                )
-                HubWideActionCard(
-                    title = "BROWSE",
-                    subtitle = "Explore templates, sounds & ${recentProjects.size} saved",
-                    badge = null,
-                    icon = Icons.Filled.SavedSearch,
-                    showArrow = true,
-                    tag = "hub_browse_btn",
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    onClick = { showBrowse = true }
-                )
-            }
-
-            // Quick Studio Templates Header + 5 Photo Cards
-            Column(
-                modifier = Modifier
-                    .weight(0.54f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            tint = AccentGoldBright,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "QUICK STUDIO TEMPLATES",
-                            fontFamily = PlayfairDisplayFont,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AccentGoldBright,
-                            letterSpacing = 1.2.sp
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable { showAllTemplates = true }
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text("View All", fontSize = 10.5.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "View All Templates",
-                            tint = AccentAmber,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
-
-                // 5 equal-width photo cards on wide landscape screens (scrollable on narrow phones)
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    QUICK_STUDIO_TEMPLATES.forEach { tpl ->
-                        HubTemplatePhotoCard(
-                            template = tpl,
-                            modifier = Modifier
-                                .width(152.dp)
-                                .fillMaxHeight(),
-                            onClick = { onNewProject(tpl.title, tpl.bpm) }
-                        )
-                    }
-                }
-
-                // Luxury Footer Strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "PREMIUM SOUND  •  CLASSIC QUALITY  •  ENDLESS CREATIVITY",
-                        fontFamily = SpaceGroteskFont,
-                        fontSize = 6.8.sp,
-                        letterSpacing = 1.1.sp,
-                        color = TextMuted
-                    )
-                    Text(
-                        text = "EMERALD LUXURY COLLECTION",
-                        fontFamily = SpaceGroteskFont,
-                        fontSize = 6.8.sp,
-                        letterSpacing = 1.1.sp,
-                        color = AccentAmber.copy(alpha = 0.8f)
-                    )
                 }
             }
         }
@@ -356,61 +215,43 @@ fun LauncherHubView(
     if (showBrowse) {
         AlertDialog(
             onDismissRequest = { showBrowse = false },
-            containerColor = ConsoleBase,
-            titleContentColor = AccentGoldBright,
-            title = {
-                Text(
-                    "Saved Projects (${recentProjects.size})",
-                    fontFamily = PlayfairDisplayFont,
-                    fontWeight = FontWeight.Bold
-                )
-            },
+            containerColor = Color(0xFF22272E),
+            titleContentColor = AccentAmber,
+            title = { Text("Saved Projects (${recentProjects.size})", fontWeight = FontWeight.Bold, fontSize = 14.sp) },
             text = {
                 if (recentProjects.isEmpty()) {
-                    Text(
-                        "No saved projects yet. Tap NEW or choose a Quick Studio Template to start recording!",
-                        color = TextSecondary
-                    )
+                    Text("No saved projects yet. Start a new project or pick a template.", color = TextSecondary, fontSize = 11.sp)
                 } else {
                     val fmt = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         recentProjects.take(10).forEach { proj ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(StripSurface)
-                                    .border(0.9.dp, AccentAmberSoft.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        showBrowse = false
-                                        onOpenProjectById(proj.id)
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(0xFF2B3139))
+                                    .border(0.8.dp, Color(0xFF3A424D), RoundedCornerShape(5.dp))
+                                    .clickable { showBrowse = false; onOpenProjectById(proj.id) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        proj.name,
-                                        color = TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        "${proj.trackCount} tracks • ${proj.bpm} BPM • ${fmt.format(Date(proj.updatedAtMs))}",
-                                        color = TextMuted,
-                                        fontSize = 9.5.sp
-                                    )
+                                    Text(proj.name, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${proj.trackCount} tracks • ${proj.bpm} BPM • ${fmt.format(Date(proj.updatedAtMs))}", color = TextMuted, fontSize = 8.5.sp)
+                                }
+                                IconButton(
+                                    onClick = {
+                                        renameProjectTarget = proj
+                                        renameProjectInput = proj.name
+                                    }
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = "Rename", tint = AccentCyan, modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(onClick = { onDuplicateProjectById(proj.id) }) {
+                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Duplicate", tint = AccentGoldBright, modifier = Modifier.size(16.dp))
                                 }
                                 IconButton(onClick = { onDeleteProjectById(proj.id) }) {
-                                    Icon(
-                                        Icons.Filled.DeleteOutline,
-                                        contentDescription = "Delete project",
-                                        tint = AccentRed,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = AccentRed, modifier = Modifier.size(17.dp))
                                 }
                             }
                         }
@@ -418,60 +259,43 @@ fun LauncherHubView(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showBrowse = false }) {
-                    Text("Close", color = AccentGoldBright, fontWeight = FontWeight.Bold)
-                }
+                TextButton(onClick = { showBrowse = false }) { Text("Close", color = AccentAmber, fontWeight = FontWeight.Bold) }
             }
         )
     }
 
-    if (showAllTemplates) {
+    renameProjectTarget?.let { target ->
         AlertDialog(
-            onDismissRequest = { showAllTemplates = false },
-            containerColor = ConsoleBase,
+            onDismissRequest = { renameProjectTarget = null },
+            containerColor = Color(0xFF22272E),
             titleContentColor = AccentGoldBright,
-            title = {
-                Text(
-                    "Quick Studio Templates",
-                    fontFamily = PlayfairDisplayFont,
-                    fontWeight = FontWeight.Bold
+            title = { Text("Rename Project", fontSize = 14.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = renameProjectInput,
+                    onValueChange = { if (it.length <= 26) renameProjectInput = it },
+                    singleLine = true,
+                    label = { Text("Project name", fontSize = 11.sp) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentAmber,
+                        unfocusedBorderColor = Color(0xFF4C5566),
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("rename_project_input")
                 )
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    QUICK_STUDIO_TEMPLATES.forEach { tpl ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(StripSurface)
-                                .border(0.9.dp, BevelBorder.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                                .clickable {
-                                    showAllTemplates = false
-                                    onNewProject(tpl.title, tpl.bpm)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(tpl.imageRes),
-                                contentDescription = tpl.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(width = 58.dp, height = 38.dp).clip(RoundedCornerShape(5.dp))
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(tpl.title, color = AccentGoldBright, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text("${tpl.bpm} BPM • Ready FX Chain", color = TextSecondary, fontSize = 9.5.sp)
-                            }
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(20.dp))
-                        }
-                    }
+            confirmButton = {
+                TextButton(onClick = {
+                    onRenameProjectById(target.id, renameProjectInput)
+                    renameProjectTarget = null
+                }) {
+                    Text("Save", color = AccentAmber, fontWeight = FontWeight.Bold)
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showAllTemplates = false }) {
-                    Text("Close", color = AccentGoldBright, fontWeight = FontWeight.Bold)
+            dismissButton = {
+                TextButton(onClick = { renameProjectTarget = null }) {
+                    Text("Cancel", color = TextSecondary)
                 }
             }
         )
@@ -479,225 +303,51 @@ fun LauncherHubView(
 }
 
 @Composable
-private fun HubWideActionCard(
+private fun HubActionCard(
     title: String,
     subtitle: String,
-    badge: String?,
     icon: ImageVector,
-    showArrow: Boolean,
+    highlighted: Boolean,
     tag: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Box(
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(
-                Brush.verticalGradient(listOf(Color(0xD80A4133), Color(0xEC031E17)))
+                if (highlighted) Brush.verticalGradient(listOf(Color(0xFF2E2219), Color(0xFF241B14)))
+                else Brush.verticalGradient(listOf(Color(0xFF2B3139), Color(0xFF23282F)))
             )
-            .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(14.dp))
+            .border(
+                width = if (highlighted) 1.2.dp else 1.dp,
+                color = if (highlighted) AccentAmber else Color(0xFF363D47),
+                shape = RoundedCornerShape(8.dp)
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .testTag(tag)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Subtle bottom decorative waveform bars
-        Canvas(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(22.dp)
-                .align(Alignment.BottomCenter)
+                .size(40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (highlighted) AccentAmber else Color(0xFF1A1E24))
+                .border(0.9.dp, if (highlighted) Color(0xFFFFA54F) else Color(0xFF424A56), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
         ) {
-            val count = 28
-            val step = size.width / count
-            for (i in 0 until count) {
-                val h = ((kotlin.math.sin(i * 0.72) * 0.4 + 0.52) * size.height).toFloat()
-                drawRoundRect(
-                    color = AccentAmber.copy(alpha = 0.14f),
-                    topLeft = Offset(i * step + 1f, size.height - h),
-                    size = Size((step * 0.48f).coerceAtLeast(2f), h),
-                    cornerRadius = CornerRadius(2f, 2f)
-                )
-            }
-        }
-
-        if (badge != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .clip(RoundedCornerShape(50))
-                    .background(GoldButtonBrush)
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text(badge, fontSize = 7.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1A1408))
-            }
-        }
-
-        Row(
-            modifier = Modifier.align(Alignment.CenterStart),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF062920))
-                    .border(1.6.dp, GoldBorderBrush, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = title, tint = AccentGoldBright, modifier = Modifier.size(26.dp))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    fontFamily = PlayfairDisplayFont,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AccentGoldBright,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 9.5.sp,
-                    color = TextSecondary,
-                    maxLines = 2,
-                    lineHeight = 12.sp,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        if (showArrow) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, AccentAmber.copy(alpha = 0.85f), CircleShape)
-                    .background(Color(0xFF05241C)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = AccentGoldBright,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HubTemplatePhotoCard(
-    template: StudioTemplateSpec,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF04221A))
-            .border(1.1.dp, GoldBorderBrush, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .testTag(template.tag)
-    ) {
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            Image(
-                painter = painterResource(template.imageRes),
-                contentDescription = template.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+            Icon(
+                icon,
+                contentDescription = title,
+                tint = if (highlighted) Color.White else AccentAmber,
+                modifier = Modifier.size(21.dp)
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(28.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF04221A))))
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(GoldButtonBrush)
-                    .border(0.75.dp, Color(0xFFFFEBB8), RoundedCornerShape(50))
-                    .padding(horizontal = 8.dp, vertical = 1.5.dp)
-            ) {
-                Text(
-                    text = template.badge,
-                    fontSize = 7.2.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF1A1408)
-                )
-            }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color(0xFF062C23), Color(0xFF031A14))))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = template.title.uppercase(),
-                    fontFamily = PlayfairDisplayFont,
-                    fontSize = 9.8.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AccentGoldBright,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "${template.bpm} BPM",
-                        fontFamily = JetBrainsMonoFont,
-                        fontSize = 8.sp,
-                        color = TextSecondary,
-                        maxLines = 1
-                    )
-                    MiniGoldWaveform()
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .border(1.1.dp, AccentGoldBright, CircleShape)
-                    .background(Color(0xFF062B22)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Filled.PlayArrow,
-                    contentDescription = "Start ${template.title}",
-                    tint = AccentGoldBright,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniGoldWaveform() {
-    Canvas(modifier = Modifier.width(24.dp).height(9.dp)) {
-        val bars = listOf(0.4f, 0.85f, 0.55f, 1.0f, 0.65f, 0.9f, 0.35f)
-        val step = size.width / bars.size
-        bars.forEachIndexed { i, amp ->
-            val h = amp * size.height
-            drawRoundRect(
-                color = AccentAmber,
-                topLeft = Offset(i * step, (size.height - h) / 2f),
-                size = Size((step * 0.55f).coerceAtLeast(1.5f), h),
-                cornerRadius = CornerRadius(1f, 1f)
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontFamily = SpaceGroteskFont, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
+            Text(subtitle, fontSize = 8.5.sp, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

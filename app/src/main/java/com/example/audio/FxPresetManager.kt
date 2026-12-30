@@ -402,6 +402,42 @@ object FxPresetManager {
         FxType.ONE_KNOB_WIDER -> oneKnobPresets("Angel Shine", "Bongo Glow", "Gospel Halo") { c, v -> c.copy(okWider = c.okWider.copy(enabled = true, amount = v)) }
         FxType.ONE_KNOB_SMOOTHER -> oneKnobPresets("Trim +2dB", "Boost +6dB", "Hot +10dB") { c, v -> c.copy(okSmoother = c.okSmoother.copy(enabled = true, amount = v)) }
         FxType.ONE_KNOB_PUMPER -> oneKnobPresets("Light Hype", "Ad-Lib Pop", "Crowd Bounce") { c, v -> c.copy(okPumper = c.okPumper.copy(enabled = true, amount = v)) }
+        FxType.FL_SOUNDGOODIZER -> listOf(
+            FactoryFxPreset("Mode A — Punch", "Bright & loud") { it.copy(flSoundgoodizer = SoundgoodizerParams(true, 0, 0.58f)) },
+            FactoryFxPreset("Mode B — Warm", "Deep sub warmth") { it.copy(flSoundgoodizer = SoundgoodizerParams(true, 1, 0.62f)) },
+            FactoryFxPreset("Mode C — Air", "Crisp sparkle") { it.copy(flSoundgoodizer = SoundgoodizerParams(true, 2, 0.52f)) },
+            FactoryFxPreset("Mode D — Glue", "Mid presence") { it.copy(flSoundgoodizer = SoundgoodizerParams(true, 3, 0.65f)) }
+        )
+        FxType.FL_GROSS_BEAT -> listOf(
+            FactoryFxPreset("Sidechain 4/4", "Classic pump") { it.copy(flGrossBeat = GrossBeatParams(true, 0, 1, 0f, 0.72f)) },
+            FactoryFxPreset("Trance Gate", "Rhythmic chop") { it.copy(flGrossBeat = GrossBeatParams(true, 0, 2, 0f, 0.85f)) },
+            FactoryFxPreset("1/4 Stutter", "Beat repeat") { it.copy(flGrossBeat = GrossBeatParams(true, 1, 0, 0.85f, 0f)) }
+        )
+        FxType.FL_TRANSIENT -> listOf(
+            FactoryFxPreset("Snap Attack", "Crisp drums") { it.copy(flTransient = TransientProcessorParams(true, 0.65f, -0.15f, 0.3f, 0.6f)) },
+            FactoryFxPreset("Lush Sustain", "Fuller body") { it.copy(flTransient = TransientProcessorParams(true, -0.15f, 0.65f, 0.2f, 0.5f)) }
+        )
+        FxType.FL_EFFECTOR -> listOf(
+            FactoryFxPreset("Filter Sweep", "Resonant XY") { it.copy(flEffector = EffectorParams(true, 4, 0.45f, 0.55f, 0.9f)) },
+            FactoryFxPreset("Lo-Fi Crush", "Gritty retro") { it.copy(flEffector = EffectorParams(true, 1, 0.55f, 0.62f, 0.8f)) },
+            FactoryFxPreset("Space Delay", "Echo throw") { it.copy(flEffector = EffectorParams(true, 5, 0.42f, 0.68f, 0.55f)) }
+        )
+        FxType.FL_BASS_BOOST -> listOf(
+            FactoryFxPreset("Sub 60Hz", "Deep cinema") { it.copy(flBassBoost = BassBoostParams(true, 60f, 7.5f)) },
+            FactoryFxPreset("Punch 95Hz", "Tight kick/bass") { it.copy(flBassBoost = BassBoostParams(true, 95f, 5.5f)) }
+        )
+        FxType.FL_SQUEEZE -> listOf(
+            FactoryFxPreset("8-Bit Console", "Retro crunch") { it.copy(flSqueeze = SqueezeParams(true, 0.55f, 0.65f, 0.3f, 0.85f)) },
+            FactoryFxPreset("Warm Grit", "Subtle texture") { it.copy(flSqueeze = SqueezeParams(true, 0.22f, 0.28f, 0.6f, 0.45f)) }
+        )
+        FxType.FL_FREQ_SPLITTER -> listOf(
+            FactoryFxPreset("Smiley V-Curve", "Low + Air lift") { it.copy(flFreqSplitter = FreqSplitterParams(true, 220f, 3800f, 3.0f, -1.5f, 3.0f)) },
+            FactoryFxPreset("Vocal Focus", "Clean mid forward") { it.copy(flFreqSplitter = FreqSplitterParams(true, 180f, 4200f, -2.5f, 2.5f, 1.5f)) }
+        )
+        FxType.FL_PANOMATIC -> listOf(
+            FactoryFxPreset("Slow Auto-Pan", "Smooth L/R") { it.copy(flPanOMatic = PanOMaticParams(true, 0f, 1f, 0.65f, 0.8f, 0, 0)) },
+            FactoryFxPreset("Pulse Trem", "Volume chop") { it.copy(flPanOMatic = PanOMaticParams(true, 0f, 1f, 0.75f, 4.0f, 2, 1)) }
+        )
         else -> listOf(
             FactoryFxPreset("Studio Default", "Clean starting tone") { it },
             FactoryFxPreset("Warm Vocal", "Rich body & silky air") { it.copy(grandEq = it.grandEq.copy(enabled = true, lowDb = 1.5f, airDb = 2.0f)) },
@@ -576,6 +612,14 @@ object FxPresetManager {
             FxType.ONE_KNOB_WIDER -> j.put("am", c.okWider.amount)
             FxType.ONE_KNOB_SMOOTHER -> j.put("am", c.okSmoother.amount)
             FxType.ONE_KNOB_PUMPER -> j.put("am", c.okPumper.amount)
+            FxType.FL_SOUNDGOODIZER -> with(c.flSoundgoodizer) { j.put("md", mode); j.put("am", amount) }
+            FxType.FL_GROSS_BEAT -> with(c.flGrossBeat) { j.put("ts", timeSlot); j.put("vs", volSlot); j.put("tm", timeMix); j.put("vm", volMix) }
+            FxType.FL_TRANSIENT -> with(c.flTransient) { j.put("at", attack); j.put("rl", release); j.put("dr", drive); j.put("sh", shape) }
+            FxType.FL_EFFECTOR -> with(c.flEffector) { j.put("md", mode); j.put("x", x); j.put("y", y); j.put("mx", mix) }
+            FxType.FL_BASS_BOOST -> with(c.flBassBoost) { j.put("fq", freqHz); j.put("am", amountDb) }
+            FxType.FL_SQUEEZE -> with(c.flSqueeze) { j.put("sq", squarize); j.put("bc", bitcrush); j.put("pr", preserve); j.put("mx", mix) }
+            FxType.FL_FREQ_SPLITTER -> with(c.flFreqSplitter) { j.put("lh", lowHz); j.put("hh", highHz); j.put("ld", lowDb); j.put("md", midDb); j.put("hd", highDb) }
+            FxType.FL_PANOMATIC -> with(c.flPanOMatic) { j.put("pn", pan); j.put("vl", vol); j.put("la", lfoAmt); j.put("sp", speedHz); j.put("sh", shape); j.put("tg", target) }
             else -> j.put("saved", true)
         }
         return j.toString()
@@ -733,6 +777,14 @@ object FxPresetManager {
         FxType.ONE_KNOB_WIDER -> c.copy(okWider = c.okWider.copy(enabled = true, amount = j.f("am", 0.5f)))
         FxType.ONE_KNOB_SMOOTHER -> c.copy(okSmoother = c.okSmoother.copy(enabled = true, amount = j.f("am", 0.5f)))
         FxType.ONE_KNOB_PUMPER -> c.copy(okPumper = c.okPumper.copy(enabled = true, amount = j.f("am", 0.5f)))
+        FxType.FL_SOUNDGOODIZER -> c.copy(flSoundgoodizer = SoundgoodizerParams(true, j.optInt("md", 0), j.f("am", 0.55f)))
+        FxType.FL_GROSS_BEAT -> c.copy(flGrossBeat = GrossBeatParams(true, j.optInt("ts", 0), j.optInt("vs", 1), j.f("tm", 0f), j.f("vm", 0.65f)))
+        FxType.FL_TRANSIENT -> c.copy(flTransient = TransientProcessorParams(true, j.f("at", 0.35f), j.f("rl", 0f), j.f("dr", 0.25f), j.f("sh", 0.5f)))
+        FxType.FL_EFFECTOR -> c.copy(flEffector = EffectorParams(true, j.optInt("md", 4), j.f("x", 0.62f), j.f("y", 0.38f), j.f("mx", 0.85f)))
+        FxType.FL_BASS_BOOST -> c.copy(flBassBoost = BassBoostParams(true, j.f("fq", 85f), j.f("am", 6f)))
+        FxType.FL_SQUEEZE -> c.copy(flSqueeze = SqueezeParams(true, j.f("sq", 0.35f), j.f("bc", 0.25f), j.f("pr", 0.45f), j.f("mx", 0.7f)))
+        FxType.FL_FREQ_SPLITTER -> c.copy(flFreqSplitter = FreqSplitterParams(true, j.f("lh", 240f), j.f("hh", 3600f), j.f("ld", 1.5f), j.f("md", 0f), j.f("hd", 1.5f)))
+        FxType.FL_PANOMATIC -> c.copy(flPanOMatic = PanOMaticParams(true, j.f("pn", 0f), j.f("vl", 1f), j.f("la", 0.55f), j.f("sp", 1.8f), j.optInt("sh", 0), j.optInt("tg", 0)))
         else -> c
     }
 }

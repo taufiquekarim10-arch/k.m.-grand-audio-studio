@@ -1,12 +1,21 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -50,69 +59,58 @@ fun EmeraldMarbleSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
-        modifier = modifier.background(
-            Brush.linearGradient(
-                colors = listOf(Color(0xFF021611), Color(0xFF073126), Color(0xFF031B15))
-            )
-        )
+        modifier = modifier.background(Color(0xFF282D33))
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            // Soft luminous emerald nebula glows
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF147258).copy(alpha = 0.28f), Color.Transparent),
-                    center = Offset(w * 0.25f, h * 0.18f),
-                    radius = w * 0.48f
-                ),
-                radius = w * 0.48f,
-                center = Offset(w * 0.25f, h * 0.18f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF30363E),
+                        Color(0xFF282D33),
+                        Color(0xFF22262B)
+                    )
+                )
             )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFD6AC58).copy(alpha = 0.10f), Color.Transparent),
-                    center = Offset(w * 0.78f, h * 0.72f),
-                    radius = w * 0.42f
-                ),
-                radius = w * 0.42f,
-                center = Offset(w * 0.78f, h * 0.72f)
+            // Subtle FL Desktop matte brushed panel sheen
+            drawLine(
+                color = Color(0x14FFFFFF),
+                start = Offset(0f, 1f),
+                end = Offset(w, 1f),
+                strokeWidth = 1f
             )
-            // Subtle luxury diagonal marble veins
-            val vein1 = Path().apply {
-                moveTo(0f, h * 0.65f)
-                cubicTo(w * 0.28f, h * 0.42f, w * 0.56f, h * 0.20f, w, h * 0.08f)
-            }
-            val vein2 = Path().apply {
-                moveTo(w * 0.12f, h)
-                cubicTo(w * 0.44f, h * 0.72f, w * 0.68f, h * 0.45f, w * 0.94f, 0f)
-            }
-            val vein3 = Path().apply {
-                moveTo(0f, h * 0.18f)
-                cubicTo(w * 0.35f, h * 0.32f, w * 0.60f, h * 0.85f, w, h * 0.78f)
-            }
-            drawPath(vein1, color = Color(0xFF39A988).copy(alpha = 0.14f), style = Stroke(2.4f))
-            drawPath(vein2, color = Color(0xFFE7C272).copy(alpha = 0.10f), style = Stroke(1.6f))
-            drawPath(vein3, color = Color(0xFF287D64).copy(alpha = 0.12f), style = Stroke(1.8f))
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x14FF8C24), Color.Transparent),
+                    center = Offset(w * 0.5f, h * 0.12f),
+                    radius = w * 0.55f
+                ),
+                size = Size(w, h)
+            )
         }
         content()
     }
 }
 
 val GoldBorderBrush = Brush.linearGradient(
-    colors = listOf(Color(0xFFF6DCA0), Color(0xFFC29542), Color(0xFFF0D28C), Color(0xFF8C6523))
+    colors = listOf(Color(0xFF6B7683), Color(0xFF454E58), Color(0xFF5D6773), Color(0xFF313840))
 )
 
 val GoldButtonBrush = Brush.verticalGradient(
-    colors = listOf(Color(0xFFF7E0A3), Color(0xFFD5A64E), Color(0xFFB3822F))
+    colors = listOf(Color(0xFFFFA547), Color(0xFFEB7D1C), Color(0xFFC9600E))
 )
 
 val IvoryFaceplateBrush = Brush.verticalGradient(
     colors = listOf(Color(0xFFFBF7EF), Color(0xFFF2E9D8), Color(0xFFE8DAC2))
 )
 
+val IvoryFaceplateVeilBrush = Brush.verticalGradient(
+    colors = listOf(Color(0x8CFBF7EF), Color(0x78F2E9D8), Color(0x88E8DAC2))
+)
+
 /**
- * Metallic gold luxury pill button matching the Emerald Luxury Edition screenshots.
+ * FL Studio Desktop beveled tangerine orange action button.
  */
 @Composable
 fun LuxuryGoldButton(
@@ -125,9 +123,9 @@ fun LuxuryGoldButton(
     Box(
         modifier = modifier
             .heightIn(min = height)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(GoldButtonBrush)
-            .border(1.dp, Color(0xFFFFEBB8), RoundedCornerShape(8.dp))
+            .border(1.dp, Color(0xFFFFC280), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
@@ -137,7 +135,7 @@ fun LuxuryGoldButton(
             fontFamily = SpaceGroteskFont,
             fontWeight = FontWeight.Bold,
             fontSize = fontSize.sp,
-            color = Color(0xFF1A1408),
+            color = Color(0xFF1A1106),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -194,344 +192,469 @@ fun EmeraldPluginSidebar(
     var newPresetName by remember { mutableStateOf("") }
     var sidebarSection by remember { mutableIntStateOf(0) } // 0 = Factory, 1 = My Presets
 
-    Column(
+    var factoryExpanded by remember { mutableStateOf(true) }
+    var drawerExpanded by remember(controller?.fxType) { mutableStateOf(false) }
+
+    val activeBrush = Brush.horizontalGradient(
+        listOf(Color(0xFFFF9830), Color(0xFFE06E12))
+    )
+    val darkCardBrush = Brush.horizontalGradient(
+        listOf(Color(0xFF343B43), Color(0xFF2B3138))
+    )
+
+    if (!drawerExpanded) {
+        Column(
+            modifier = Modifier
+                .width(18.dp)
+                .fillMaxHeight()
+                .background(Brush.verticalGradient(listOf(Color(0xFF30363D), Color(0xFF23282E))))
+                .border(0.8.dp, Color(0xFF4B5560))
+                .clickable { drawerExpanded = true }
+                .padding(vertical = 6.dp)
+                .testTag("fx_presets_drawer_toggle"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = "Open Presets",
+                tint = Color(0xFFFF9830),
+                modifier = Modifier.size(13.dp)
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                "PRESETS".forEach { ch ->
+                    Text(
+                        text = ch.toString(),
+                        fontFamily = SpaceGroteskFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 6.2.sp,
+                        lineHeight = 7.sp,
+                        color = Color(0xFFC5CFD8)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF8C24))
+            )
+        }
+    } else {
+    Box(
         modifier = modifier
+            .width(128.dp)
             .fillMaxHeight()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF03231B), Color(0xFF06362B), Color(0xFF021A14))
+                    listOf(Color(0xFF2D333A), Color(0xFF262B31), Color(0xFF20252A))
                 )
             )
-            .border(width = 1.dp, brush = GoldBorderBrush, shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp))
-            .padding(horizontal = 7.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .border(width = 1.dp, color = Color(0xFF47505B), shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp))
+            .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp))
     ) {
-        // Crowned Emerald Crest Emblem
-        Canvas(modifier = Modifier.size(32.dp)) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val gem = Path().apply {
-                moveTo(cx, cy - 12f)
-                lineTo(cx + 10f, cy - 4f)
-                lineTo(cx + 6.5f, cy + 11f)
-                lineTo(cx - 6.5f, cy + 11f)
-                lineTo(cx - 10f, cy - 4f)
-                close()
-            }
-            drawCircle(
-                brush = Brush.radialGradient(listOf(Color(0xFF2BF28A).copy(alpha = 0.45f), Color.Transparent)),
-                radius = 17f,
-                center = Offset(cx, cy)
-            )
-            drawPath(
-                gem,
-                brush = Brush.linearGradient(listOf(Color(0xFF6FFFB8), Color(0xFF0B9E5C), Color(0xFF044D2C)))
-            )
-            drawPath(gem, brush = GoldBorderBrush, style = Stroke(2.2f))
-        }
-        Text(
-            text = brandTitle,
-            fontFamily = PlayfairDisplayFont,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.5.sp,
-            color = AccentGoldBright,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = brandSubtitle,
-            fontFamily = SpaceGroteskFont,
-            fontSize = 6.8.sp,
-            letterSpacing = 0.7.sp,
-            color = AccentAmber.copy(alpha = 0.85f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(Modifier.height(5.dp))
-
-        // LIST / BROWS tabs
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(22.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color(0xFF021611))
-                .border(0.75.dp, AccentAmberSoft.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                .fillMaxSize()
+                .padding(horizontal = 5.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.Start
         ) {
-            Box(
+            // Clean FL Studio Desktop browser header (no crest, crisp orange dot + title)
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(if (sidebarSection == 0) GoldButtonBrush else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
-                    .clickable { sidebarSection = 0 },
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFF3A424B))
+                    .border(0.7.dp, Color(0xFF535E6A), RoundedCornerShape(3.dp))
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    "LIST",
-                    fontFamily = SpaceGroteskFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 7.8.sp,
-                    color = if (sidebarSection == 0) Color(0xFF1A1408) else AccentAmber
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF8C24))
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(if (sidebarSection == 1) GoldButtonBrush else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
-                    .clickable {
-                        if (controller != null) sidebarSection = 1
-                        else (onSwitchListBrowse)?.invoke()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    if (controller != null) "MINE (${userPresets.size})" else "BROWS",
-                    fontFamily = SpaceGroteskFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 7.4.sp,
-                    color = if (sidebarSection == 1) Color(0xFF1A1408) else AccentAmber,
-                    maxLines = 1
-                )
-            }
-        }
-
-        Spacer(Modifier.height(5.dp))
-
-        // Section Header + Real "+ Save" Button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = if (sidebarSection == 0) "★ Factory" else "★ My Presets",
-                fontFamily = SpaceGroteskFont,
-                fontWeight = FontWeight.Bold,
-                fontSize = 8.2.sp,
-                color = AccentGoldBright,
-                maxLines = 1
-            )
-            if (controller != null) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = brandTitle,
+                        fontFamily = SpaceGroteskFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.6.sp,
+                        lineHeight = 9.5.sp,
+                        color = Color(0xFFEDF1F5),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = brandSubtitle,
+                        fontFamily = InterFont,
+                        fontSize = 5.8.sp,
+                        letterSpacing = 0.4.sp,
+                        color = Color(0xFFFFB45C),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(GoldButtonBrush)
-                        .border(0.75.dp, Color(0xFFFFEBB8), RoundedCornerShape(4.dp))
-                        .clickable {
-                            newPresetName = "${controller.fxType.shortName} ${userPresets.size + 1}"
-                            showSaveDialog = true
-                        }
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
-                        .testTag("fx_save_preset_btn"),
+                        .size(16.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF292E34))
+                        .clickable { drawerExpanded = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("‹", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF9830))
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            // Compact FL Browser tabs: PRESETS / MY
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFF1A1E22))
+                    .border(0.8.dp, Color(0xFF47505B), RoundedCornerShape(3.dp))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(
+                            if (sidebarSection == 0) activeBrush
+                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                        )
+                        .clickable { sidebarSection = 0 },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "+ SAVE",
+                        "PRESETS",
                         fontFamily = SpaceGroteskFont,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 6.8.sp,
-                        color = Color(0xFF1A1408),
+                        fontSize = 6.5.sp,
+                        letterSpacing = 0.3.sp,
+                        color = if (sidebarSection == 0) Color(0xFF191005) else TextSecondary,
+                        maxLines = 1
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .fillMaxHeight()
+                        .background(
+                            if (sidebarSection == 1) activeBrush
+                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                        )
+                        .clickable {
+                            if (controller != null) sidebarSection = 1
+                            else (onSwitchListBrowse)?.invoke()
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FolderOpen,
+                        contentDescription = null,
+                        tint = if (sidebarSection == 1) Color(0xFF191005) else AccentAmber,
+                        modifier = Modifier.size(9.dp)
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        "USER",
+                        fontFamily = SpaceGroteskFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 6.5.sp,
+                        color = if (sidebarSection == 1) Color(0xFF191005) else TextSecondary,
                         maxLines = 1
                     )
                 }
             }
-        }
-        Spacer(Modifier.height(4.dp))
 
-        // Scrollable Preset Cards (Real Factory Presets OR Saved My Presets)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (sidebarSection == 0) {
-                val itemsToShow = if (controller != null && factoryPresets.isNotEmpty()) {
-                    factoryPresets.map { EmeraldPresetItem(it.name, it.subtitle) }
-                } else {
-                    presets
-                }
-                itemsToShow.forEachIndexed { idx, p ->
-                    val selected = activeUserId == null && idx == activeFactoryIdx
+            Spacer(Modifier.height(3.dp))
+
+            // Factory Presets folder row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(2.dp))
+                    .border(0.6.dp, Color(0xFF47505B), RoundedCornerShape(2.dp))
+                    .background(Color(0xFF31373E))
+                    .clickable {
+                        sidebarSection = 0
+                        factoryExpanded = !factoryExpanded
+                    }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Factory",
+                    fontFamily = SpaceGroteskFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 7.4.sp,
+                    color = TextPrimary,
+                    maxLines = 1
+                )
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = AccentAmber,
+                    modifier = Modifier.size(11.dp)
+                )
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            // User presets + crisp save button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(2.dp))
+                    .border(0.6.dp, Color(0xFF47505B), RoundedCornerShape(2.dp))
+                    .background(Color(0xFF31373E))
+                    .clickable { sidebarSection = 1 }
+                    .padding(start = 4.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Saved (${userPresets.size})",
+                    fontFamily = SpaceGroteskFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 7.2.sp,
+                    color = TextSecondary,
+                    maxLines = 1
+                )
+                if (controller != null) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                if (selected) Brush.horizontalGradient(listOf(Color(0xFFE7C272), Color(0xFFC29542)))
-                                else Brush.horizontalGradient(listOf(Color(0xFF093E31), Color(0xFF052820)))
-                            )
-                            .border(
-                                0.85.dp,
-                                if (selected) Color(0xFFFFEBB8) else AccentAmberSoft.copy(alpha = 0.45f),
-                                RoundedCornerShape(6.dp)
-                            )
+                            .size(15.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color(0xFF424A53))
+                            .border(0.8.dp, AccentAmber, RoundedCornerShape(2.dp))
                             .clickable {
-                                activeFactoryIdx = idx
-                                activeUserId = null
-                                if (controller != null && idx < factoryPresets.size) {
-                                    controller.onUpdateFx(factoryPresets[idx].apply)
-                                }
-                                onSelectPreset(idx)
-                            }
-                            .padding(horizontal = 6.dp, vertical = 4.5.dp)
-                            .testTag("fx_factory_preset_$idx")
-                    ) {
-                        Column {
-                            Text(
-                                text = p.title,
-                                fontFamily = SpaceGroteskFont,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                color = if (selected) Color(0xFF1A1408) else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = p.subtitle,
-                                fontFamily = InterFont,
-                                fontSize = 7.2.sp,
-                                color = if (selected) Color(0xFF3B2D10) else TextSecondary.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            } else if (controller != null) {
-                if (userPresets.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF052820))
-                            .border(0.75.dp, AccentAmberSoft.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                            .clickable {
-                                newPresetName = "${controller.fxType.shortName} 1"
+                                newPresetName = "${controller.fxType.shortName} ${userPresets.size + 1}"
                                 showSaveDialog = true
                             }
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                            .testTag("fx_save_preset_btn"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "No saved presets",
-                            fontSize = 8.5.sp,
-                            color = TextSecondary,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            "Tap + SAVE above",
-                            fontSize = 7.2.sp,
-                            color = AccentAmber,
-                            maxLines = 1
+                            text = "+",
+                            fontSize = 10.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentAmber
                         )
                     }
-                } else {
-                    userPresets.forEach { up ->
-                        val selected = activeUserId == up.id
+                }
+            }
+
+            Spacer(Modifier.height(3.dp))
+
+            // Scrollable FL Studio Browser Preset Rows
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.5.dp)
+            ) {
+                if (sidebarSection == 0 && factoryExpanded) {
+                    val itemsToShow = if (controller != null && factoryPresets.isNotEmpty()) {
+                        factoryPresets.map { EmeraldPresetItem(it.name, it.subtitle) }
+                    } else {
+                        presets
+                    }
+                    itemsToShow.forEachIndexed { idx, p ->
+                        val selected = activeUserId == null && idx == activeFactoryIdx
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (selected) Brush.horizontalGradient(listOf(Color(0xFFE7C272), Color(0xFFC29542)))
-                                    else Brush.horizontalGradient(listOf(Color(0xFF0C4838), Color(0xFF062C23)))
-                                )
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (selected) activeBrush else darkCardBrush)
                                 .border(
-                                    0.85.dp,
-                                    if (selected) Color(0xFFFFEBB8) else AccentGreen.copy(alpha = 0.45f),
-                                    RoundedCornerShape(6.dp)
+                                    width = if (selected) 1.dp else 0.7.dp,
+                                    color = if (selected) Color(0xFFFFC580) else Color(0xFF464F5A),
+                                    shape = RoundedCornerShape(3.dp)
                                 )
                                 .clickable {
-                                    activeUserId = up.id
-                                    activeFactoryIdx = -1
-                                    controller.onUpdateFx { chain ->
-                                        FxPresetManager.applyUserPreset(controller.fxType, up, chain)
+                                    activeFactoryIdx = idx
+                                    activeUserId = null
+                                    if (controller != null && idx < factoryPresets.size) {
+                                        controller.onUpdateFx(factoryPresets[idx].apply)
                                     }
+                                    onSelectPreset(idx)
                                 }
-                                .padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                .padding(horizontal = 4.dp, vertical = 3.5.dp)
+                                .testTag("fx_factory_preset_$idx"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = up.name,
+                                    text = p.title,
                                     fontFamily = SpaceGroteskFont,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 8.8.sp,
-                                    color = if (selected) Color(0xFF1A1408) else TextPrimary,
+                                    fontSize = 7.6.sp,
+                                    lineHeight = 8.5.sp,
+                                    color = if (selected) Color(0xFF1A1105) else TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Saved • Custom",
+                                    text = p.subtitle,
                                     fontFamily = InterFont,
-                                    fontSize = 6.8.sp,
-                                    color = if (selected) Color(0xFF3B2D10) else AccentGreen.copy(alpha = 0.85f),
-                                    maxLines = 1
+                                    fontSize = 6.2.sp,
+                                    lineHeight = 7.sp,
+                                    color = if (selected) Color(0xFF3E260A) else TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = "×",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) Color(0xFF5A1A14) else AccentRed,
-                                modifier = Modifier
-                                    .clickable {
-                                        userPresets = FxPresetManager.deleteUserPreset(context, controller.fxType, up.id)
-                                        if (activeUserId == up.id) activeUserId = null
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            Icon(
+                                imageVector = Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = if (selected) Color(0xFF2D1905) else AccentAmber.copy(alpha = 0.8f),
+                                modifier = Modifier.size(10.dp)
                             )
+                        }
+                    }
+                } else if (controller != null) {
+                    if (userPresets.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(darkCardBrush)
+                                .border(0.75.dp, Color(0x88C79F4F), RoundedCornerShape(4.dp))
+                                .clickable {
+                                    newPresetName = "${controller.fxType.shortName} 1"
+                                    showSaveDialog = true
+                                }
+                                .padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                "No saved presets",
+                                fontSize = 8.sp,
+                                color = Color(0xFFE7D3A3),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                "Tap + to save yours",
+                                fontSize = 6.8.sp,
+                                color = AccentGoldBright,
+                                maxLines = 1
+                            )
+                        }
+                    } else {
+                        userPresets.forEach { up ->
+                            val selected = activeUserId == up.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(if (selected) activeBrush else darkCardBrush)
+                                    .border(
+                                        width = if (selected) 1.dp else 0.7.dp,
+                                        color = if (selected) Color(0xFFFFC580) else AccentGreen.copy(alpha = 0.65f),
+                                        shape = RoundedCornerShape(3.dp)
+                                    )
+                                    .clickable {
+                                        activeUserId = up.id
+                                        activeFactoryIdx = -1
+                                        controller.onUpdateFx { chain ->
+                                            FxPresetManager.applyUserPreset(controller.fxType, up, chain)
+                                        }
+                                    }
+                                    .padding(start = 4.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = up.name,
+                                        fontFamily = SpaceGroteskFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 7.6.sp,
+                                        color = if (selected) Color(0xFF1A1105) else TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "User",
+                                        fontFamily = InterFont,
+                                        fontSize = 6.2.sp,
+                                        color = if (selected) Color(0xFF3E260A) else AccentGreen,
+                                        maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    text = "×",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color(0xFF5A1A14) else AccentRed,
+                                    modifier = Modifier
+                                        .clickable {
+                                            userPresets = FxPresetManager.deleteUserPreset(context, controller.fxType, up.id)
+                                            if (activeUserId == up.id) activeUserId = null
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(3.dp))
-        // Bottom Luxury Badge (tappable to jump to FX Browser if provided)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(5.dp))
-                .background(Color(0xFF04221B))
-                .border(0.75.dp, AccentAmberSoft.copy(alpha = 0.6f), RoundedCornerShape(5.dp))
-                .clickable(enabled = onSwitchListBrowse != null || controller?.onOpenBrowser != null) {
-                    (controller?.onOpenBrowser ?: onSwitchListBrowse)?.invoke()
-                }
-                .padding(horizontal = 5.dp, vertical = 3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "EMERALD LUXURY",
-                fontFamily = SpaceGroteskFont,
-                fontWeight = FontWeight.Bold,
-                fontSize = 6.8.sp,
-                letterSpacing = 0.6.sp,
-                color = AccentAmber,
-                maxLines = 1
-            )
+            Spacer(Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF20252A))
+                    .clickable(enabled = onSwitchListBrowse != null || controller?.onOpenBrowser != null) {
+                        (controller?.onOpenBrowser ?: onSwitchListBrowse)?.invoke()
+                    }
+                    .padding(vertical = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "ALL FX BROWSER",
+                    fontFamily = SpaceGroteskFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 6.sp,
+                    letterSpacing = 0.5.sp,
+                    color = AccentAmber,
+                    maxLines = 1
+                )
+            }
         }
+    }
     }
 
     if (showSaveDialog && controller != null) {
         AlertDialog(
             onDismissRequest = { showSaveDialog = false },
-            containerColor = ConsoleBase,
-            titleContentColor = AccentGoldBright,
+            containerColor = Color(0xFF2B3138),
+            titleContentColor = Color(0xFFFFA040),
             textContentColor = TextPrimary,
             title = {
                 Text(
-                    "Save My Preset",
-                    fontFamily = PlayfairDisplayFont,
+                    "Save Preset",
+                    fontFamily = SpaceGroteskFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    fontSize = 14.sp
                 )
             },
             text = {
@@ -600,7 +723,7 @@ fun EmeraldHorizontalMeter(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(if (darkText) Color(0xFFE7DEC9) else Color(0xFF041A14))
+            .background(if (darkText) Color(0xFFE7DEC9) else Color(0xFF0C1018))
             .border(0.8.dp, if (darkText) IvoryBorder else AccentAmberSoft.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -687,13 +810,24 @@ fun LuxuryDialKnob(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val r = this.size.minDimension / 2f
-                val stroke = r * 0.14f
-                val arcInset = stroke
+                val stroke = (r * 0.10f).coerceAtLeast(2.2f)
+                val arcInset = stroke * 1.15f
                 val arcSize = Size(this.size.width - arcInset * 2, this.size.height - arcInset * 2)
 
-                // Track arc
+                // Soft luminous outer halo (GTE / GMFX cycle knob glow)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(ringColor.copy(alpha = if (darkText) 0.30f else 0.34f), Color.Transparent),
+                        center = center,
+                        radius = r * 1.04f
+                    ),
+                    radius = r * 1.04f,
+                    center = center
+                )
+
+                // Delicate outer track arc
                 drawArc(
-                    color = if (darkText) Color(0xFFD6C2B0) else Color(0xFF1E3730),
+                    color = if (darkText) Color(0xFFDFC8B4) else Color(0xFF2E374B),
                     startAngle = 135f,
                     sweepAngle = 270f,
                     useCenter = false,
@@ -701,9 +835,12 @@ fun LuxuryDialKnob(
                     size = arcSize,
                     style = Stroke(stroke, cap = StrokeCap.Round)
                 )
-                // Luminous active arc
+                // Luminous active metallic arc
                 drawArc(
-                    color = ringColor,
+                    brush = Brush.sweepGradient(
+                        colors = listOf(Color(0xFFFFE5B4), ringColor, Color(0xFFC9783E), Color(0xFFFFE5B4)),
+                        center = center
+                    ),
                     startAngle = 135f,
                     sweepAngle = 270f * norm,
                     useCenter = false,
@@ -711,35 +848,78 @@ fun LuxuryDialKnob(
                     size = arcSize,
                     style = Stroke(stroke, cap = StrokeCap.Round)
                 )
-                // Brushed knob cap
-                val innerR = r * 0.72f
+
+                // Subtle fine radial tick dots
+                for (t in 0..8) {
+                    val ang = Math.toRadians((135f + (t / 8f) * 270f).toDouble())
+                    val dotR = r - stroke * 0.35f
+                    drawCircle(
+                        color = if (darkText) Color(0xFFA07045).copy(alpha = 0.5f) else AccentGoldBright.copy(alpha = 0.45f),
+                        radius = 1.dp.toPx(),
+                        center = Offset(center.x + cos(ang).toFloat() * dotR, center.y + sin(ang).toFloat() * dotR)
+                    )
+                }
+
+                // 3D Brushed Rose-Gold / Copper-Champagne Metallic Dial (matching Image 3 GTE & Image 4 GMFX)
+                val innerR = r * 0.74f
+                // Soft warm drop shadow beneath cylinder
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(
-                            if (darkText) Color(0xFFFFF8F0) else Color(0xFF283A34),
-                            fillCenter
-                        )
+                    color = Color(0xFF4B280D).copy(alpha = if (darkText) 0.28f else 0.45f),
+                    radius = innerR * 1.03f,
+                    center = Offset(center.x, center.y + 2.2f)
+                )
+                // Outer chamfered metallic bevel ring
+                drawCircle(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFFFFF4E3), Color(0xFFE5A467), Color(0xFF9E5A27), Color(0xFFFFE8C8)),
+                        start = Offset(center.x - innerR, center.y - innerR),
+                        end = Offset(center.x + innerR, center.y + innerR)
                     ),
                     radius = innerR,
                     center = center
                 )
+                // Recessed inner top face (satin metallic copper-champagne)
+                val faceR = innerR * 0.84f
                 drawCircle(
-                    brush = GoldBorderBrush,
-                    radius = innerR,
-                    center = center,
-                    style = Stroke(1.8f)
+                    brush = Brush.radialGradient(
+                        colors = if (darkText) {
+                            listOf(Color(0xFFFFF6EA), Color(0xFFF0BE8F), Color(0xFFD6854B))
+                        } else {
+                            listOf(Color(0xFFFFECCF), Color(0xFFE59D5D), Color(0xFFA85C28))
+                        },
+                        center = Offset(center.x - faceR * 0.26f, center.y - faceR * 0.28f),
+                        radius = faceR * 1.38f
+                    ),
+                    radius = faceR,
+                    center = center
                 )
-                // Indicator needle line
+                // Crisp double concentric hairline bevel rings
+                drawCircle(
+                    color = Color(0xFFFFF6E6).copy(alpha = 0.85f),
+                    radius = faceR,
+                    center = center,
+                    style = Stroke(1.3f)
+                )
+                drawCircle(
+                    color = Color(0xFF7D431C).copy(alpha = 0.45f),
+                    radius = faceR * 0.78f,
+                    center = center,
+                    style = Stroke(0.9f)
+                )
+
+                // Sleek pointer indicator notch + luminous tip dot
                 val angleRad = Math.toRadians((135f + 270f * norm).toDouble())
                 val p1 = Offset(
-                    center.x + (innerR * 0.35f) * cos(angleRad).toFloat(),
-                    center.y + (innerR * 0.35f) * sin(angleRad).toFloat()
+                    center.x + (faceR * 0.34f) * cos(angleRad).toFloat(),
+                    center.y + (faceR * 0.34f) * sin(angleRad).toFloat()
                 )
                 val p2 = Offset(
-                    center.x + (innerR * 0.88f) * cos(angleRad).toFloat(),
-                    center.y + (innerR * 0.88f) * sin(angleRad).toFloat()
+                    center.x + (faceR * 0.90f) * cos(angleRad).toFloat(),
+                    center.y + (faceR * 0.90f) * sin(angleRad).toFloat()
                 )
-                drawLine(color = ringColor, start = p1, end = p2, strokeWidth = 2.6f, cap = StrokeCap.Round)
+                drawLine(color = Color(0xFF4A2208), start = p1, end = p2, strokeWidth = 3.2f, cap = StrokeCap.Round)
+                drawLine(color = Color(0xFFFFF5DC), start = p1, end = p2, strokeWidth = 1.6f, cap = StrokeCap.Round)
+                drawCircle(color = ringColor, radius = 2.dp.toPx(), center = p2)
             }
         }
         Spacer(Modifier.height(1.dp))
@@ -799,30 +979,68 @@ fun GoldHorizontalSlider(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cy = size.height / 2f
-            val trackH = 5.dp.toPx()
-            val pad = 7.dp.toPx()
+            val trackH = 4.5.dp.toPx()
+            val pad = 8.dp.toPx()
             val usable = (size.width - pad * 2).coerceAtLeast(1f)
             val thumbX = pad + norm * usable
 
-            // Groove
+            // Recessed groove track with fine metallic rim (matching Image 2 Grand Gate)
             drawRoundRect(
-                color = trackColor,
+                color = Color(0xFF121722),
                 topLeft = Offset(pad, cy - trackH / 2f),
                 size = Size(usable, trackH),
                 cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
             )
-            // Gold fill
             drawRoundRect(
-                brush = Brush.horizontalGradient(listOf(AccentGoldDeep, activeColor, AccentGoldBright)),
+                color = Color(0xFFD9B25F).copy(alpha = 0.28f),
                 topLeft = Offset(pad, cy - trackH / 2f),
-                size = Size((thumbX - pad).coerceAtLeast(0f), trackH),
-                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                size = Size(usable, trackH),
+                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f),
+                style = Stroke(0.8f)
             )
-            // Round brass/gold thumb
-            val tr = 6.5.dp.toPx()
-            drawCircle(color = Color.Black.copy(alpha = 0.45f), radius = tr + 1.5f, center = Offset(thumbX, cy + 1f))
-            drawCircle(brush = GoldButtonBrush, radius = tr, center = Offset(thumbX, cy))
-            drawCircle(color = Color(0xFFFFF0C8), radius = tr * 0.62f, center = Offset(thumbX, cy), style = Stroke(1.2f))
+            // Luminous warm gold active bar + soft golden halo
+            val fillW = (thumbX - pad).coerceAtLeast(0f)
+            if (fillW > 1f) {
+                drawRoundRect(
+                    color = AccentGoldBright.copy(alpha = 0.30f),
+                    topLeft = Offset(pad, cy - trackH * 0.95f),
+                    size = Size(fillW, trackH * 1.9f),
+                    cornerRadius = CornerRadius(trackH, trackH)
+                )
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFFA8731E), Color(0xFFEFC15D), Color(0xFFFFF2B8))),
+                    topLeft = Offset(pad, cy - trackH / 2f),
+                    size = Size(fillW, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                )
+            }
+            // Gold-ringed obsidian/deep-emerald jewel circular thumb (Image 2 Grand Gate)
+            val tr = 7.dp.toPx()
+            drawCircle(color = AccentGoldBright.copy(alpha = 0.28f), radius = tr + 3.dp.toPx(), center = Offset(thumbX, cy))
+            drawCircle(color = Color.Black.copy(alpha = 0.50f), radius = tr + 1.dp.toPx(), center = Offset(thumbX, cy + 1.2f))
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFFFF3C6), Color(0xFFE2AF4B), Color(0xFF8F5E17), Color(0xFFFFE598)),
+                    start = Offset(thumbX - tr, cy - tr),
+                    end = Offset(thumbX + tr, cy + tr)
+                ),
+                radius = tr,
+                center = Offset(thumbX, cy)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF394660), Color(0xFF31373F), Color(0xFF0B0E14)),
+                    center = Offset(thumbX - tr * 0.2f, cy - tr * 0.2f),
+                    radius = tr * 0.9f
+                ),
+                radius = tr * 0.64f,
+                center = Offset(thumbX, cy)
+            )
+            drawCircle(
+                color = Color(0xFFFFF5D4).copy(alpha = 0.72f),
+                radius = tr * 0.22f,
+                center = Offset(thumbX - tr * 0.18f, cy - tr * 0.18f)
+            )
         }
     }
 }
@@ -872,7 +1090,7 @@ fun GoldCapsuleFader(
 
             // Center dark groove slot
             drawRoundRect(
-                color = Color(0xFF041410),
+                color = Color(0xFF191D21),
                 topLeft = Offset(grooveX - 2.5.dp.toPx(), padY),
                 size = Size(5.dp.toPx(), usableH),
                 cornerRadius = CornerRadius(3f, 3f)
@@ -919,34 +1137,65 @@ fun GoldCapsuleFader(
                 }
             }
 
-            // Metallic gold capsule fader cap
-            val capW = 18.dp.toPx()
-            val capH = 26.dp.toPx()
+            // Brushed Copper / Terracotta-Amber Rectangular 3D Hardware Fader Cap (matching Image 1 GGE!)
+            val capW = 19.dp.toPx()
+            val capH = 28.dp.toPx()
+            val capR = 3.5.dp.toPx()
+            val capLeft = grooveX - capW / 2f
+            val capTop = capY - capH / 2f
+            // Warm ambient drop shadow
             drawRoundRect(
-                color = Color.Black.copy(alpha = 0.50f),
-                topLeft = Offset(grooveX - capW / 2f + 1.5f, capY - capH / 2f + 2.5f),
+                color = Color(0xFF421C06).copy(alpha = 0.48f),
+                topLeft = Offset(capLeft + 1.5f, capTop + 3.dp.toPx()),
                 size = Size(capW, capH),
-                cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                cornerRadius = CornerRadius(capR, capR)
             )
+            // Metallic brushed terracotta-copper 3D body
             drawRoundRect(
-                brush = Brush.verticalGradient(listOf(capColorTop, capColorBottom, capColorTop)),
-                topLeft = Offset(grooveX - capW / 2f, capY - capH / 2f),
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFFFDDB0),
+                        Color(0xFFF29A49),
+                        Color(0xFFD66A22),
+                        Color(0xFF9F4410),
+                        Color(0xFFE3833A)
+                    ),
+                    startY = capTop,
+                    endY = capTop + capH
+                ),
+                topLeft = Offset(capLeft, capTop),
                 size = Size(capW, capH),
-                cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                cornerRadius = CornerRadius(capR, capR)
             )
+            // Crisp dark-bronze bevel outline + specular top highlight
             drawRoundRect(
-                color = Color(0xFFFFF2C8).copy(alpha = 0.85f),
-                topLeft = Offset(grooveX - capW / 2f, capY - capH / 2f),
+                color = Color(0xFF6B2A07),
+                topLeft = Offset(capLeft, capTop),
                 size = Size(capW, capH),
-                cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-                style = Stroke(1.2f)
+                cornerRadius = CornerRadius(capR, capR),
+                style = Stroke(1.3f)
             )
-            // Center indicator notch
             drawLine(
-                color = Color(0xFF2C1E05),
-                start = Offset(grooveX - capW * 0.36f, capY),
-                end = Offset(grooveX + capW * 0.36f, capY),
-                strokeWidth = 2.2f
+                color = Color(0xFFFFF3DC).copy(alpha = 0.85f),
+                start = Offset(capLeft + 2.dp.toPx(), capTop + 1.5f),
+                end = Offset(capLeft + capW - 2.dp.toPx(), capTop + 1.5f),
+                strokeWidth = 1.2f,
+                cap = StrokeCap.Round
+            )
+            // Recessed horizontal center grip notch (ivory highlight + deep shadow groove)
+            drawLine(
+                color = Color(0xFF5A2104),
+                start = Offset(capLeft + 2.dp.toPx(), capY - 0.6f),
+                end = Offset(capLeft + capW - 2.dp.toPx(), capY - 0.6f),
+                strokeWidth = 2.6f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color(0xFFFFF3DA),
+                start = Offset(capLeft + 2.5.dp.toPx(), capY + 1.3f),
+                end = Offset(capLeft + capW - 2.5.dp.toPx(), capY + 1.3f),
+                strokeWidth = 1.4f,
+                cap = StrokeCap.Round
             )
         }
     }

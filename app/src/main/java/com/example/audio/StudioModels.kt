@@ -134,9 +134,9 @@ data class AudioIoSettings(
 }
 
 enum class FxCategory(val label: String) {
-    ALL("All (54)"),
+    ALL("All (63)"),
     GRAND("Grand Pro"),
-    ONE_KNOB("One-Knob"),
+    ONE_KNOB("FL Specials"),
     VOCAL("Vocal & Tune"),
     EQ_DYN("EQ & Dynamics"),
     MOD_SPACE("Space & Mod"),
@@ -216,7 +216,17 @@ enum class FxType(
     ONE_KNOB_BRIGHTER("One-Knob Brighter", "Brighter", FxCategory.ONE_KNOB, 0xFFFBBF24, false, "One-dial vocal air"),
     ONE_KNOB_WIDER("GRAND SHIMMER", "Shimmer", FxCategory.ONE_KNOB, 0xFF5FA8D3, true, "Prismatic octave shimmer & glow"),
     ONE_KNOB_SMOOTHER("GRAND GAIN", "Grand Gain", FxCategory.ONE_KNOB, 0xFFC5963E, true, "Clean pearl-gold trim & boost gain"),
-    ONE_KNOB_PUMPER("GRAND AD-LIB FX", "Ad-Lib FX", FxCategory.ONE_KNOB, 0xFFFF7A28, true, "Urban hype echo, pitch & punch");
+    ONE_KNOB_PUMPER("GROSS BEAT PUMP", "Ad-Lib FX", FxCategory.ONE_KNOB, 0xFFFF7A28, true, "Urban hype echo, pitch & punch"),
+
+    // --- Missing Iconic FL Studio Desktop Effects ---
+    FL_SOUNDGOODIZER("SOUNDGOODIZER", "Soundgoodizer", FxCategory.ONE_KNOB, 0xFFFFB732, true, "FL A/B/C/D Maximus psychoacoustic maximizer"),
+    FL_GROSS_BEAT("GROSS BEAT", "Gross Beat", FxCategory.ONE_KNOB, 0xFFFF8F2B, true, "FL 12-slot Time stutter & Volume sidechain matrix"),
+    FL_TRANSIENT("TRANSIENT PROCESSOR", "Transient", FxCategory.EQ_DYN, 0xFF38BDF8, true, "FL attack/sustain dynamic envelope shaper"),
+    FL_EFFECTOR("EFFECTOR", "Effector", FxCategory.AMP_CREATIVE, 0xFFFF5C8A, true, "FL 12-mode live XY touch multi-effect pad"),
+    FL_BASS_BOOST("FRUITY BASS BOOST", "Bass Boost", FxCategory.EQ_DYN, 0xFF8CFF24, false, "FL sub-bass frequency resonant shelf boost"),
+    FL_SQUEEZE("FRUITY SQUEEZE", "Squeeze", FxCategory.AMP_CREATIVE, 0xFFF5C842, false, "FL retro bitcrusher & squarize lo-fi engine"),
+    FL_FREQ_SPLITTER("FREQUENCY SPLITTER", "Freq Split", FxCategory.EQ_DYN, 0xFF77D94C, true, "FL 3-band linear crossover mixer & balancer"),
+    FL_PANOMATIC("FRUITY PANOMATIC", "PanOMatic", FxCategory.MOD_SPACE, 0xFF60A5FA, false, "FL dual pan/volume LFO auto-panner");
 
     val accentColor: Color get() = Color(accentHex)
 }
@@ -745,6 +755,70 @@ data class GrandHarmonizerParams(
     val mix: Float = 0.42f
 )
 
+// --- 8 Missing FL Studio Desktop Effect Param Classes ---
+data class SoundgoodizerParams(
+    val enabled: Boolean = false,
+    val mode: Int = 0, // 0=A, 1=B, 2=C, 3=D
+    val amount: Float = 0.55f
+)
+
+data class GrossBeatParams(
+    val enabled: Boolean = false,
+    val timeSlot: Int = 0, // 0..11
+    val volSlot: Int = 1, // 0..11 (1 = classic 4/4 sidechain)
+    val timeMix: Float = 0.0f,
+    val volMix: Float = 0.65f
+)
+
+data class TransientProcessorParams(
+    val enabled: Boolean = false,
+    val attack: Float = 0.35f, // -1..1
+    val release: Float = 0.0f, // -1..1
+    val drive: Float = 0.25f,
+    val shape: Float = 0.5f
+)
+
+data class EffectorParams(
+    val enabled: Boolean = false,
+    val mode: Int = 4, // 0=DIST,1=LOFI,2=FLANG,3=PHAS,4=FILT,5=DELAY,6=REV,7=PAN,8=GATE,9=GRAIN,10=VOX,11=RING
+    val x: Float = 0.62f,
+    val y: Float = 0.38f,
+    val mix: Float = 0.85f
+)
+
+data class BassBoostParams(
+    val enabled: Boolean = false,
+    val freqHz: Float = 85f, // 30..250 Hz
+    val amountDb: Float = 6.0f // 0..12 dB
+)
+
+data class SqueezeParams(
+    val enabled: Boolean = false,
+    val squarize: Float = 0.35f,
+    val bitcrush: Float = 0.25f,
+    val preserve: Float = 0.45f,
+    val mix: Float = 0.70f
+)
+
+data class FreqSplitterParams(
+    val enabled: Boolean = false,
+    val lowHz: Float = 240f,
+    val highHz: Float = 3600f,
+    val lowDb: Float = 1.5f,
+    val midDb: Float = 0.0f,
+    val highDb: Float = 1.5f
+)
+
+data class PanOMaticParams(
+    val enabled: Boolean = false,
+    val pan: Float = 0f, // -1..1
+    val vol: Float = 1.0f, // 0..1.5
+    val lfoAmt: Float = 0.55f,
+    val speedHz: Float = 1.8f,
+    val shape: Int = 0, // 0=Sine, 1=Tri, 2=Square
+    val target: Int = 0 // 0=Pan, 1=Vol
+)
+
 data class TrackFxChain(
     val grandTune: GrandTuneParams = GrandTuneParams(),
     val vocalTuneLite: VocalTuneLiteParams = VocalTuneLiteParams(),
@@ -799,7 +873,15 @@ data class TrackFxChain(
     val okBrighter: OneKnobParams = OneKnobParams(amount = 0.50f),
     val okWider: OneKnobParams = OneKnobParams(amount = 0.50f),
     val okSmoother: OneKnobParams = OneKnobParams(amount = 0.45f),
-    val okPumper: OneKnobParams = OneKnobParams(amount = 0.40f)
+    val okPumper: OneKnobParams = OneKnobParams(amount = 0.40f),
+    val flSoundgoodizer: SoundgoodizerParams = SoundgoodizerParams(),
+    val flGrossBeat: GrossBeatParams = GrossBeatParams(),
+    val flTransient: TransientProcessorParams = TransientProcessorParams(),
+    val flEffector: EffectorParams = EffectorParams(),
+    val flBassBoost: BassBoostParams = BassBoostParams(),
+    val flSqueeze: SqueezeParams = SqueezeParams(),
+    val flFreqSplitter: FreqSplitterParams = FreqSplitterParams(),
+    val flPanOMatic: PanOMaticParams = PanOMaticParams()
 ) {
     fun isEnabled(type: FxType): Boolean = when (type) {
         FxType.GRAND_TUNE -> grandTune.enabled
@@ -857,6 +939,14 @@ data class TrackFxChain(
         FxType.ONE_KNOB_WIDER -> okWider.enabled
         FxType.ONE_KNOB_SMOOTHER -> okSmoother.enabled
         FxType.ONE_KNOB_PUMPER -> okPumper.enabled
+        FxType.FL_SOUNDGOODIZER -> flSoundgoodizer.enabled
+        FxType.FL_GROSS_BEAT -> flGrossBeat.enabled
+        FxType.FL_TRANSIENT -> flTransient.enabled
+        FxType.FL_EFFECTOR -> flEffector.enabled
+        FxType.FL_BASS_BOOST -> flBassBoost.enabled
+        FxType.FL_SQUEEZE -> flSqueeze.enabled
+        FxType.FL_FREQ_SPLITTER -> flFreqSplitter.enabled
+        FxType.FL_PANOMATIC -> flPanOMatic.enabled
     }
 
     fun hasAnyEnabled(): Boolean =
@@ -873,7 +963,9 @@ data class TrackFxChain(
             underwater.enabled || vintage.enabled || hDelay.enabled || lovePhilter.enabled ||
             reeverb2.enabled || stereoWidth.enabled || stealthDelay.enabled || okDriver.enabled ||
             okFilter.enabled || okLouder.enabled || okBrighter.enabled || okWider.enabled ||
-            okSmoother.enabled || okPumper.enabled
+            okSmoother.enabled || okPumper.enabled ||
+            flSoundgoodizer.enabled || flGrossBeat.enabled || flTransient.enabled || flEffector.enabled ||
+            flBassBoost.enabled || flSqueeze.enabled || flFreqSplitter.enabled || flPanOMatic.enabled
 
     fun activeCount(): Int = FxType.entries.count { isEnabled(it) }
     fun activeList(): List<FxType> = FxType.entries.filter { isEnabled(it) }
@@ -929,7 +1021,9 @@ data class StudioTrack(
     val mixerPage: Int = 0, // 0=Fader/Pan, 1=Inserts+3BandEQ, 2=Routing+Sends
     val volumePoints: List<AutomationPoint> = emptyList(),
     val panPoints: List<AutomationPoint> = emptyList(),
-    val role: TrackRole = TrackRole.AUTO
+    val role: TrackRole = TrackRole.AUTO,
+    val takeClips: List<AudioClip> = emptyList(),
+    val activeTakeIdx: Int = 0
 )
 
 data class MeterSnapshot(
@@ -1008,6 +1102,7 @@ data class StudioUiState(
     val statusMessage: String? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val canPaste: Boolean = false,
     val showLauncherHub: Boolean = true,
     val currentProjectId: String = "default_session",
     val currentProjectName: String = "Untitled Session",
@@ -1018,27 +1113,37 @@ data class StudioUiState(
     val automationMode: AutomationMode = AutomationMode.OFF,
     val showExportDialog: Boolean = false,
     val showTimeStretchPanel: Boolean = false,
-    val stretchAlgorithm: StretchAlgorithm = StretchAlgorithm.MOBILE
+    val stretchAlgorithm: StretchAlgorithm = StretchAlgorithm.MOBILE,
+    val punchInEnabled: Boolean = false,
+    val showMixDoctor: Boolean = false,
+    val mixDoctorBusy: Boolean = false,
+    val mixDoctorProgressLabel: String? = null,
+    val mixDoctorSourceName: String? = null,
+    val mixDoctorReport: MixDoctorReport? = null,
+    val mixDoctorSplitSettings: SplitSettings = SplitSettings(),
+    val mixDoctorSplitLoaded: Boolean = false,
+    val mixDoctorCompareOriginal: Boolean = false
 )
 
-// Audio Evolution Mobile iconic clip colors (Crimson drums, Magenta guitar, Violet piano, Royal Blue bass/vocal)
+// Classic PEQ2 / FL Studio band colors
 val PEQ2_BAND_COLORS = listOf(
-    Color(0xFF3B82F6),
-    Color(0xFF60A5FA),
-    Color(0xFF38BDF8),
-    Color(0xFFF5A65B),
-    Color(0xFF39E55A),
-    Color(0xFFE879F9),
-    Color(0xFFEF4444)
+    Color(0xFF5B8FF9),
+    Color(0xFF61D4EA),
+    Color(0xFF74D65F),
+    Color(0xFFF5C842),
+    Color(0xFFFF8C24),
+    Color(0xFFE066FF),
+    Color(0xFFE5484D)
 )
 
+// Warm studio orange & amber track palette matching Best Classic Music Pro theme
 val TRACK_PALETTE = listOf(
-    0xFF2B6CB0L, // Royal Blue (Vocal/Bass)
-    0xFFC53030L, // Crimson Red (Drums)
-    0xFFB83280L, // Magenta Pink (Guitar/Synth)
-    0xFF6B46C1L, // Violet Purple (Piano/Chords)
-    0xFFD97706L, // Amber
-    0xFF047857L, // Emerald
-    0xFF0E7490L, // Teal
-    0xFF9D174DL  // Rose
+    0xFFF57518L, // Studio Vivid Orange (Vocal)
+    0xFFE86314L, // Deep Tangerine (Beat)
+    0xFFFF8F2EL, // Bright Amber Orange (Bass)
+    0xFFDC5E1AL, // Burnt Copper (Keys)
+    0xFFF5A623L, // Gold Amber (Synth)
+    0xFFCF5118L, // Terracotta (Adlibs)
+    0xFFE88628L, // Warm Ochre (Percussion)
+    0xFFD96E24L  // Sunset Orange (Backing)
 )

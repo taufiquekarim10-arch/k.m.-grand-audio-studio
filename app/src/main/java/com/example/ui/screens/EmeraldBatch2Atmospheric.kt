@@ -54,7 +54,7 @@ fun GrandProDelayFaceplate(
         EmeraldPresetItem("Ambient Tail", "Long • Dreamy")
     )
 
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "PRO DELAY",
             brandSubtitle = "SPACE • MOTION • REPEAT",
@@ -74,11 +74,18 @@ fun GrandProDelayFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandProDelayFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.radialGradient(listOf(Color(0xFF0A1D42), Color(0xFF030816)), radius = 780f))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -216,6 +223,7 @@ fun GrandProDelayFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "PRO DELAY", darkText = false, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -240,7 +248,7 @@ fun GrandProReverbFaceplate(
         EmeraldPresetItem("Trap Plate", "Tight • Modern"),
         EmeraldPresetItem("Ambient Cloud", "Wide • Dreamy")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "PRO REVERB",
             brandSubtitle = "SPACE • DEPTH • DECAY",
@@ -260,11 +268,18 @@ fun GrandProReverbFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandProReverbFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.linearGradient(listOf(Color(0xFFC2D4CA), Color(0xFF9FB8AA), Color(0xFFD5DED6))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -351,6 +366,7 @@ fun GrandProReverbFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "PRO REVERB", darkText = true, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -376,7 +392,7 @@ fun GrandConvolverFaceplate(
         EmeraldPresetItem("Stone Hall", "Warm • Natural"),
         EmeraldPresetItem("Ice Chamber", "Crystal • Bright")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "CONVOLVERB",
             brandSubtitle = "SPACE • DEPTH • DECAY",
@@ -397,11 +413,18 @@ fun GrandConvolverFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandConvolverFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.linearGradient(listOf(Color(0xFFC9DFEC), Color(0xFF9AC0D8), Color(0xFFDCEBF5))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -511,6 +534,7 @@ fun GrandConvolverFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "CONVOLVERB", darkText = true, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -534,7 +558,7 @@ fun GrandHarmonizerLuxuryFaceplate(
         EmeraldPresetItem("Vocal Unison", "Clean • Tight"),
         EmeraldPresetItem("Dream 4-Voice", "Lush • Stereo")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "HARMONIZER",
             brandSubtitle = "HARMONY • VOICES • DEPTH",
@@ -554,11 +578,18 @@ fun GrandHarmonizerLuxuryFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandHarmonizerLuxuryFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.linearGradient(listOf(Color(0xFF140D33), Color(0xFF0A243E), Color(0xFF280D3E))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -657,6 +688,7 @@ fun GrandHarmonizerLuxuryFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "HARMONIZER", darkText = false, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -682,7 +714,7 @@ fun GrandUnderwaterFaceplate(
     )
     val aqua = Color(0xFF3CE6FF)
 
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "UNDER WATER",
             brandSubtitle = "DEEP • DRENCHED • DRIFT",
@@ -702,11 +734,18 @@ fun GrandUnderwaterFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandUnderwaterFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.verticalGradient(listOf(Color(0xFF0A4D68), Color(0xFF062C42), Color(0xFF0B4961))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -797,6 +836,7 @@ fun GrandUnderwaterFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "UNDER WATER", darkText = false, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -823,7 +863,7 @@ fun GrandPhaserFaceplate(
         EmeraldPresetItem("Trap Phase", "Sharp • Dark • Moving"),
         EmeraldPresetItem("Silky Drift", "Gentle • Liquid")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "PHASER",
             brandSubtitle = "SWEEP • SWIRL • SHINE",
@@ -843,11 +883,18 @@ fun GrandPhaserFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandPhaserFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.radialGradient(listOf(Color(0xFF23527A), Color(0xFF0A1F33)), radius = 780f))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -935,6 +982,7 @@ fun GrandPhaserFaceplate(
             }
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "GRAND PHASER", darkText = false, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
+        }
         }
     }
 }

@@ -311,7 +311,7 @@ fun GrandMultiFxFaceplate(
     val anyOn = chain.grandTune.enabled || chain.tuneEq.enabled || chain.grandCompressor.enabled ||
         chain.grandChorus.enabled || chain.grandReverb.enabled || chain.grandLimiter.enabled
 
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GMFX",
             brandSubtitle = "GRAND MULTI FX",
@@ -367,11 +367,18 @@ fun GrandMultiFxFaceplate(
             modifier = Modifier.width(120.dp)
         )
 
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandMultiFxFaceplate"),
+            outLevel = outLevel,
+            showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(IvoryFaceplateBrush)
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -635,6 +642,7 @@ fun GrandMultiFxFaceplate(
                 }
             )
         }
+        }
     }
 }
 
@@ -671,7 +679,7 @@ fun GrandFourBandEqFaceplate(
         EmeraldPresetItem("Flat Studio", "0.0 dB All")
     )
 
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GFBE",
             brandSubtitle = "GRAND FOUR BAND EQ",
@@ -692,11 +700,18 @@ fun GrandFourBandEqFaceplate(
             modifier = Modifier.width(120.dp)
         )
 
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandFourBandEqFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(IvoryFaceplateBrush)
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -855,6 +870,7 @@ fun GrandFourBandEqFaceplate(
                 Text("GFBE", fontFamily = PlayfairDisplayFont, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = IvoryTextDark)
             }
         }
+        }
     }
 }
 
@@ -966,7 +982,7 @@ fun GrandLevelFaceplate(
         EmeraldPresetItem("Trap Loud", "Punchy • Wide"),
         EmeraldPresetItem("Gentle Ride", "Soft • Transparent")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "GRAND LEVEL",
             brandSubtitle = "BALANCE • EVEN • LOUD",
@@ -986,11 +1002,18 @@ fun GrandLevelFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandLevelFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.linearGradient(listOf(Color(0xFFEAF6F1), Color(0xFFC1EBDA), Color(0xFFD9F3E7))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1080,6 +1103,7 @@ fun GrandLevelFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "GRAND LEVEL", darkText = true, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
         }
+        }
     }
 }
 
@@ -1106,7 +1130,7 @@ fun GrandBrighterFaceplate(
         EmeraldPresetItem("Trap Sparkle", "Crisp • High"),
         EmeraldPresetItem("Subtle Sheen", "Silky • Soft")
     )
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "BRIGHTER",
             brandSubtitle = "BRIGHT • CLARITY • SHINE",
@@ -1121,11 +1145,18 @@ fun GrandBrighterFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandBrighterFaceplate"),
+            outLevel = outLevel,
+            showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.linearGradient(listOf(Color(0xFFFDF8EB), Color(0xFFFFE59E), Color(0xFFF8E8BD))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1215,6 +1246,7 @@ fun GrandBrighterFaceplate(
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "GRAND BRIGHTER", darkText = true, allActive = enabled, onToggleBypassAll = onToggleEnabled)
         }
+        }
     }
 }
 
@@ -1239,7 +1271,7 @@ fun GrandTelephoneFaceplate(
     )
     val bwPct = (((p.highCutHz - p.lowCutHz) / 5000f).coerceIn(0.15f, 1f) * 100).toInt()
 
-    Row(modifier = modifier.fillMaxSize().background(ChassisDeep)) {
+    Row(modifier = modifier.fillMaxSize().background(Color.Transparent)) {
         EmeraldPluginSidebar(
             brandTitle = "TELEPHONE",
             brandSubtitle = "RETRO • LO-FI • CALL",
@@ -1259,11 +1291,18 @@ fun GrandTelephoneFaceplate(
             },
             modifier = Modifier.width(120.dp)
         )
+        HDelayStyleShell(
+            profile = FxBandProfiles.byKey("GrandTelephoneFaceplate"),
+            outLevel = outLevel,
+            enabled = p.enabled, onToggleEnabled = { onChange(p.copy(enabled = !p.enabled)) }, showBottomStrip = false,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .background(Brush.linearGradient(listOf(Color(0xFFFBF3DC), Color(0xFFF1E2B8), Color(0xFFFAF1D6))))
+                
                 .border(1.3.dp, GoldBorderBrush, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1424,6 +1463,7 @@ fun GrandTelephoneFaceplate(
             }
 
             LuxuryBatch2FooterBar(outLevel = outLevel, brandTag = "TELEPHONE FX", darkText = true, allActive = p.enabled, onToggleBypassAll = { onChange(p.copy(enabled = !p.enabled)) })
+        }
         }
     }
 }
