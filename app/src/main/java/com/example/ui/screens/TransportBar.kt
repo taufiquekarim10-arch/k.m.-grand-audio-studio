@@ -276,31 +276,38 @@ fun StudioTopToolbar(
                     )
                 }
 
-                // Signature glowing orange circular Play/Pause button
+                // Signature glowing orange circular Play/Pause button (safe outer glow ring, no HWUI colored shadow)
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .shadow(elevation = if (state.isPlaying) 6.dp else 4.dp, shape = CircleShape, ambientColor = AccentAmber, spotColor = AccentAmber)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(Color(0xFFFFA547), AccentAmber, Color(0xFFD9580C))
-                            )
-                        )
-                        .border(1.dp, Color(0xFFFFBE7A), CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onTogglePlay()
-                        }
-                        .testTag("play_pause_button"),
+                        .background(AccentAmber.copy(alpha = if (state.isPlaying) 0.28f else 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(31.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(Color(0xFFFFA547), AccentAmber, Color(0xFFD9580C))
+                                )
+                            )
+                            .border(1.dp, Color(0xFFFFBE7A), CircleShape)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onTogglePlay()
+                            }
+                            .testTag("play_pause_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (state.isPlaying) "Pause" else "Play",
                         tint = Color.White,
                         modifier = Modifier.size(21.dp)
                     )
+                    }
                 }
 
                 // Crimson Record Circle Button

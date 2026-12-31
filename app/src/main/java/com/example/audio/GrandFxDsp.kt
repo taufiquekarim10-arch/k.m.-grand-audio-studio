@@ -114,10 +114,13 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
 
     // --- Basic Vocal Tune ---
     private val btBuf = FloatArray(4096)
+    private val btBufL = FloatArray(4096)
+    private val btBufR = FloatArray(4096)
     private var btIdx = 0
     private var btPhase = 0f
     private var btEstRatio = 1f
     private var btSmoothRatio = 1f
+    private var btWetMix = 0f
     private var btDetectCnt = 0
 
     fun processBlock(inL: FloatArray, inR: FloatArray, count: Int, fx: TrackFxChain) {
@@ -250,10 +253,12 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 }
             }
 
-            // 3. Basic Vocal Tune (natural echo-free pitch snap, delay-matched consonants)
+            // 3. Basic Vocal Tune (stereo-preserving, click-free pitch snap, delay-matched consonants)
             if (fx.vocalTuneLite.enabled) {
                 val m = (l + r) * 0.5f
                 btBuf[btIdx] = m
+                btBufL[btIdx] = l
+                btBufR[btIdx] = r
                 btIdx = (btIdx + 1) and 4095
                 btDetectCnt++
                 if (btDetectCnt >= 384) {
@@ -269,14 +274,18 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 val p2 = (btPhase + 512f) % 1024f
                 val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(btPhase / 1024f)
                 val w2 = 1f - w1
-                val s1 = readBuf4k(btBuf, btIdx, 48f + btPhase)
-                val s2 = readBuf4k(btBuf, btIdx, 48f + p2)
-                val tuned = s1 * w1 + s2 * w2
-                val alignedDry = readBuf4k(btBuf, btIdx, 48f + 512f)
-                val voicedW = if (abs(activeR - 1f) > 0.003f) 1f else 0f
-                val out = alignedDry * (1f - voicedW) + tuned * voicedW
-                l = out
-                r = out
+                val tunedL = readBuf4k(btBufL, btIdx, 48f + btPhase) * w1 + readBuf4k(btBufL, btIdx, 48f + p2) * w2
+                val tunedR = readBuf4k(btBufR, btIdx, 48f + btPhase) * w1 + readBuf4k(btBufR, btIdx, 48f + p2) * w2
+                val alignedDryL = readBuf4k(btBufL, btIdx, 48f + 512f)
+                val alignedDryR = readBuf4k(btBufR, btIdx, 48f + 512f)
+                val targetWet = (abs(activeR - 1f) / 0.015f).coerceIn(0f, 1f)
+                btWetMix += 0.008f * (targetWet - btWetMix)
+                l = alignedDryL * (1f - btWetMix) + tunedL * btWetMix
+                r = alignedDryR * (1f - btWetMix) + tunedR * btWetMix
+            } else {
+                btWetMix = 0f
+                btSmoothRatio = 1f
+                btEstRatio = 1f
             }
 
             // 4. Grand Equalizer (5-band + analog tilt + tube warmth + mid/side air)
@@ -590,15 +599,12 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
         val maxLag = (sr / 85).coerceAtMost(560)
         var bestLag = 0
         var bestCorr = 0f
-        var prevCorr = 0f
-        var bestPrev = 0f
-        var bestNext = 0f
         var energy = 0f
         for (i in 0 until win step 2) {
             val s = buf[(writeIdx - win + i) and 4095]
             energy += s * s
         }
-        if (energy < 0.03f) return 1f
+        if (energy < 0.004f) return 1f
         for (lag in minLag..maxLag step 2) {
             var corr = 0f
             for (i in 0 until win - lag step 2) {
@@ -607,19 +613,31 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                 corr += a * b
             }
             if (corr > bestCorr) {
-                bestPrev = prevCorr
                 bestCorr = corr
                 bestLag = lag
-                bestNext = corr
-            } else if (bestLag == lag - 2) {
-                bestNext = corr
             }
-            prevCorr = corr
         }
         if (bestLag <= 0 || bestCorr < energy * 0.40f) return 1f
-        val denom = (bestPrev - 2f * bestCorr + bestNext)
-        val shift = if (abs(denom) > 1e-6f) ((bestPrev - bestNext) / (2f * denom)).coerceIn(-1f, 1f) * 2f else 0f
-        val hz = sr.toFloat() / (bestLag + shift).coerceAtLeast(minLag.toFloat())
+        fun corrAt(lag: Int): Float {
+            var c = 0f
+            for (i in 0 until win - lag) {
+                c += buf[(writeIdx - win + i) and 4095] * buf[(writeIdx - win + i + lag) and 4095]
+            }
+            return c
+        }
+        val cMin = (bestLag - 1).coerceAtLeast(minLag)
+        val cMax = (bestLag + 1).coerceAtMost(maxLag)
+        var fineLag = bestLag
+        var fineCorr = -1f
+        for (lag in cMin..cMax) {
+            val c = corrAt(lag)
+            if (c > fineCorr) { fineCorr = c; fineLag = lag }
+        }
+        val prevC = if (fineLag > minLag) corrAt(fineLag - 1) else fineCorr
+        val nextC = if (fineLag < maxLag) corrAt(fineLag + 1) else fineCorr
+        val denom = (prevC - 2f * fineCorr + nextC)
+        val shift = if (abs(denom) > 1e-6f) ((prevC - nextC) / (2f * denom)).coerceIn(-0.5f, 0.5f) else 0f
+        val hz = sr.toFloat() / (fineLag + shift).coerceIn(minLag.toFloat(), maxLag.toFloat())
         val midi = 69.0 + 12.0 * log2(hz / 440.0)
         var bestTarget = midi.roundToInt()
         var bestDiff = 999.0
@@ -635,7 +653,9 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
 
     fun reset() {
         grPreL.fill(0f); grPreR.fill(0f); grLines.forEach { it.fill(0f) }; grLpState.fill(0f); grShimBuf.fill(0f)
-        gdBufL.fill(0f); gdBufR.fill(0f); gchBufL.fill(0f); gchBufR.fill(0f); ghmBuf.fill(0f); btBuf.fill(0f)
+        gdBufL.fill(0f); gdBufR.fill(0f); gchBufL.fill(0f); gchBufR.fill(0f); ghmBuf.fill(0f)
+        btBuf.fill(0f); btBufL.fill(0f); btBufR.fill(0f)
+        btIdx = 0; btPhase = 0f; btEstRatio = 1f; btSmoothRatio = 1f; btWetMix = 0f; btDetectCnt = 0
         grHp.reset(); grLp.reset(); gdHp.reset(); gdLp.reset()
         geqLow.reset(); geqLowMid.reset(); geqMid.reset(); geqHighMid.reset(); geqAir.reset()
         gsToneLp.reset(); gchHp.reset(); gdeBpL.reset(); gdeBpR.reset(); gdnHpL.reset(); gdnHpR.reset()

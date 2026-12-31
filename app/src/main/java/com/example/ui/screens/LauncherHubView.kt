@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
@@ -223,7 +224,13 @@ fun LauncherHubView(
                     Text("No saved projects yet. Start a new project or pick a template.", color = TextSecondary, fontSize = 11.sp)
                 } else {
                     val fmt = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
                         recentProjects.take(10).forEach { proj ->
                             Row(
                                 modifier = Modifier

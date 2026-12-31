@@ -2,9 +2,16 @@ package com.example
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.util.Log
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,8 +24,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +57,7 @@ import com.example.viewmodel.StudioViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installCrashReporter(applicationContext)
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         enableEdgeToEdge()
@@ -55,6 +65,48 @@ class MainActivity : ComponentActivity() {
             MyApplicationTheme {
                 BestClassicMusicProApp()
             }
+        }
+    }
+
+    companion object {
+        private const val CRASH_FILE = "last_crash.txt"
+        @Volatile
+        private var crashHandlerInstalled = false
+
+        private fun installCrashReporter(appCtx: Context) {
+            if (crashHandlerInstalled) return
+            crashHandlerInstalled = true
+            val prev = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+                try {
+                    val sw = StringWriter()
+                    throwable.printStackTrace(PrintWriter(sw))
+                    val report = buildString {
+                        appendLine("Thread: ${thread.name}")
+                        appendLine("Error: ${throwable.javaClass.simpleName}: ${throwable.message}")
+                        appendLine()
+                        append(sw.toString().lineSequence().take(32).joinToString("\n"))
+                    }
+                    File(appCtx.filesDir, CRASH_FILE).writeText(report)
+                    Log.e("BestClassicCrash", report)
+                } catch (_: Throwable) {}
+                prev?.uncaughtException(thread, throwable)
+            }
+        }
+
+        fun consumeLastCrashReport(context: Context): String? {
+            return try {
+                val f = File(context.applicationContext.filesDir, CRASH_FILE)
+                if (f.exists()) f.readText().takeIf { it.isNotBlank() } else null
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        fun clearLastCrashReport(context: Context) {
+            try {
+                File(context.applicationContext.filesDir, CRASH_FILE).delete()
+            } catch (_: Throwable) {}
         }
     }
 }
@@ -69,6 +121,7 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
     var showNewProjectDialog by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
     var pendingDeleteTrackId by remember { mutableStateOf<String?>(null) }
+    var lastCrashReport by remember { mutableStateOf<String?>(MainActivity.consumeLastCrashReport(context)) }
     val tabBackStack = remember { mutableStateListOf<StudioTab>() }
     var lastObservedTab by remember { mutableStateOf(state.activeTab) }
     var isPoppingTab by remember { mutableStateOf(false) }
@@ -130,6 +183,12 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let { viewModel.analyzeSongForMixDoctor(context, it) }
+    }
+
+    val mixDocRefLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { viewModel.analyzeReferenceForMixDoctor(context, it) }
     }
 
     var pendingExportQuality by remember { mutableStateOf(ExportQuality.GRAND) }
@@ -234,8 +293,8 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
     val baseDensity = LocalDensity.current
     val scaledDensity = remember(baseDensity, state.audioSettings.screenMode) {
         Density(
-            density = baseDensity.density * state.audioSettings.screenMode.scaleFactor,
-            fontScale = baseDensity.fontScale
+            density = (baseDensity.density * state.audioSettings.screenMode.scaleFactor).coerceIn(0.75f, 5f),
+            fontScale = baseDensity.fontScale.coerceIn(0.75f, 2f)
         )
     }
 
@@ -254,7 +313,8 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (state.showLauncherHub) {
+            when {
+            state.showLauncherHub -> {
                 LauncherHubView(
                     recentProjects = state.recentProjects,
                     lastProjectName = state.currentProjectName,
@@ -266,10 +326,9 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                     onRenameProjectById = { id, newName -> viewModel.renameSavedProject(context, id, newName) },
                     onDismissToCurrent = viewModel::dismissHub
                 )
-                return@Column
             }
 
-            if (state.settingsOpen) {
+            state.settingsOpen -> {
                 StudioSettingsView(
                     state = state,
                     onSelectTab = viewModel::setSettingsTab,
@@ -291,10 +350,9 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                     onRunAutoMaster = viewModel::runAutoMaster,
                     onClose = viewModel::closeSettings
                 )
-                return@Column
             }
 
-            if (state.showExportDialog) {
+            state.showExportDialog -> {
                 val mp3Ok = remember { viewModel.isMp3ExportSupported() }
                 ExportStudioView(
                     state = state,
@@ -317,25 +375,33 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                     onSeek = viewModel::seekTo,
                     onClose = { viewModel.setExportDialogOpen(false) }
                 )
-                return@Column
             }
 
-            if (state.showMixDoctor) {
+            state.showMixDoctor -> {
                 MixDoctorView(
                     state = state,
                     onImportSong = { mixDocImportLauncher.launch(arrayOf("audio/*")) },
                     onAnalyzeCurrentMix = viewModel::analyzeCurrentMixForMixDoctor,
+                    onRescanMix = viewModel::rescanMixDoctor,
+                    onPickReference = { mixDocRefLauncher.launch(arrayOf("audio/*")) },
+                    onMatchReference = viewModel::matchMixDoctorReference,
+                    onClearReference = viewModel::clearMixDoctorReference,
+                    onSelectSplitPreset = viewModel::selectMixDoctorSplitPreset,
                     onUpdateSplitSettings = viewModel::updateMixDoctorSplitSettings,
                     onSeparateToTimeline = viewModel::separateMixDoctorToTimeline,
                     onToggleAbCompare = viewModel::toggleMixDoctorAbCompare,
+                    onTogglePreviewPlay = viewModel::toggleMixDoctorPreview,
+                    onSeekPreview = viewModel::seekMixDoctorPreview,
+                    onSeekAndPlay = viewModel::seekAndPlayMixDoctor,
                     onApplyFix = viewModel::applyMixDoctorFix,
+                    onApplyAllFixes = viewModel::applyAllMixDoctorFixes,
                     onOpenFx = viewModel::openFxFromMixDoctor,
                     onJumpTimeline = viewModel::openTimelineFromMixDoctor,
                     onClose = viewModel::closeMixDoctor
                 )
-                return@Column
             }
 
+            else -> {
             // Best Classic Music Pro Top Transport & Editing Strip
             if (!hideTopToolbar) {
                 val handleRecordClick: () -> Unit = {
@@ -587,6 +653,8 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
                     onOpenMixDoctor = viewModel::openMixDoctor
                 )
             }
+            }
+            }
         }
     }
     }
@@ -649,6 +717,49 @@ fun BestClassicMusicProApp(viewModel: StudioViewModel = viewModel()) {
             },
             dismissButton = {
                 TextButton(onClick = { showExitDialog = false }) { Text("Hapana", color = AccentAmber) }
+            }
+        )
+    }
+
+    lastCrashReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = {
+                MainActivity.clearLastCrashReport(context)
+                lastCrashReport = null
+            },
+            containerColor = Color(0xFF1F242C),
+            titleContentColor = AccentRed,
+            textContentColor = TextPrimary,
+            title = { Text("Ripoti ya Tatizo", fontSize = 14.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = report,
+                        fontFamily = JetBrainsMonoFont,
+                        fontSize = 8.5.sp,
+                        lineHeight = 11.5.sp,
+                        color = TextSecondary
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("Crash Report", report))
+                    MainActivity.clearLastCrashReport(context)
+                    lastCrashReport = null
+                }) { Text("Copy & Funga", color = AccentAmber, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    MainActivity.clearLastCrashReport(context)
+                    lastCrashReport = null
+                }) { Text("Funga", color = TextSecondary) }
             }
         )
     }

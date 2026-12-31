@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.example.audio.*
 import com.example.ui.components.PedalZoomKnobDialog
 import com.example.ui.theme.JetBrainsMonoFont
+import kotlin.math.log2
 import kotlin.math.roundToInt
 
 // ============================================================================
@@ -60,8 +61,21 @@ fun VintageSapphireTuneRack(
         onUpdate(params.copy(formantCorr = it))
     }
 
-    val liveNoteLabel = if (detectedNote >= 0 && detectedHz > 50f) {
-        "${NOTE_NAMES[detectedNote % 12]}${detectedNote / 12 - 1} • ${detectedHz.roundToInt()}Hz"
+    val activeIntervals = if (params.enabledNotes.isNotEmpty()) params.enabledNotes else params.scale.intervals
+    val pitchValid = detectedHz > 55f
+    val targetRatioAndNote = remember(detectedHz, params.rootNote, activeIntervals) {
+        if (pitchValid) DspMath.nearestScaleRatio(detectedHz, params.rootNote, activeIntervals) else (1f to -1)
+    }
+    val centsOff = remember(targetRatioAndNote.first, pitchValid) {
+        if (pitchValid && targetRatioAndNote.first > 0f) (-1200.0 * log2(targetRatioAndNote.first.toDouble())).toFloat().coerceIn(-50f, 50f) else 0f
+    }
+    val liveNoteLabel = if (pitchValid) {
+        val midi = (69.0 + 12.0 * log2(detectedHz / 440.0)).roundToInt()
+        val noteName = NOTE_NAMES[((midi % 12) + 12) % 12]
+        val octave = midi / 12 - 1
+        val centsInt = centsOff.roundToInt()
+        val centsStr = if (centsInt > 0) "+${centsInt}¢" else "${centsInt}¢"
+        "$noteName$octave • $centsStr"
     } else "$keyLabel $scaleLabel"
 
     Column(Modifier.fillMaxSize()) {
@@ -104,13 +118,13 @@ fun VintageSapphireTuneRack(
                     ) {
                         Text(liveNoteLabel, fontFamily = JetBrainsMonoFont, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9AD0FF))
                         val activeLed = when {
-                            detectedNote < 0 || peakLevel < 0.02f -> 4
-                            else -> (4 + ((detectedHz.toInt() % 5) - 2)).coerceIn(0, 8)
+                            !pitchValid || peakLevel < 0.015f -> 4
+                            else -> (4 + (centsOff / 12.5f).roundToInt()).coerceIn(0, 8)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                             repeat(9) { idx ->
                                 val isCenter = idx == 4
-                                val lit = params.enabled && peakLevel > 0.02f && idx == activeLed
+                                val lit = params.enabled && pitchValid && peakLevel > 0.015f && idx == activeLed
                                 val col = when {
                                     isCenter && lit -> Color(0xFF22E58B)
                                     lit -> Color(0xFFFFB240)
@@ -119,11 +133,18 @@ fun VintageSapphireTuneRack(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .size(if (isCenter) 10.dp else 7.dp)
-                                        .shadow(if (lit) 6.dp else 0.dp, CircleShape, ambientColor = col, spotColor = col)
+                                        .size(if (isCenter) 14.dp else 11.dp)
                                         .clip(CircleShape)
-                                        .background(col)
-                                )
+                                        .background(if (lit) col.copy(alpha = 0.28f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (isCenter) 10.dp else 7.dp)
+                                            .clip(CircleShape)
+                                            .background(col)
+                                    )
+                                }
                             }
                         }
                     }
@@ -149,7 +170,6 @@ fun VintageSapphireTuneRack(
                                 .background(if (params.autoDetect) Color(0xFF0E4D8A) else Color(0xFF172740))
                                 .border(0.9.dp, Color(0xFF72B7FF), RoundedCornerShape(4.dp))
                                 .clickable {
-                                    onUpdate(params.copy(autoDetect = true))
                                     onAutoDetectKey()
                                 }
                                 .padding(horizontal = 8.dp)

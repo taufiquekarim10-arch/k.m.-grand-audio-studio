@@ -284,10 +284,10 @@ private fun OrangeMixerChannelCard(
                 MixerPillBtn(
                     label = "MON",
                     active = track.monitor,
-                    idleTextColor = Color(0xFFB3BAC3),
-                    activeBg = MixOrange.copy(alpha = 0.25f),
-                    activeBorder = MixOrange,
-                    activeText = MixOrangeBright,
+                    idleTextColor = Color(0xFFB8C0CC),
+                    activeBg = Color(0xFF22C55E),
+                    activeBorder = Color(0xFF86EFAC),
+                    activeText = Color(0xFF062110),
                     modifier = Modifier.weight(1.35f),
                     tag = "mixer_mon_btn_$index",
                     onClick = onToggleMonitor
@@ -295,9 +295,9 @@ private fun OrangeMixerChannelCard(
                 MixerPillBtn(
                     label = "M",
                     active = track.muted,
-                    idleTextColor = MixOrangeBright,
-                    activeBg = MixOrange,
-                    activeBorder = MixOrangeBright,
+                    idleTextColor = Color(0xFFB8C0CC),
+                    activeBg = AccentRed,
+                    activeBorder = Color(0xFFFF8A87),
                     activeText = Color.White,
                     modifier = Modifier.weight(0.9f),
                     tag = "mixer_btn_m",
@@ -306,10 +306,10 @@ private fun OrangeMixerChannelCard(
                 MixerPillBtn(
                     label = "S",
                     active = track.solo,
-                    idleTextColor = Color(0xFFD0D6DE),
-                    activeBg = MixGold,
-                    activeBorder = Color(0xFFFFD875),
-                    activeText = Color(0xFF1A1204),
+                    idleTextColor = Color(0xFFB8C0CC),
+                    activeBg = MixOrange,
+                    activeBorder = Color(0xFFFFBD73),
+                    activeText = Color(0xFF1A0D02),
                     modifier = Modifier.weight(0.9f),
                     tag = "mixer_btn_s",
                     onClick = { onUpdate { it.copy(solo = !it.solo) } }
@@ -564,10 +564,10 @@ private fun OrangeMasterChannelCard(
                 MixerPillBtn(
                     label = "MON",
                     active = monOn,
-                    idleTextColor = Color(0xFFC5CCD4),
-                    activeBg = MixOrange.copy(alpha = 0.25f),
-                    activeBorder = MixOrange,
-                    activeText = MixOrangeBright,
+                    idleTextColor = Color(0xFFB8C0CC),
+                    activeBg = Color(0xFF22C55E),
+                    activeBorder = Color(0xFF86EFAC),
+                    activeText = Color(0xFF062110),
                     modifier = Modifier.weight(1.3f),
                     tag = "master_mon_btn",
                     onClick = onToggleMon
@@ -575,9 +575,9 @@ private fun OrangeMasterChannelCard(
                 MixerPillBtn(
                     label = "M",
                     active = muted,
-                    idleTextColor = MixOrangeBright,
-                    activeBg = MixOrange,
-                    activeBorder = MixOrangeBright,
+                    idleTextColor = Color(0xFFB8C0CC),
+                    activeBg = AccentRed,
+                    activeBorder = Color(0xFFFF8A87),
                     activeText = Color.White,
                     modifier = Modifier.weight(0.9f),
                     tag = "master_mute_btn",
@@ -736,7 +736,7 @@ private fun MixerPillBtn(
             .height(20.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(if (active) activeBg else Color(0xFF1F2329))
-            .border(0.8.dp, if (active) activeBorder else Color(0xFF3E4550), RoundedCornerShape(4.dp))
+            .border(if (active) 1.2.dp else 0.8.dp, if (active) activeBorder else Color(0xFF3E4550), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .testTag(tag),
         contentAlignment = Alignment.Center
@@ -746,7 +746,7 @@ private fun MixerPillBtn(
             fontSize = 6.9.sp,
             lineHeight = 8.sp,
             letterSpacing = 0.2.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
             textAlign = TextAlign.Center,
             style = androidx.compose.ui.text.TextStyle(
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)

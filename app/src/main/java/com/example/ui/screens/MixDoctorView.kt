@@ -42,10 +42,19 @@ fun MixDoctorView(
     state: StudioUiState,
     onImportSong: () -> Unit,
     onAnalyzeCurrentMix: () -> Unit,
+    onRescanMix: () -> Unit,
+    onPickReference: () -> Unit,
+    onMatchReference: () -> Unit,
+    onClearReference: () -> Unit,
+    onSelectSplitPreset: (SplitPreset) -> Unit,
     onUpdateSplitSettings: (SplitSettings) -> Unit,
     onSeparateToTimeline: () -> Unit,
     onToggleAbCompare: () -> Unit,
+    onTogglePreviewPlay: () -> Unit,
+    onSeekPreview: (Double) -> Unit,
+    onSeekAndPlay: (Double) -> Unit,
     onApplyFix: (MixIssue) -> Unit,
+    onApplyAllFixes: () -> Unit,
     onOpenFx: (FxType, Boolean) -> Unit,
     onJumpTimeline: (Double?) -> Unit,
     onClose: () -> Unit,
@@ -53,6 +62,10 @@ fun MixDoctorView(
 ) {
     val report = state.mixDoctorReport
     val split = state.mixDoctorSplitSettings
+    val previewDurationSec = if (report != null) {
+        val timelineDur = state.tracks.maxOfOrNull { tr -> tr.clips.maxOfOrNull { it.endSec } ?: 0.0 } ?: 0.0
+        maxOf(report.durationSec, timelineDur, 1.0)
+    } else 1.0
 
     Box(
         modifier = modifier
@@ -63,7 +76,7 @@ fun MixDoctorView(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Top Header Strip
             Row(
@@ -177,6 +190,20 @@ fun MixDoctorView(
                 }
             }
 
+            // Inline Zero-Conflict Preview Player Strip (reuses single AudioEngine)
+            if (report != null) {
+                MixDoctorPreviewBar(
+                    isPlaying = state.isPlaying,
+                    playheadSec = state.playheadSec,
+                    durationSec = previewDurationSec,
+                    splitLoaded = state.mixDoctorSplitLoaded,
+                    compareOriginal = state.mixDoctorCompareOriginal,
+                    onTogglePlay = onTogglePreviewPlay,
+                    onSeek = onSeekPreview,
+                    onToggleAb = onToggleAbCompare
+                )
+            }
+
             // Main Workspace
             if (report == null) {
                 MixDoctorEmptyState(
@@ -191,19 +218,29 @@ fun MixDoctorView(
                         .fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Left Pane: Score Gauge, Spectrum Balance, Split Vocal/Beat Controls
+                    // Left Pane: Score Gauge, Spectrum Balance, Reference Match, Split Vocal/Beat Controls
                     Column(
                         modifier = Modifier
-                            .weight(0.41f)
+                            .weight(0.42f)
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         // Health Score + Telemetry Card
                         HealthScoreCard(report = report)
 
                         // 5-Band Spectrum Balance
                         SpectrumBalanceCard(report = report)
+
+                        // Reference Match Card
+                        ReferenceMatchCard(
+                            current = report,
+                            reference = state.mixDoctorReference,
+                            busy = state.mixDoctorBusy,
+                            onPickReference = onPickReference,
+                            onMatchReference = onMatchReference,
+                            onClearReference = onClearReference
+                        )
 
                         // Offline Vocal & Beat Split Controls
                         Column(
@@ -230,6 +267,36 @@ fun MixDoctorView(
                                     fontSize = 7.sp,
                                     color = AccentGoldBright
                                 )
+                            }
+
+                            // Split Preset Chips
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                SplitPreset.entries.forEach { preset ->
+                                    val active = state.mixDoctorSplitPreset == preset
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(22.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(if (active) AccentAmber.copy(alpha = 0.24f) else Color(0xFF12161D))
+                                            .border(0.8.dp, if (active) AccentAmber else Color(0xFF2D3542), RoundedCornerShape(4.dp))
+                                            .clickable(enabled = !state.mixDoctorBusy) { onSelectSplitPreset(preset) }
+                                            .testTag("mixdoc_preset_${preset.name.lowercase()}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = preset.label,
+                                            fontSize = 6.7.sp,
+                                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = if (active) AccentGoldBright else TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
 
                             CompactSplitSlider(
@@ -350,7 +417,7 @@ fun MixDoctorView(
                     // Right Pane: Detected Mixing & Editing Issues List
                     Column(
                         modifier = Modifier
-                            .weight(0.59f)
+                            .weight(0.58f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF1A1F26))
@@ -359,30 +426,91 @@ fun MixDoctorView(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val issueCount = report.issues.count { it.severity != IssueSeverity.GOOD && !it.fixed }
+                        val fixableCount = report.issues.count { !it.fixed && it.fixAction != MixFixAction.NONE }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "DETECTED MIX & EDIT ISSUES",
-                                fontFamily = SpaceGroteskFont,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
-                                letterSpacing = 0.6.sp
-                            )
-                            Text(
-                                text = if (issueCount == 0) "ALL CLEAR" else "$issueCount TO REVIEW",
-                                fontFamily = JetBrainsMonoFont,
-                                fontSize = 7.4.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (issueCount == 0) AccentGreen else AccentGoldBright,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFF10141A))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "MIX & EDIT ISSUES",
+                                    fontFamily = SpaceGroteskFont,
+                                    fontSize = 9.2.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    letterSpacing = 0.5.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = if (issueCount == 0) "ALL CLEAR" else "$issueCount TO REVIEW",
+                                    fontFamily = JetBrainsMonoFont,
+                                    fontSize = 6.8.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (issueCount == 0) AccentGreen else AccentGoldBright,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFF10141A))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .height(24.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(Color(0xFF18222F))
+                                        .border(0.8.dp, AccentCyan.copy(alpha = 0.75f), RoundedCornerShape(5.dp))
+                                        .clickable(enabled = !state.mixDoctorBusy, onClick = onRescanMix)
+                                        .padding(horizontal = 7.dp)
+                                        .testTag("mixdoc_rescan_btn"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = "Re-Scan", tint = AccentCyan, modifier = Modifier.size(12.dp))
+                                    Text("Re-Scan", fontSize = 7.2.sp, fontWeight = FontWeight.ExtraBold, color = AccentCyan, maxLines = 1)
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .height(24.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(if (fixableCount > 0) AccentAmber else Color(0xFF282E38))
+                                        .border(
+                                            0.8.dp,
+                                            if (fixableCount > 0) Color(0xFFFFB266) else Color(0xFF3A424E),
+                                            RoundedCornerShape(5.dp)
+                                        )
+                                        .clickable(enabled = fixableCount > 0 && !state.mixDoctorBusy, onClick = onApplyAllFixes)
+                                        .padding(horizontal = 8.dp)
+                                        .testTag("mixdoc_fix_all_btn"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.AutoFixHigh,
+                                        contentDescription = "Fix All",
+                                        tint = if (fixableCount > 0) Color.White else TextMuted,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = if (fixableCount > 0) "Fix All ($fixableCount)" else "All Fixed",
+                                        fontSize = 7.2.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (fixableCount > 0) Color.White else TextMuted,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
 
                         LazyColumn(
@@ -394,7 +522,7 @@ fun MixDoctorView(
                                     issue = issue,
                                     onApplyFix = { onApplyFix(issue) },
                                     onOpenFx = { fx -> onOpenFx(fx, issue.preferVocalTrack) },
-                                    onJumpTime = { sec -> onJumpTimeline(sec) }
+                                    onJumpTime = { sec -> onSeekAndPlay(sec) }
                                 )
                             }
                         }
@@ -801,3 +929,287 @@ private fun MixIssueCard(
         }
     }
 }
+
+@Composable
+private fun MixDoctorPreviewBar(
+    isPlaying: Boolean,
+    playheadSec: Double,
+    durationSec: Double,
+    splitLoaded: Boolean,
+    compareOriginal: Boolean,
+    onTogglePlay: () -> Unit,
+    onSeek: (Double) -> Unit,
+    onToggleAb: () -> Unit
+) {
+    val safeDur = durationSec.coerceAtLeast(1.0)
+    val clampedPos = playheadSec.coerceIn(0.0, safeDur)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color(0xFF181D24))
+            .border(0.8.dp, Color(0xFF303845), RoundedCornerShape(7.dp))
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(if (isPlaying) AccentGreen else AccentAmber)
+                .clickable(onClick = onTogglePlay)
+                .testTag("mixdoc_preview_play_btn"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (isPlaying) "Pause preview" else "Play preview",
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+
+        Text(
+            text = fmtMmSs(clampedPos),
+            fontFamily = JetBrainsMonoFont,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary,
+            maxLines = 1
+        )
+
+        Slider(
+            value = clampedPos.toFloat(),
+            onValueChange = { onSeek(it.toDouble()) },
+            valueRange = 0f..safeDur.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = AccentAmber,
+                activeTrackColor = AccentAmber,
+                inactiveTrackColor = Color(0xFF2D3542)
+            ),
+            modifier = Modifier.weight(1f).height(20.dp).testTag("mixdoc_preview_seek")
+        )
+
+        Text(
+            text = fmtMmSs(safeDur),
+            fontFamily = JetBrainsMonoFont,
+            fontSize = 7.6.sp,
+            color = TextMuted,
+            maxLines = 1
+        )
+
+        if (splitLoaded) {
+            Row(
+                modifier = Modifier
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(if (compareOriginal) Color(0xFF3A2F18) else Color(0xFF173226))
+                    .border(0.8.dp, if (compareOriginal) AccentGoldBright else AccentGreen, RoundedCornerShape(5.dp))
+                    .clickable(onClick = onToggleAb)
+                    .padding(horizontal = 8.dp)
+                    .testTag("mixdoc_preview_ab_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CompareArrows,
+                    contentDescription = "A/B compare",
+                    tint = if (compareOriginal) AccentGoldBright else AccentGreen,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = if (compareOriginal) "A: ORIG" else "B: SPLIT",
+                    fontFamily = JetBrainsMonoFont,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (compareOriginal) AccentGoldBright else AccentGreen,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReferenceMatchCard(
+    current: MixDoctorReport,
+    reference: ReferenceProfile?,
+    busy: Boolean,
+    onPickReference: () -> Unit,
+    onMatchReference: () -> Unit,
+    onClearReference: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF1D2229))
+            .border(0.9.dp, Color(0xFF333B47), RoundedCornerShape(8.dp))
+            .padding(horizontal = 9.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Filled.Equalizer, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(13.dp))
+                Text(
+                    text = "REFERENCE MATCH",
+                    fontSize = 7.6.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = TextPrimary,
+                    letterSpacing = 0.5.sp
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (reference != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF282F3A))
+                            .clickable(onClick = onClearReference),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear reference", tint = TextMuted, modifier = Modifier.size(12.dp))
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF172433))
+                        .border(0.8.dp, AccentCyan.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                        .clickable(enabled = !busy, onClick = onPickReference)
+                        .padding(horizontal = 7.dp)
+                        .testTag("mixdoc_pick_ref_btn"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(11.dp))
+                    Text(if (reference == null) "Pick Ref" else "Change", fontSize = 6.9.sp, fontWeight = FontWeight.Bold, color = AccentCyan)
+                }
+            }
+        }
+
+        if (reference == null) {
+            Text(
+                text = "Pick a pro song to compare LUFS & tonal balance, then match Master in 1 tap.",
+                fontSize = 6.8.sp,
+                color = TextMuted,
+                lineHeight = 8.5.sp
+            )
+        } else {
+            val lufsDelta = reference.approxLufs - current.approxLufs
+            val deltaSign = if (lufsDelta >= 0f) "+" else ""
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = reference.name,
+                    fontSize = 7.4.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AccentCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "LUFS Δ ${deltaSign}${"%.1f".format(lufsDelta)} dB",
+                    fontFamily = JetBrainsMonoFont,
+                    fontSize = 6.8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AccentGoldBright,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFF10141A))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+
+            // Paired mini bars: Amber = Your Song, Cyan = Reference
+            val pairs = listOf(
+                Triple("SUB", current.subRatio, reference.subRatio),
+                Triple("MUD", current.mudRatio, reference.mudRatio),
+                Triple("MID", current.vocalMidRatio, reference.vocalMidRatio),
+                Triple("HARSH", current.harshRatio * 3.5f, reference.harshRatio * 3.5f),
+                Triple("AIR", current.airRatio * 5.0f, reference.airRatio * 5.0f)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().height(26.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                pairs.forEach { (label, curVal, refVal) ->
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(curVal.coerceIn(0.08f, 1.0f))
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(AccentAmber)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(refVal.coerceIn(0.08f, 1.0f))
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(AccentCyan)
+                            )
+                        }
+                        Spacer(Modifier.height(1.dp))
+                        Text(label, fontFamily = JetBrainsMonoFont, fontSize = 5.4.sp, color = TextMuted, maxLines = 1)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Amber: You • Cyan: Ref",
+                    fontSize = 6.2.sp,
+                    color = TextMuted
+                )
+                Box(
+                    modifier = Modifier
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF0E7490), AccentCyan)))
+                        .clickable(enabled = !busy, onClick = onMatchReference)
+                        .padding(horizontal = 10.dp)
+                        .testTag("mixdoc_match_ref_btn"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Match Ref", fontSize = 7.3.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF08131A))
+                }
+            }
+        }
+    }
+}
+
+private fun fmtMmSs(seconds: Double): String {
+    val total = seconds.roundToInt().coerceAtLeast(0)
+    val m = total / 60
+    val s = total % 60
+    return "%02d:%02d".format(m, s)
+}
+

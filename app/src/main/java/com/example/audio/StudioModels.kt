@@ -1121,6 +1121,8 @@ data class StudioUiState(
     val mixDoctorSourceName: String? = null,
     val mixDoctorReport: MixDoctorReport? = null,
     val mixDoctorSplitSettings: SplitSettings = SplitSettings(),
+    val mixDoctorSplitPreset: SplitPreset = SplitPreset.BONGO_AFRO,
+    val mixDoctorReference: ReferenceProfile? = null,
     val mixDoctorSplitLoaded: Boolean = false,
     val mixDoctorCompareOriginal: Boolean = false
 )

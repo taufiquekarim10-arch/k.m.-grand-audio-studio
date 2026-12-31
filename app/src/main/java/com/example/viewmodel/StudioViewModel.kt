@@ -32,11 +32,17 @@ class StudioViewModel : ViewModel() {
     private var appContext: Context? = null
     private var didRestoreInitial = false
     @Volatile
+    private var userSelectedProject = false
+    @Volatile
     private var appInBackground = false
+    private val engineRestartLock = Any()
+    private val saveLock = Any()
     private var mixDocLeft: FloatArray? = null
     private var mixDocRight: FloatArray? = null
     private var mixDocSr: Int = WavCodec.SAMPLE_RATE
     private var mixDocIsStereo: Boolean = false
+    private var mixDocFromExternalFile: Boolean = false
+    private var mixDocPreviewTrackId: String? = null
     private var mixDocOrigTrackId: String? = null
     private var mixDocVocalTrackId: String? = null
     private var mixDocBeatTrackId: String? = null
@@ -132,8 +138,10 @@ class StudioViewModel : ViewModel() {
         autoSaveJob = viewModelScope.launch(Dispatchers.IO) {
             delay(delayMs)
             val snapshot = _uiState.value
-            ProjectStorage.saveProject(ctx, snapshot)
-            val list = ProjectStorage.listProjects(ctx)
+            val list = synchronized(saveLock) {
+                try { ProjectStorage.saveProject(ctx, snapshot) } catch (_: Throwable) {}
+                try { ProjectStorage.listProjects(ctx) } catch (_: Throwable) { emptyList() }
+            }
             _uiState.update { it.copy(recentProjects = list) }
         }
     }
@@ -146,10 +154,13 @@ class StudioViewModel : ViewModel() {
     fun autoSaveNow(context: Context? = appContext) {
         val ctx = context?.applicationContext ?: return
         appContext = ctx
+        autoSaveJob?.cancel()
         val snapshot = _uiState.value
         viewModelScope.launch(Dispatchers.IO) {
-            ProjectStorage.saveProject(ctx, snapshot)
-            val list = ProjectStorage.listProjects(ctx)
+            val list = synchronized(saveLock) {
+                try { ProjectStorage.saveProject(ctx, snapshot) } catch (_: Throwable) {}
+                try { ProjectStorage.listProjects(ctx) } catch (_: Throwable) { emptyList() }
+            }
             _uiState.update { it.copy(recentProjects = list) }
         }
     }
@@ -189,7 +200,7 @@ class StudioViewModel : ViewModel() {
                     val proj = if (lastId != null) ProjectStorage.loadProject(ctx, lastId) else null
                     list to proj
                 }
-                if (loaded != null) {
+                if (loaded != null && !userSelectedProject) {
                     applyLoadedProject(loaded, projects, hideHub = false)
                 } else {
                     _uiState.update { it.copy(recentProjects = projects) }
@@ -254,6 +265,7 @@ class StudioViewModel : ViewModel() {
     }
 
     fun openRecentProject(context: Context) {
+        userSelectedProject = true
         val ctx = context.applicationContext
         appContext = ctx
         viewModelScope.launch {
@@ -273,10 +285,15 @@ class StudioViewModel : ViewModel() {
     }
 
     fun openProjectById(context: Context, projectId: String) {
+        userSelectedProject = true
         val ctx = context.applicationContext
         appContext = ctx
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { ProjectStorage.saveProject(ctx, _uiState.value) }
+            withContext(Dispatchers.IO) {
+                synchronized(saveLock) {
+                    try { ProjectStorage.saveProject(ctx, _uiState.value) } catch (_: Throwable) {}
+                }
+            }
             val loaded = withContext(Dispatchers.IO) { ProjectStorage.loadProject(ctx, projectId) }
             val list = withContext(Dispatchers.IO) { ProjectStorage.listProjects(ctx) }
             if (loaded != null) {
@@ -387,11 +404,16 @@ class StudioViewModel : ViewModel() {
     }
 
     fun createNewProjectWithTemplate(name: String, bpm: Int) {
-        autoSaveNow()
+        userSelectedProject = true
+        autoSaveJob?.cancel()
         countInJob?.cancel()
         undoStack.clear()
         redoStack.clear()
-        engine.seekTo(0.0)
+        mixDocPreviewTrackId = null
+        mixDocOrigTrackId = null
+        mixDocVocalTrackId = null
+        mixDocBeatTrackId = null
+        try { engine.seekTo(0.0) } catch (_: Throwable) {}
         val newId = UUID.randomUUID().toString()
         val tracks = when {
             name == "New Project" -> emptyList()
@@ -546,6 +568,8 @@ class StudioViewModel : ViewModel() {
                 isRecording = false,
                 countInBeatsRemaining = 0,
                 showLauncherHub = false,
+                mixDoctorSplitLoaded = false,
+                mixDoctorCompareOriginal = false,
                 statusMessage = if (tracks.isEmpty()) "New empty project ($bpm BPM) — tap ADD to create a track" else "Started: $name ($bpm BPM)"
             )
         }
@@ -559,9 +583,16 @@ class StudioViewModel : ViewModel() {
     }
 
     fun restartEngineWithMicPermission() {
-        engine.stop()
         _uiState.update { it.copy(hasMicPermission = true) }
-        engine.start(true, _uiState.value.audioSettings)
+        val settings = _uiState.value.audioSettings
+        viewModelScope.launch(Dispatchers.IO) {
+            synchronized(engineRestartLock) {
+                try {
+                    engine.stop()
+                    engine.start(true, settings)
+                } catch (_: Throwable) {}
+            }
+        }
     }
 
     override fun onCleared() {
@@ -632,7 +663,8 @@ class StudioViewModel : ViewModel() {
     }
     fun getAudioDiagnostics(): String = engine.getDiagnostics()
     fun openTunePro(editorMode: Boolean = false) = pushState {
-        it.copy(activeTab = StudioTab.TUNE_PRO, tuneEditorMode = editorMode)
+        if (editorMode) it.copy(selectedFx = FxType.GRAND_TUNE, activeTab = StudioTab.TUNE_PRO, tuneEditorMode = true)
+        else it.copy(selectedFx = FxType.GRAND_TUNE, fxPanelMode = FxRackPanel.INSERT_FX, activeTab = StudioTab.FX, tuneEditorMode = false)
     }
     fun setTuneEditorMode(editorMode: Boolean) = pushState { it.copy(tuneEditorMode = editorMode) }
     fun movePitchBlock(blockId: String, deltaMidi: Int) = pushState { st ->
@@ -645,8 +677,7 @@ class StudioViewModel : ViewModel() {
     }
     fun selectClip(clipId: String?) = pushState { it.copy(selectedClipId = clipId) }
     fun selectFx(fx: FxType) = pushState {
-        if (fx == FxType.GRAND_TUNE) it.copy(selectedFx = fx, activeTab = StudioTab.TUNE_PRO)
-        else it.copy(selectedFx = fx, fxPanelMode = FxRackPanel.INSERT_FX, activeTab = StudioTab.FX)
+        it.copy(selectedFx = fx, fxPanelMode = FxRackPanel.INSERT_FX, activeTab = StudioTab.FX, tuneEditorMode = false)
     }
     fun selectFxCategory(cat: FxCategory) = pushState { it.copy(selectedFxCategory = cat) }
     fun setFxPanelMode(mode: FxRackPanel) = pushState { it.copy(fxPanelMode = mode) }
@@ -852,8 +883,15 @@ class StudioViewModel : ViewModel() {
         val nextSettings = transform(_uiState.value.audioSettings)
         pushState { it.copy(audioSettings = nextSettings) }
         if (restartEngine) {
-            engine.stop()
-            engine.start(_uiState.value.hasMicPermission, nextSettings)
+            val hasMic = _uiState.value.hasMicPermission
+            viewModelScope.launch(Dispatchers.IO) {
+                synchronized(engineRestartLock) {
+                    try {
+                        engine.stop()
+                        engine.start(hasMic, nextSettings)
+                    } catch (_: Throwable) {}
+                }
+            }
         }
     }
 
@@ -2001,7 +2039,22 @@ class StudioViewModel : ViewModel() {
     }
 
     fun updateMixDoctorSplitSettings(settings: SplitSettings) {
-        _uiState.update { it.copy(mixDoctorSplitSettings = settings) }
+        _uiState.update {
+            it.copy(
+                mixDoctorSplitSettings = settings,
+                mixDoctorSplitPreset = SplitPreset.CUSTOM
+            )
+        }
+    }
+
+    fun selectMixDoctorSplitPreset(preset: SplitPreset) {
+        _uiState.update {
+            it.copy(
+                mixDoctorSplitPreset = preset,
+                mixDoctorSplitSettings = if (preset == SplitPreset.CUSTOM) it.mixDoctorSplitSettings else preset.settings,
+                statusMessage = if (preset == SplitPreset.CUSTOM) "Split preset: Custom" else "Split preset: ${preset.label}"
+            )
+        }
     }
 
     fun analyzeSongForMixDoctor(context: Context, uri: Uri) {
@@ -2012,46 +2065,58 @@ class StudioViewModel : ViewModel() {
                     mixDoctorProgressLabel = "Decoding stereo song..."
                 )
             }
-            val displayName = withContext(Dispatchers.IO) {
-                (queryDisplayName(context, uri) ?: "Imported Song").substringBeforeLast(".")
-            }
-            val stereo = withContext(Dispatchers.IO) {
-                WavCodec.decodeUriToStereoPcm(context, uri, maxSeconds = 60)
-            }
-            if (stereo == null || stereo.left.isEmpty()) {
+            try {
+                val displayName = withContext(Dispatchers.IO) {
+                    (queryDisplayName(context, uri) ?: "Imported Song").substringBeforeLast(".")
+                }
+                val stereo = withContext(Dispatchers.IO) {
+                    WavCodec.decodeUriToStereoPcm(context, uri, maxSeconds = 60)
+                }
+                if (stereo == null || stereo.left.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            mixDoctorBusy = false,
+                            mixDoctorProgressLabel = null,
+                            statusMessage = "Could not decode song for Mix Doctor"
+                        )
+                    }
+                    return@launch
+                }
+                _uiState.update { it.copy(mixDoctorProgressLabel = "Scanning mix & edit issues...") }
+                val report = withContext(Dispatchers.Default) {
+                    MixDoctorDsp.analyzeSong(
+                        left = stereo.left,
+                        right = stereo.right,
+                        sampleRate = stereo.sampleRate,
+                        isStereo = stereo.isStereo,
+                        songName = displayName
+                    )
+                }
+                mixDocLeft = stereo.left
+                mixDocRight = stereo.right
+                mixDocSr = stereo.sampleRate
+                mixDocIsStereo = stereo.isStereo
+                mixDocFromExternalFile = true
+                mixDocPreviewTrackId = null
                 _uiState.update {
                     it.copy(
                         mixDoctorBusy = false,
                         mixDoctorProgressLabel = null,
-                        statusMessage = "Could not decode song for Mix Doctor"
+                        mixDoctorSourceName = displayName,
+                        mixDoctorReport = report,
+                        mixDoctorSplitLoaded = false,
+                        mixDoctorCompareOriginal = false,
+                        statusMessage = "Mix Doctor: score ${report.healthScore}/100"
                     )
                 }
-                return@launch
-            }
-            _uiState.update { it.copy(mixDoctorProgressLabel = "Scanning mix & edit issues...") }
-            val report = withContext(Dispatchers.Default) {
-                MixDoctorDsp.analyzeSong(
-                    left = stereo.left,
-                    right = stereo.right,
-                    sampleRate = stereo.sampleRate,
-                    isStereo = stereo.isStereo,
-                    songName = displayName
-                )
-            }
-            mixDocLeft = stereo.left
-            mixDocRight = stereo.right
-            mixDocSr = stereo.sampleRate
-            mixDocIsStereo = stereo.isStereo
-            _uiState.update {
-                it.copy(
-                    mixDoctorBusy = false,
-                    mixDoctorProgressLabel = null,
-                    mixDoctorSourceName = displayName,
-                    mixDoctorReport = report,
-                    mixDoctorSplitLoaded = false,
-                    mixDoctorCompareOriginal = false,
-                    statusMessage = "Mix Doctor: score ${report.healthScore}/100"
-                )
+            } catch (_: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        statusMessage = "Could not analyze song (file too large or unsupported)"
+                    )
+                }
             }
         }
     }
@@ -2069,46 +2134,331 @@ class StudioViewModel : ViewModel() {
                     mixDoctorProgressLabel = "Rendering current timeline mix..."
                 )
             }
-            val rendered = withContext(Dispatchers.Default) {
-                engine.renderStereoPcmAtRate(snapshot, 44100)
-            }
-            val (left, right, sr) = rendered
-            val maxLen = minOf(left.size, sr * 60)
-            val lCap = if (left.size > maxLen) left.copyOf(maxLen) else left
-            val rCap = if (right.size > maxLen) right.copyOf(maxLen) else right
-            var sideEnergy = 0.0
-            var midEnergy = 0.0
-            val stride = (lCap.size / 4096).coerceAtLeast(1)
-            var idx = 0
-            while (idx < lCap.size) {
-                val m = 0.5 * (lCap[idx] + rCap[idx])
-                val s = 0.5 * (lCap[idx] - rCap[idx])
-                midEnergy += m * m
-                sideEnergy += s * s
-                idx += stride
-            }
-            val trulyStereo = sideEnergy > midEnergy * 0.0025
-            _uiState.update { it.copy(mixDoctorProgressLabel = "Scanning mix & edit issues...") }
-            val songTitle = snapshot.currentProjectName.ifBlank { "Current Mix" }
-            val report = withContext(Dispatchers.Default) {
-                MixDoctorDsp.analyzeSong(lCap, rCap, sr, trulyStereo, songTitle)
-            }
-            mixDocLeft = lCap
-            mixDocRight = rCap
-            mixDocSr = sr
-            mixDocIsStereo = trulyStereo
-            _uiState.update {
-                it.copy(
-                    mixDoctorBusy = false,
-                    mixDoctorProgressLabel = null,
-                    mixDoctorSourceName = songTitle,
-                    mixDoctorReport = report,
-                    mixDoctorSplitLoaded = false,
-                    mixDoctorCompareOriginal = false,
-                    statusMessage = "Timeline analyzed: score ${report.healthScore}/100"
-                )
+            try {
+                val rendered = withContext(Dispatchers.Default) {
+                    engine.renderStereoPcmAtRate(snapshot, 44100)
+                }
+                val (left, right, sr) = rendered
+                if (left.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            mixDoctorBusy = false,
+                            mixDoctorProgressLabel = null,
+                            statusMessage = "No audible audio found on Timeline"
+                        )
+                    }
+                    return@launch
+                }
+                val maxLen = minOf(left.size, sr * 60)
+                val lCap = if (left.size > maxLen) left.copyOf(maxLen) else left
+                val rCap = if (right.size > maxLen) right.copyOf(maxLen) else right
+                var sideEnergy = 0.0
+                var midEnergy = 0.0
+                val stride = (lCap.size / 4096).coerceAtLeast(1)
+                var idx = 0
+                while (idx < lCap.size) {
+                    val m = 0.5 * (lCap[idx] + rCap[idx])
+                    val s = 0.5 * (lCap[idx] - rCap[idx])
+                    midEnergy += m * m
+                    sideEnergy += s * s
+                    idx += stride
+                }
+                val trulyStereo = sideEnergy > midEnergy * 0.0025
+                _uiState.update { it.copy(mixDoctorProgressLabel = "Scanning mix & edit issues...") }
+                val songTitle = snapshot.currentProjectName.ifBlank { "Current Mix" }
+                val report = withContext(Dispatchers.Default) {
+                    MixDoctorDsp.analyzeSong(lCap, rCap, sr, trulyStereo, songTitle)
+                }
+                mixDocLeft = lCap
+                mixDocRight = rCap
+                mixDocSr = sr
+                mixDocIsStereo = trulyStereo
+                mixDocFromExternalFile = false
+                _uiState.update {
+                    it.copy(
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        mixDoctorSourceName = songTitle,
+                        mixDoctorReport = report,
+                        mixDoctorSplitLoaded = false,
+                        mixDoctorCompareOriginal = false,
+                        statusMessage = "Timeline analyzed: score ${report.healthScore}/100"
+                    )
+                }
+            } catch (_: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        statusMessage = "Analysis skipped due to low memory"
+                    )
+                }
             }
         }
+    }
+
+    /**
+     * Re-renders the live Timeline mix (always measuring the fixed Vocal+Beat split when loaded,
+     * never accidentally double-summing Orig) and updates the health score + remaining issues.
+     */
+    fun rescanMixDoctor() {
+        val rawSnapshot = _uiState.value
+        val hasTimelineAudio = rawSnapshot.tracks.any { it.clips.isNotEmpty() }
+        if (!hasTimelineAudio) {
+            if (mixDocLeft != null && mixDocRight != null) {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(mixDoctorBusy = true, mixDoctorProgressLabel = "Re-scanning song...") }
+                    try {
+                        val l = mixDocLeft ?: return@launch
+                        val r = mixDocRight ?: return@launch
+                        val title = rawSnapshot.mixDoctorSourceName ?: "Imported Song"
+                        val report = withContext(Dispatchers.Default) {
+                            MixDoctorDsp.analyzeSong(l, r, mixDocSr, mixDocIsStereo, title)
+                        }
+                        _uiState.update {
+                            it.copy(
+                                mixDoctorBusy = false,
+                                mixDoctorProgressLabel = null,
+                                mixDoctorReport = report,
+                                statusMessage = "Re-Scan score: ${report.healthScore}/100"
+                            )
+                        }
+                    } catch (_: Throwable) {
+                        _uiState.update { it.copy(mixDoctorBusy = false, mixDoctorProgressLabel = null, statusMessage = "Re-Scan failed") }
+                    }
+                }
+            } else {
+                _uiState.update { it.copy(statusMessage = "Load or split a song before Re-Scan") }
+            }
+            return
+        }
+
+        val oldScore = rawSnapshot.mixDoctorReport?.healthScore
+        val origId = mixDocOrigTrackId
+        val vocId = mixDocVocalTrackId
+        val beatId = mixDocBeatTrackId
+        val measureState = if (rawSnapshot.mixDoctorSplitLoaded && origId != null && vocId != null && beatId != null) {
+            rawSnapshot.copy(
+                tracks = rawSnapshot.tracks.map { tr ->
+                    when (tr.id) {
+                        origId -> tr.copy(muted = true)
+                        vocId, beatId -> tr.copy(muted = false)
+                        else -> tr
+                    }
+                }
+            )
+        } else rawSnapshot
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(mixDoctorBusy = true, mixDoctorProgressLabel = "Re-scanning updated mix...") }
+            try {
+                val (left, right, sr) = withContext(Dispatchers.Default) {
+                    engine.renderStereoPcmAtRate(measureState, 44100)
+                }
+                if (left.isEmpty()) {
+                    _uiState.update { it.copy(mixDoctorBusy = false, mixDoctorProgressLabel = null, statusMessage = "No audio to re-scan") }
+                    return@launch
+                }
+                val maxLen = minOf(left.size, sr * 60)
+                val lCap = if (left.size > maxLen) left.copyOf(maxLen) else left
+                val rCap = if (right.size > maxLen) right.copyOf(maxLen) else right
+                var sideEnergy = 0.0
+                var midEnergy = 0.0
+                val stride = (lCap.size / 4096).coerceAtLeast(1)
+                var idx = 0
+                while (idx < lCap.size) {
+                    val m = 0.5 * (lCap[idx] + rCap[idx])
+                    val s = 0.5 * (lCap[idx] - rCap[idx])
+                    midEnergy += m * m
+                    sideEnergy += s * s
+                    idx += stride
+                }
+                val trulyStereo = sideEnergy > midEnergy * 0.0025
+                val title = rawSnapshot.mixDoctorSourceName ?: rawSnapshot.currentProjectName.ifBlank { "Current Mix" }
+                val report = withContext(Dispatchers.Default) {
+                    MixDoctorDsp.analyzeSong(lCap, rCap, sr, trulyStereo, title)
+                }
+                val deltaText = if (oldScore != null) {
+                    val d = report.healthScore - oldScore
+                    " ($oldScore → ${report.healthScore}, ${if (d >= 0) "+$d" else "$d"})"
+                } else ""
+                _uiState.update {
+                    it.copy(
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        mixDoctorReport = report,
+                        statusMessage = "Re-Scan complete$deltaText"
+                    )
+                }
+            } catch (_: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        statusMessage = "Re-Scan skipped due to low memory"
+                    )
+                }
+            }
+        }
+    }
+
+    fun analyzeReferenceForMixDoctor(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    mixDoctorBusy = true,
+                    mixDoctorProgressLabel = "Analyzing reference song..."
+                )
+            }
+            try {
+                val displayName = withContext(Dispatchers.IO) {
+                    (queryDisplayName(context, uri) ?: "Reference").substringBeforeLast(".")
+                }
+                val stereo = withContext(Dispatchers.IO) {
+                    WavCodec.decodeUriToStereoPcm(context, uri, maxSeconds = 60)
+                }
+                if (stereo == null || stereo.left.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            mixDoctorBusy = false,
+                            mixDoctorProgressLabel = null,
+                            statusMessage = "Could not decode reference song"
+                        )
+                    }
+                    return@launch
+                }
+                // Extract lightweight ReferenceProfile and let stereo PCM be GC'd immediately
+                val refProfile = withContext(Dispatchers.Default) {
+                    val rep = MixDoctorDsp.analyzeSong(
+                        left = stereo.left,
+                        right = stereo.right,
+                        sampleRate = stereo.sampleRate,
+                        isStereo = stereo.isStereo,
+                        songName = displayName
+                    )
+                    MixDoctorDsp.toReferenceProfile(rep)
+                }
+                _uiState.update {
+                    it.copy(
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        mixDoctorReference = refProfile,
+                        statusMessage = "Reference loaded: ${displayName.take(18)} (${"%.1f".format(refProfile.approxLufs)} LUFS)"
+                    )
+                }
+            } catch (_: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        statusMessage = "Could not load reference (low memory or format)"
+                    )
+                }
+            }
+        }
+    }
+
+    fun matchMixDoctorReference() {
+        val stNow = _uiState.value
+        val cur = stNow.mixDoctorReport ?: run {
+            _uiState.update { it.copy(statusMessage = "Scan a song first to match reference") }
+            return
+        }
+        val ref = stNow.mixDoctorReference ?: run {
+            _uiState.update { it.copy(statusMessage = "Pick a reference song first") }
+            return
+        }
+        pushState(recordUndo = true) { st ->
+            val matched = MixDoctorDsp.computeReferenceMatchMaster(cur, ref, st.master)
+            st.copy(
+                master = matched,
+                statusMessage = "Matched Master to ${ref.name.take(16)} (tap Re-Scan)"
+            )
+        }
+    }
+
+    fun clearMixDoctorReference() {
+        _uiState.update { it.copy(mixDoctorReference = null, statusMessage = "Reference cleared") }
+    }
+
+    /**
+     * Ensures there is playable audio inside the single shared AudioEngine before Mix Doctor preview.
+     * If the user imported an external song and has not split yet, creates a temporary mono preview track.
+     */
+    private fun ensureMixDoctorPreviewLoaded(): Boolean {
+        val st = _uiState.value
+        if (st.mixDoctorSplitLoaded || !mixDocFromExternalFile) {
+            return st.tracks.any { it.clips.isNotEmpty() }
+        }
+        if (mixDocPreviewTrackId != null && st.tracks.any { it.id == mixDocPreviewTrackId }) {
+            return true
+        }
+        val left = mixDocLeft ?: return false
+        val right = mixDocRight ?: return false
+        if (left.isEmpty()) return false
+        val n = minOf(left.size, right.size)
+        val mono = FloatArray(n) { i -> (0.5f * (left[i] + right[i])).coerceIn(-1f, 1f) }
+        val peaks = WavCodec.computePeaks(mono, 140)
+        val dur = n.toDouble() / mixDocSr.coerceAtLeast(8000).toDouble()
+        val name = (st.mixDoctorSourceName ?: "Preview").take(14)
+        val clip = AudioClip(
+            name = "$name Preview",
+            startSec = 0.0,
+            durationSec = dur,
+            samples = mono,
+            sampleRate = mixDocSr,
+            peaks = peaks,
+            colorHex = 0xFF64748BL
+        )
+        val previewTrack = StudioTrack(
+            name = "Orig (Preview)",
+            colorHex = 0xFF64748BL,
+            volume = 0.85f,
+            muted = false,
+            routing = RoutingBus.MST,
+            role = TrackRole.AUTO,
+            clips = listOf(clip)
+        )
+        mixDocPreviewTrackId = previewTrack.id
+        pushState(recordUndo = false) { prev ->
+            // Mute other unrelated tracks only if previewing an imported file, never deleting them
+            val mutedOthers = prev.tracks.map { it.copy(muted = true) }
+            prev.copy(
+                tracks = mutedOthers + previewTrack,
+                loopStartSec = 0.0,
+                loopEndSec = dur.coerceAtLeast(4.0),
+                playheadSec = 0.0
+            )
+        }
+        return true
+    }
+
+    fun toggleMixDoctorPreview() {
+        if (_uiState.value.isPlaying) {
+            togglePlay()
+            return
+        }
+        val ready = ensureMixDoctorPreviewLoaded()
+        if (!ready) {
+            _uiState.update { it.copy(statusMessage = "Import or scan a song to preview") }
+            return
+        }
+        togglePlay()
+    }
+
+    fun seekMixDoctorPreview(sec: Double) {
+        val clamped = sec.coerceAtLeast(0.0)
+        engine.seekTo(clamped)
+        pushState { it.copy(playheadSec = clamped) }
+    }
+
+    fun seekAndPlayMixDoctor(sec: Double) {
+        val clamped = sec.coerceAtLeast(0.0)
+        val ready = ensureMixDoctorPreviewLoaded()
+        if (!ready) return
+        engine.seekTo(clamped)
+        countInJob?.cancel()
+        pushState { it.copy(playheadSec = clamped, isPlaying = true, isRecording = false, countInBeatsRemaining = 0) }
     }
 
     fun separateMixDoctorToTimeline() {
@@ -2131,115 +2481,125 @@ class StudioViewModel : ViewModel() {
                     mixDoctorProgressLabel = if (isStereo) "Separating Vocal & Beat (Mid/Side)..." else "Separating Vocal & Beat (Bandpass)..."
                 )
             }
-            val split = withContext(Dispatchers.Default) {
-                MixDoctorDsp.splitVocalAndBeat(left, right, sr, isStereo, settings)
-            }
-            val origMono = withContext(Dispatchers.Default) {
-                FloatArray(minOf(left.size, right.size)) { i -> (0.5f * (left[i] + right[i])).coerceIn(-1f, 1f) }
-            }
-            val bpmDetected = withContext(Dispatchers.Default) {
-                SmartStudioDsp.detectBpm(split.beat, sr)
-            }
-            val vocPeaks = withContext(Dispatchers.Default) { WavCodec.computePeaks(split.vocal, 160) }
-            val beatPeaks = withContext(Dispatchers.Default) { WavCodec.computePeaks(split.beat, 160) }
-            val origPeaks = withContext(Dispatchers.Default) { WavCodec.computePeaks(origMono, 160) }
+            try {
+                val split = withContext(Dispatchers.Default) {
+                    MixDoctorDsp.splitVocalAndBeat(left, right, sr, isStereo, settings)
+                }
+                val origMono = withContext(Dispatchers.Default) {
+                    FloatArray(minOf(left.size, right.size)) { i -> (0.5f * (left[i] + right[i])).coerceIn(-1f, 1f) }
+                }
+                val bpmDetected = withContext(Dispatchers.Default) {
+                    SmartStudioDsp.detectBpm(split.beat, sr)
+                }
+                val vocPeaks = withContext(Dispatchers.Default) { WavCodec.computePeaks(split.vocal, 160) }
+                val beatPeaks = withContext(Dispatchers.Default) { WavCodec.computePeaks(split.beat, 160) }
+                val origPeaks = withContext(Dispatchers.Default) { WavCodec.computePeaks(origMono, 160) }
 
-            val vocClip = AudioClip(
-                name = "$songName Vocal",
-                startSec = 0.0,
-                durationSec = split.durationSec,
-                samples = split.vocal,
-                sampleRate = sr,
-                peaks = vocPeaks,
-                colorHex = 0xFFF57518L
-            )
-            val beatClip = AudioClip(
-                name = "$songName Beat",
-                startSec = 0.0,
-                durationSec = split.durationSec,
-                samples = split.beat,
-                sampleRate = sr,
-                peaks = beatPeaks,
-                colorHex = 0xFF0E7490L
-            )
-            val origClip = AudioClip(
-                name = "$songName Orig",
-                startSec = 0.0,
-                durationSec = split.durationSec,
-                samples = origMono,
-                sampleRate = sr,
-                peaks = origPeaks,
-                colorHex = 0xFF64748BL
-            )
-
-            // Replace previous Mix Doctor split tracks if re-splitting so Timeline stays tidy
-            val prevIds = setOfNotNull(mixDocOrigTrackId, mixDocVocalTrackId, mixDocBeatTrackId)
-            val origTrack = StudioTrack(
-                name = "Orig (A/B)",
-                colorHex = 0xFF64748BL,
-                volume = 0.85f,
-                muted = true, // muted initially so Vocal + Beat play
-                routing = RoutingBus.MST,
-                role = TrackRole.AUTO,
-                clips = listOf(origClip)
-            )
-            val vocTrack = StudioTrack(
-                name = "Vocal (Split)",
-                colorHex = 0xFFF57518L,
-                volume = 0.90f,
-                routing = RoutingBus.VOC,
-                role = TrackRole.LEAD_VOCAL,
-                clips = listOf(vocClip),
-                fx = TrackFxChain(
-                    tuneEq = TuneEqParams(enabled = true, lowCutHz = 115f, warmthDb = 0.5f, presenceDb = 1.8f, airDb = 1.5f),
-                    deEsser = DeEsserParams(enabled = true, freqHz = 6500f, thresholdDb = -22f, reduction = 0.45f)
+                val vocClip = AudioClip(
+                    name = "$songName Vocal",
+                    startSec = 0.0,
+                    durationSec = split.durationSec,
+                    samples = split.vocal,
+                    sampleRate = sr,
+                    peaks = vocPeaks,
+                    colorHex = 0xFFF57518L
                 )
-            )
-            val beatTrack = StudioTrack(
-                name = "Beat (Split)",
-                colorHex = 0xFF0E7490L,
-                volume = 0.78f,
-                routing = RoutingBus.BEAT,
-                role = TrackRole.INSTRUMENT,
-                clips = listOf(beatClip),
-                fx = TrackFxChain(
-                    peq2 = Peq2Params(
-                        enabled = true,
-                        bands = listOf(
-                            EqBand(55f, 0.8f, 0.8f, FilterType.LOW_SHELF),
-                            EqBand(120f, 0.4f, 1.2f, FilterType.PEAK),
-                            EqBand(300f, -1.2f, 1.4f, FilterType.PEAK),
-                            EqBand(1000f, -0.5f, 1.3f, FilterType.PEAK),
-                            EqBand(2400f, -2.0f, 1.6f, FilterType.PEAK),
-                            EqBand(6000f, 0.0f, 1.3f, FilterType.PEAK),
-                            EqBand(12000f, 0.4f, 0.8f, FilterType.HIGH_SHELF)
+                val beatClip = AudioClip(
+                    name = "$songName Beat",
+                    startSec = 0.0,
+                    durationSec = split.durationSec,
+                    samples = split.beat,
+                    sampleRate = sr,
+                    peaks = beatPeaks,
+                    colorHex = 0xFF0E7490L
+                )
+                val origClip = AudioClip(
+                    name = "$songName Orig",
+                    startSec = 0.0,
+                    durationSec = split.durationSec,
+                    samples = origMono,
+                    sampleRate = sr,
+                    peaks = origPeaks,
+                    colorHex = 0xFF64748BL
+                )
+
+                // Replace previous Mix Doctor split & preview tracks so Timeline stays tidy
+                val prevIds = setOfNotNull(mixDocPreviewTrackId, mixDocOrigTrackId, mixDocVocalTrackId, mixDocBeatTrackId)
+                val origTrack = StudioTrack(
+                    name = "Orig (A/B)",
+                    colorHex = 0xFF64748BL,
+                    volume = 0.85f,
+                    muted = true, // muted initially so Vocal + Beat play
+                    routing = RoutingBus.MST,
+                    role = TrackRole.AUTO,
+                    clips = listOf(origClip)
+                )
+                val vocTrack = StudioTrack(
+                    name = "Vocal (Split)",
+                    colorHex = 0xFFF57518L,
+                    volume = 0.90f,
+                    routing = RoutingBus.VOC,
+                    role = TrackRole.LEAD_VOCAL,
+                    clips = listOf(vocClip),
+                    fx = TrackFxChain(
+                        tuneEq = TuneEqParams(enabled = true, lowCutHz = 115f, warmthDb = 0.5f, presenceDb = 1.8f, airDb = 1.5f),
+                        deEsser = DeEsserParams(enabled = true, freqHz = 6500f, thresholdDb = -22f, reduction = 0.45f)
+                    )
+                )
+                val beatTrack = StudioTrack(
+                    name = "Beat (Split)",
+                    colorHex = 0xFF0E7490L,
+                    volume = 0.78f,
+                    routing = RoutingBus.BEAT,
+                    role = TrackRole.INSTRUMENT,
+                    clips = listOf(beatClip),
+                    fx = TrackFxChain(
+                        peq2 = Peq2Params(
+                            enabled = true,
+                            bands = listOf(
+                                EqBand(55f, 0.8f, 0.8f, FilterType.LOW_SHELF),
+                                EqBand(120f, 0.4f, 1.2f, FilterType.PEAK),
+                                EqBand(300f, -1.2f, 1.4f, FilterType.PEAK),
+                                EqBand(1000f, -0.5f, 1.3f, FilterType.PEAK),
+                                EqBand(2400f, -2.0f, 1.6f, FilterType.PEAK),
+                                EqBand(6000f, 0.0f, 1.3f, FilterType.PEAK),
+                                EqBand(12000f, 0.4f, 0.8f, FilterType.HIGH_SHELF)
+                            )
                         )
                     )
                 )
-            )
 
-            mixDocOrigTrackId = origTrack.id
-            mixDocVocalTrackId = vocTrack.id
-            mixDocBeatTrackId = beatTrack.id
+                mixDocPreviewTrackId = null
+                mixDocOrigTrackId = origTrack.id
+                mixDocVocalTrackId = vocTrack.id
+                mixDocBeatTrackId = beatTrack.id
 
-            pushState(recordUndo = true) { st ->
-                val kept = st.tracks.filterNot { it.id in prevIds }
-                // Mute other unrelated tracks only if user had just imported, else keep everything editable
-                val merged = kept + origTrack + vocTrack + beatTrack
-                st.copy(
-                    bpm = bpmDetected ?: st.bpm,
-                    tracks = merged,
-                    selectedTrackId = vocTrack.id,
-                    selectedClipId = vocClip.id,
-                    loopStartSec = 0.0,
-                    loopEndSec = split.durationSec.coerceAtLeast(4.0),
-                    playheadSec = 0.0,
-                    mixDoctorBusy = false,
-                    mixDoctorProgressLabel = null,
-                    mixDoctorSplitLoaded = true,
-                    mixDoctorCompareOriginal = false,
-                    statusMessage = "Split ready: Vocal + Beat loaded (tap A/B to compare)"
-                )
+                pushState(recordUndo = true) { st ->
+                    val kept = st.tracks.filterNot { it.id in prevIds }
+                    val merged = kept + origTrack + vocTrack + beatTrack
+                    st.copy(
+                        bpm = bpmDetected ?: st.bpm,
+                        tracks = merged,
+                        selectedTrackId = vocTrack.id,
+                        selectedClipId = vocClip.id,
+                        loopStartSec = 0.0,
+                        loopEndSec = split.durationSec.coerceAtLeast(4.0),
+                        playheadSec = 0.0,
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        mixDoctorSplitLoaded = true,
+                        mixDoctorCompareOriginal = false,
+                        statusMessage = "Split ready: Vocal + Beat loaded (tap A/B to compare)"
+                    )
+                }
+            } catch (_: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        mixDoctorBusy = false,
+                        mixDoctorProgressLabel = null,
+                        statusMessage = "Could not split stems (low memory)"
+                    )
+                }
             }
         }
     }
@@ -2269,123 +2629,184 @@ class StudioViewModel : ViewModel() {
         }
     }
 
+    private fun applySingleFixToState(
+        masterIn: MasterParams,
+        tracksIn: List<StudioTrack>,
+        reportLufs: Float,
+        selectedTrackId: String,
+        action: MixFixAction,
+        vocId: String?,
+        beatId: String?
+    ): Pair<MasterParams, List<StudioTrack>> {
+        val targetVoc = tracksIn.find { it.id == vocId }
+            ?: tracksIn.find { it.role == TrackRole.LEAD_VOCAL || it.id == selectedTrackId }
+            ?: tracksIn.firstOrNull()
+        val targetBeat = tracksIn.find { it.id == beatId }
+            ?: tracksIn.find { it.role == TrackRole.INSTRUMENT }
+
+        var nextMaster = masterIn
+        var nextTracks = tracksIn
+
+        when (action) {
+            MixFixAction.AUTO_GAIN_LIMIT -> {
+                nextMaster = masterIn.copy(
+                    gain = (masterIn.gain * 0.86f).coerceIn(0.45f, 1.0f),
+                    limiterCeilingDb = -0.8f,
+                    limiterThresholdDb = -3.0f
+                )
+            }
+            MixFixAction.NORMALIZE_LOUDNESS -> {
+                val desiredGain = when {
+                    reportLufs < -19f -> (masterIn.gain * 1.24f).coerceIn(0.6f, 1.22f)
+                    reportLufs > -8f -> (masterIn.gain * 0.82f).coerceIn(0.45f, 1.05f)
+                    else -> masterIn.gain
+                }
+                nextMaster = masterIn.copy(
+                    gain = desiredGain,
+                    limiterCeilingDb = -0.3f,
+                    limiterThresholdDb = if (reportLufs > -8f) -1.8f else -4.0f
+                )
+            }
+            MixFixAction.TRIM_SILENCE_FADE -> {
+                val ids = setOfNotNull(vocId, beatId, targetVoc?.id)
+                nextTracks = tracksIn.map { tr ->
+                    if (tr.id in ids || ids.isEmpty()) {
+                        tr.copy(
+                            clips = tr.clips.map { c ->
+                                c.copy(fadeInSec = maxOf(c.fadeInSec, 0.04f), fadeOutSec = maxOf(c.fadeOutSec, 0.12f))
+                            }
+                        )
+                    } else tr
+                }
+            }
+            MixFixAction.CUT_MUD_EQ -> {
+                nextTracks = tracksIn.map { tr ->
+                    if (tr.id == targetVoc?.id || tr.id == targetBeat?.id) {
+                        val bands = tr.fx.peq2.bands.map { b ->
+                            if (b.freqHz in 220f..400f) b.copy(gainDb = -2.8f) else b
+                        }
+                        tr.copy(fx = tr.fx.copy(peq2 = tr.fx.peq2.copy(enabled = true, bands = bands)))
+                    } else tr
+                }
+                nextMaster = masterIn.copy(eqLowMidDb = (masterIn.eqLowMidDb - 1.5f).coerceIn(-6f, 6f))
+            }
+            MixFixAction.FIX_SUB_RUMBLE -> {
+                nextTracks = tracksIn.map { tr ->
+                    if (tr.id == targetVoc?.id) {
+                        tr.copy(fx = tr.fx.copy(tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 125f)))
+                    } else tr
+                }
+                nextMaster = masterIn.copy(eqLowDb = (masterIn.eqLowDb - 1.2f).coerceIn(-6f, 6f))
+            }
+            MixFixAction.TAME_HARSH_DEESS -> {
+                nextTracks = tracksIn.map { tr ->
+                    if (tr.id == targetVoc?.id) {
+                        tr.copy(fx = tr.fx.copy(deEsser = tr.fx.deEsser.copy(enabled = true, freqHz = 6400f, thresholdDb = -25f, reduction = 0.65f)))
+                    } else tr
+                }
+                nextMaster = masterIn.copy(eqHighDb = (masterIn.eqHighDb - 1.0f).coerceIn(-6f, 6f))
+            }
+            MixFixAction.OPEN_VOCAL_AIR -> {
+                nextTracks = tracksIn.map { tr ->
+                    if (tr.id == targetVoc?.id) {
+                        tr.copy(
+                            fx = tr.fx.copy(
+                                tuneEq = tr.fx.tuneEq.copy(enabled = true, presenceDb = 2.8f, airDb = 2.5f),
+                                vocalEnhancer = tr.fx.vocalEnhancer.copy(enabled = true, clarity = 0.62f, air = 0.60f, mix = 0.58f)
+                            )
+                        )
+                    } else tr
+                }
+                nextMaster = masterIn.copy(eqHighMidDb = (masterIn.eqHighMidDb + 1.0f).coerceIn(-6f, 6f))
+            }
+            MixFixAction.FIX_STEREO_WIDTH -> {
+                nextMaster = masterIn.copy(stereoWidth = 0.85f)
+            }
+            MixFixAction.COMPRESS_DYNAMICS -> {
+                nextTracks = tracksIn.map { tr ->
+                    if (tr.id == targetVoc?.id) {
+                        tr.copy(
+                            fx = tr.fx.copy(
+                                compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -18f, ratio = 3.2f, attackMs = 6f, releaseMs = 110f, makeupDb = 2.0f)
+                            )
+                        )
+                    } else tr
+                }
+            }
+            MixFixAction.NONE -> Unit
+        }
+        return nextMaster to nextTracks
+    }
+
     fun applyMixDoctorFix(issue: MixIssue) {
         val vocId = mixDocVocalTrackId
         val beatId = mixDocBeatTrackId
         pushState(recordUndo = true) { st ->
-            val targetVoc = st.tracks.find { it.id == vocId }
-                ?: st.tracks.find { it.role == TrackRole.LEAD_VOCAL || it.id == st.selectedTrackId }
-                ?: st.tracks.firstOrNull()
-            val targetBeat = st.tracks.find { it.id == beatId }
-                ?: st.tracks.find { it.role == TrackRole.INSTRUMENT }
-
-            var nextMaster = st.master
-            var nextTracks = st.tracks
-
-            when (issue.fixAction) {
-                MixFixAction.AUTO_GAIN_LIMIT -> {
-                    nextMaster = st.master.copy(
-                        gain = (st.master.gain * 0.86f).coerceIn(0.45f, 1.0f),
-                        limiterCeilingDb = -0.8f,
-                        limiterThresholdDb = -3.0f
-                    )
-                }
-                MixFixAction.NORMALIZE_LOUDNESS -> {
-                    val reportLufs = st.mixDoctorReport?.approxLufs ?: -14f
-                    val desiredGain = when {
-                        reportLufs < -19f -> (st.master.gain * 1.24f).coerceIn(0.6f, 1.22f)
-                        reportLufs > -8f -> (st.master.gain * 0.82f).coerceIn(0.45f, 1.05f)
-                        else -> st.master.gain
-                    }
-                    nextMaster = st.master.copy(
-                        gain = desiredGain,
-                        limiterCeilingDb = -0.3f,
-                        limiterThresholdDb = if (reportLufs > -8f) -1.8f else -4.0f
-                    )
-                }
-                MixFixAction.TRIM_SILENCE_FADE -> {
-                    val ids = setOfNotNull(vocId, beatId, targetVoc?.id)
-                    nextTracks = st.tracks.map { tr ->
-                        if (tr.id in ids || ids.isEmpty()) {
-                            tr.copy(
-                                clips = tr.clips.map { c ->
-                                    val fi = maxOf(c.fadeInSec, 0.04f)
-                                    val fo = maxOf(c.fadeOutSec, 0.12f)
-                                    c.copy(fadeInSec = fi, fadeOutSec = fo)
-                                }
-                            )
-                        } else tr
-                    }
-                }
-                MixFixAction.CUT_MUD_EQ -> {
-                    nextTracks = st.tracks.map { tr ->
-                        if (tr.id == targetVoc?.id || tr.id == targetBeat?.id) {
-                            val bands = tr.fx.peq2.bands.map { b ->
-                                if (b.freqHz in 220f..400f) b.copy(gainDb = -2.8f) else b
-                            }
-                            tr.copy(fx = tr.fx.copy(peq2 = tr.fx.peq2.copy(enabled = true, bands = bands)))
-                        } else tr
-                    }
-                    nextMaster = st.master.copy(eqLowMidDb = (st.master.eqLowMidDb - 1.5f).coerceIn(-6f, 6f))
-                }
-                MixFixAction.FIX_SUB_RUMBLE -> {
-                    nextTracks = st.tracks.map { tr ->
-                        if (tr.id == targetVoc?.id) {
-                            tr.copy(fx = tr.fx.copy(tuneEq = tr.fx.tuneEq.copy(enabled = true, lowCutHz = 125f)))
-                        } else tr
-                    }
-                    nextMaster = st.master.copy(eqLowDb = (st.master.eqLowDb - 1.2f).coerceIn(-6f, 6f))
-                }
-                MixFixAction.TAME_HARSH_DEESS -> {
-                    nextTracks = st.tracks.map { tr ->
-                        if (tr.id == targetVoc?.id) {
-                            tr.copy(fx = tr.fx.copy(deEsser = tr.fx.deEsser.copy(enabled = true, freqHz = 6400f, thresholdDb = -25f, reduction = 0.65f)))
-                        } else tr
-                    }
-                    nextMaster = st.master.copy(eqHighDb = (st.master.eqHighDb - 1.0f).coerceIn(-6f, 6f))
-                }
-                MixFixAction.OPEN_VOCAL_AIR -> {
-                    nextTracks = st.tracks.map { tr ->
-                        if (tr.id == targetVoc?.id) {
-                            tr.copy(
-                                fx = tr.fx.copy(
-                                    tuneEq = tr.fx.tuneEq.copy(enabled = true, presenceDb = 2.8f, airDb = 2.5f),
-                                    vocalEnhancer = tr.fx.vocalEnhancer.copy(enabled = true, clarity = 0.62f, air = 0.60f, mix = 0.58f)
-                                )
-                            )
-                        } else tr
-                    }
-                    nextMaster = st.master.copy(eqHighMidDb = (st.master.eqHighMidDb + 1.0f).coerceIn(-6f, 6f))
-                }
-                MixFixAction.FIX_STEREO_WIDTH -> {
-                    nextMaster = st.master.copy(stereoWidth = 0.85f)
-                }
-                MixFixAction.COMPRESS_DYNAMICS -> {
-                    nextTracks = st.tracks.map { tr ->
-                        if (tr.id == targetVoc?.id) {
-                            tr.copy(
-                                fx = tr.fx.copy(
-                                    compressor = tr.fx.compressor.copy(enabled = true, thresholdDb = -18f, ratio = 3.2f, attackMs = 6f, releaseMs = 110f, makeupDb = 2.0f)
-                                )
-                            )
-                        } else tr
-                    }
-                }
-                MixFixAction.NONE -> Unit
-            }
-
+            val reportLufs = st.mixDoctorReport?.approxLufs ?: -14f
+            val (nextMaster, nextTracks) = applySingleFixToState(
+                masterIn = st.master,
+                tracksIn = st.tracks,
+                reportLufs = reportLufs,
+                selectedTrackId = st.selectedTrackId,
+                action = issue.fixAction,
+                vocId = vocId,
+                beatId = beatId
+            )
             val updatedReport = st.mixDoctorReport?.let { rep ->
                 rep.copy(
                     issues = rep.issues.map { it2 -> if (it2.id == issue.id) it2.copy(fixed = true) else it2 },
                     healthScore = (rep.healthScore + 6).coerceAtMost(99)
                 )
             }
-
             st.copy(
                 master = nextMaster,
                 tracks = nextTracks,
                 mixDoctorReport = updatedReport,
                 statusMessage = "Applied fix: ${issue.title}"
+            )
+        }
+    }
+
+    fun applyAllMixDoctorFixes() {
+        val repNow = _uiState.value.mixDoctorReport ?: return
+        val pending = repNow.issues.filter { !it.fixed && it.fixAction != MixFixAction.NONE }
+        if (pending.isEmpty()) {
+            _uiState.update { it.copy(statusMessage = "All safe fixes already applied") }
+            return
+        }
+        val vocId = mixDocVocalTrackId
+        val beatId = mixDocBeatTrackId
+        pushState(recordUndo = true) { st ->
+            var curMaster = st.master
+            var curTracks = st.tracks
+            // Apply loudness first and clipping ceiling guard last so limiter stays protective
+            val ordered = pending.sortedBy { if (it.fixAction == MixFixAction.AUTO_GAIN_LIMIT) 1 else 0 }
+            val fixedIds = mutableSetOf<String>()
+            for (issue in ordered) {
+                val (m, t) = applySingleFixToState(
+                    masterIn = curMaster,
+                    tracksIn = curTracks,
+                    reportLufs = repNow.approxLufs,
+                    selectedTrackId = st.selectedTrackId,
+                    action = issue.fixAction,
+                    vocId = vocId,
+                    beatId = beatId
+                )
+                curMaster = m
+                curTracks = t
+                fixedIds += issue.id
+            }
+            val updatedReport = st.mixDoctorReport?.let { rep ->
+                rep.copy(
+                    issues = rep.issues.map { if (it.id in fixedIds) it.copy(fixed = true) else it },
+                    healthScore = (rep.healthScore + fixedIds.size * 6).coerceAtMost(99)
+                )
+            }
+            st.copy(
+                master = curMaster,
+                tracks = curTracks,
+                mixDoctorReport = updatedReport,
+                statusMessage = "Applied ${fixedIds.size} fixes — tap Re-Scan to verify"
             )
         }
     }

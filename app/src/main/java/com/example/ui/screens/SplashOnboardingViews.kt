@@ -104,23 +104,15 @@ fun StudioSplashView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
+                Image(
+                    painter = painterResource(R.drawable.ic_brand_icon),
+                    contentDescription = "Best Classic Music Pro Icon",
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xFF2B3139), Color(0xFF1E2228))
-                            )
-                        )
-                        .border(1.dp, Color(0xFF404854), RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CrownGlyph(
-                        color = Color(0xFFF5A623),
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
+                        .size(62.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.2.dp, Color(0xFFF57518).copy(alpha = 0.72f), RoundedCornerShape(14.dp))
+                )
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

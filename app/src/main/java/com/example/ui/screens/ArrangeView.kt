@@ -136,7 +136,7 @@ fun ArrangeView(
     val hScroll = rememberScrollState()
     val vScroll = rememberScrollState()
     val density = LocalDensity.current
-    val pxPerSec = state.timelineZoomPxPerSec
+    val pxPerSec = state.timelineZoomPxPerSec.takeIf { it.isFinite() }?.coerceIn(16f, 400f) ?: 64f
     val dpPerSec = with(density) { pxPerSec.toDp() }
     val selectedTrack = state.tracks.find { it.id == state.selectedTrackId } ?: state.tracks.firstOrNull()
 
@@ -146,9 +146,9 @@ fun ArrangeView(
     val rowHeightPx = with(density) { rowHeight.toPx() }
     val footerHeight = 28.dp
 
-    val maxClipEnd = state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec } ?: 16.0
-    val timelineTotalSec = max(28.0, ceil(maxClipEnd + 10.0))
-    val gridWidthDp: Dp = dpPerSec * timelineTotalSec.toFloat()
+    val maxClipEnd = state.tracks.flatMap { it.clips }.maxOfOrNull { it.endSec }?.takeIf { it.isFinite() } ?: 16.0
+    val timelineTotalSec = max(28.0, ceil(maxClipEnd + 10.0)).coerceIn(28.0, 600.0)
+    val gridWidthDp: Dp = (dpPerSec * timelineTotalSec.toFloat()).coerceIn(240.dp, 24000.dp)
 
     var showClipGainSheet by remember { mutableStateOf(false) }
     var showClipFadeSheet by remember { mutableStateOf(false) }
@@ -512,19 +512,19 @@ fun ArrangeView(
                                             TrackStatePill(
                                                 label = "MON",
                                                 active = track.monitor,
-                                                idleTextColor = Color(0xFFD0D6DE),
-                                                activeBg = TlOrange.copy(alpha = 0.28f),
-                                                activeBorder = TlOrange,
-                                                activeText = TlOrangeBright,
+                                                idleTextColor = Color(0xFFB8C0CC),
+                                                activeBg = Color(0xFF22C55E),
+                                                activeBorder = Color(0xFF86EFAC),
+                                                activeText = Color(0xFF062110),
                                                 modifier = Modifier.weight(1.48f),
                                                 tag = "arrange_mon_btn_$idx"
                                             ) { onToggleMonitor(track.id) }
                                             TrackStatePill(
                                                 label = "M",
                                                 active = track.muted,
-                                                idleTextColor = TlOrangeBright,
-                                                activeBg = TlOrange,
-                                                activeBorder = TlOrangeBright,
+                                                idleTextColor = Color(0xFFB8C0CC),
+                                                activeBg = AccentRed,
+                                                activeBorder = Color(0xFFFF8A87),
                                                 activeText = Color.White,
                                                 modifier = Modifier.weight(1f),
                                                 tag = "arrange_btn_m"
@@ -532,10 +532,10 @@ fun ArrangeView(
                                             TrackStatePill(
                                                 label = "S",
                                                 active = track.solo,
-                                                idleTextColor = Color(0xFFE0E5EB),
-                                                activeBg = TlGold,
-                                                activeBorder = Color(0xFFFFD875),
-                                                activeText = Color(0xFF1A1204),
+                                                idleTextColor = Color(0xFFB8C0CC),
+                                                activeBg = TlOrange,
+                                                activeBorder = Color(0xFFFFBD73),
+                                                activeText = Color(0xFF1A0D02),
                                                 modifier = Modifier.weight(1f),
                                                 tag = "arrange_btn_s"
                                             ) { onUpdateTrack(track.id) { it.copy(solo = !it.solo) } }
@@ -779,15 +779,22 @@ fun ArrangeView(
                                 }
                             }
 
-                            // Signature Vivid Orange Vertical Playhead Line (exact match to photo!)
-                            val phX = dpPerSec * state.playheadSec.toFloat()
+                            // Signature Vivid Orange Vertical Playhead Line with safe translucent halo (no HWUI shadow layer)
+                            val safePhSec = state.playheadSec.takeIf { it.isFinite() }?.coerceIn(0.0, timelineTotalSec) ?: 0.0
+                            val phX = (dpPerSec * safePhSec.toFloat()).coerceIn(0.dp, gridWidthDp)
                             val phColor = if (state.isRecording) TlRed.copy(alpha = recPulseAlpha) else TlOrange
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = (phX - 2.dp).coerceAtLeast(0.dp))
+                                    .width(5.6.dp)
+                                    .height(totalH)
+                                    .background(phColor.copy(alpha = 0.24f))
+                            )
                             Box(
                                 modifier = Modifier
                                     .offset(x = phX)
                                     .width(1.6.dp)
                                     .height(totalH)
-                                    .shadow(4.dp, ambientColor = phColor, spotColor = phColor)
                                     .background(phColor)
                             )
                         }
@@ -1163,7 +1170,7 @@ private fun TrackStatePill(
             .height(20.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(if (active) activeBg else Color(0xFF1F2329))
-            .border(0.8.dp, if (active) activeBorder else Color(0xFF3E4550), RoundedCornerShape(4.dp))
+            .border(if (active) 1.2.dp else 0.8.dp, if (active) activeBorder else Color(0xFF3E4550), RoundedCornerShape(4.dp))
             .clickable(onClick = onClick)
             .testTag(tag),
         contentAlignment = Alignment.Center
@@ -1173,7 +1180,7 @@ private fun TrackStatePill(
             fontSize = 7.sp,
             lineHeight = 8.sp,
             letterSpacing = 0.2.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             style = androidx.compose.ui.text.TextStyle(
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
@@ -1305,10 +1312,9 @@ private fun TimeStretchFloatingPanel(
     Column(
         modifier = modifier
             .width(232.dp)
-            .shadow(10.dp, RoundedCornerShape(6.dp))
             .clip(RoundedCornerShape(6.dp))
             .background(Color(0xF520252C))
-            .border(1.dp, TlOrange.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+            .border(1.dp, TlOrange.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .testTag("time_stretch_panel"),
         verticalArrangement = Arrangement.spacedBy(7.dp)

@@ -347,14 +347,15 @@ fun VocalTuneProView(
 
     Box(modifier = modifier.fillMaxSize()) {
         CompositionLocalProvider(com.example.ui.components.LocalFxPresetController provides tunePresetCtrl) {
-            GrandTuneProLuxuryFaceplate(
-                p = p,
-                meters = state.meters,
-                outLevel = outLevel,
-                onChange = { next -> onUpdateFx { it.copy(grandTune = next) } },
+            VintageSapphireTuneRack(
+                params = p,
+                trackName = track.name,
+                peakLevel = outLevel,
+                detectedNote = state.meters.detectedPitchNote,
+                detectedHz = state.meters.detectedPitchHz,
+                onUpdate = { next -> onUpdateFx { it.copy(grandTune = next) } },
                 onAutoDetectKey = onAutoDetectKey,
-                onOpenTunePro = onToggleEditorMode,
-                modifier = Modifier.fillMaxSize()
+                onOpenPitchEditor = { onToggleEditorMode(true) }
             )
         }
         // Subtle compact floating Play + Close pill in top-right corner

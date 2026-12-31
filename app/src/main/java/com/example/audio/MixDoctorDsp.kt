@@ -68,6 +68,24 @@ data class SplitResult(
     val durationSec: Double
 )
 
+enum class SplitPreset(val label: String, val settings: SplitSettings) {
+    BONGO_AFRO("Bongo/Afro", SplitSettings(vocalFocus = 0.74f, lowCutHz = 140f, highCutHz = 10200f, sideSuppress = 0.72f)),
+    RAP_TRAP("Rap/Trap", SplitSettings(vocalFocus = 0.82f, lowCutHz = 175f, highCutHz = 9200f, sideSuppress = 0.80f)),
+    ACOUSTIC("Acoustic", SplitSettings(vocalFocus = 0.62f, lowCutHz = 105f, highCutHz = 12000f, sideSuppress = 0.50f)),
+    CUSTOM("Custom", SplitSettings())
+}
+
+data class ReferenceProfile(
+    val name: String,
+    val approxLufs: Float,
+    val crestFactorDb: Float,
+    val subRatio: Float,
+    val mudRatio: Float,
+    val vocalMidRatio: Float,
+    val harshRatio: Float,
+    val airRatio: Float
+)
+
 /**
  * Pure on-device, offline DSP analyzer and Mid/Side + bandpass stem separator for Mix Doctor.
  * Zero network calls, zero mock metrics — every score and warning comes from real sample math.
@@ -634,6 +652,67 @@ object MixDoctorDsp {
         for (i in buf.indices) {
             buf[i] = (buf[i] * g).coerceIn(-0.98f, 0.98f)
         }
+    }
+
+    fun toReferenceProfile(report: MixDoctorReport): ReferenceProfile = ReferenceProfile(
+        name = report.songName,
+        approxLufs = report.approxLufs,
+        crestFactorDb = report.crestFactorDb,
+        subRatio = report.subRatio,
+        mudRatio = report.mudRatio,
+        vocalMidRatio = report.vocalMidRatio,
+        harshRatio = report.harshRatio,
+        airRatio = report.airRatio
+    )
+
+    /**
+     * Computes gentle, bounded Master EQ, gain, and limiter adjustments to nudge the current
+     * mix toward a loaded reference track without wild boosts or digital clipping.
+     */
+    fun computeReferenceMatchMaster(
+        current: MixDoctorReport,
+        ref: ReferenceProfile,
+        baseMaster: MasterParams
+    ): MasterParams {
+        fun ratioDbDelta(targetRatio: Float, curRatio: Float, scale: Float, cap: Float): Float {
+            val t = targetRatio.coerceAtLeast(1e-4f)
+            val c = curRatio.coerceAtLeast(1e-4f)
+            val db = (10.0 * log10((t / c).toDouble())).toFloat() * scale
+            return if (db.isFinite()) db.coerceIn(-cap, cap) else 0f
+        }
+
+        val lowDelta = ratioDbDelta(ref.subRatio, current.subRatio, scale = 0.55f, cap = 3.5f)
+        val lowMidDelta = ratioDbDelta(ref.mudRatio, current.mudRatio, scale = 0.50f, cap = 3.0f)
+        val highMidDelta = ratioDbDelta(
+            ref.vocalMidRatio + ref.harshRatio * 0.5f,
+            current.vocalMidRatio + current.harshRatio * 0.5f,
+            scale = 0.50f,
+            cap = 3.0f
+        )
+        val highDelta = ratioDbDelta(ref.airRatio, current.airRatio, scale = 0.50f, cap = 3.5f)
+
+        val lufsDelta = (ref.approxLufs - current.approxLufs).coerceIn(-6f, 6f)
+        val gainFactor = 10.0.pow((lufsDelta.coerceIn(-4.5f, 3.5f) * 0.65f / 20.0)).toFloat()
+        val nextGain = (baseMaster.gain * gainFactor).coerceIn(0.45f, 1.18f)
+
+        val nextCeiling = if (ref.approxLufs >= -10.5f) -0.3f else -0.8f
+        val nextThresh = when {
+            ref.approxLufs >= -9.5f -> -8.0f
+            ref.approxLufs >= -12.5f -> -5.0f
+            ref.approxLufs >= -15.5f -> -3.2f
+            else -> -2.0f
+        }
+
+        return baseMaster.copy(
+            gain = if (nextGain.isFinite()) nextGain else baseMaster.gain,
+            eqLowDb = (baseMaster.eqLowDb + lowDelta).coerceIn(-6f, 6f),
+            eqLowMidDb = (baseMaster.eqLowMidDb + lowMidDelta).coerceIn(-6f, 6f),
+            eqHighMidDb = (baseMaster.eqHighMidDb + highMidDelta).coerceIn(-6f, 6f),
+            eqHighDb = (baseMaster.eqHighDb + highDelta).coerceIn(-6f, 6f),
+            limiterThresholdDb = nextThresh,
+            limiterCeilingDb = nextCeiling,
+            limiterReleaseMs = if (ref.crestFactorDb < 8f) 65f else 95f
+        )
     }
 
     private fun fmtDb(v: Float): String = if (v > 0f) "+${"%.1f".format(v)}" else "%.1f".format(v)

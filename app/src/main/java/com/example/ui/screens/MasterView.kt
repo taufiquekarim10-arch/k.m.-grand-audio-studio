@@ -547,8 +547,8 @@ private fun MasterStereoSpectrumMonitor(
                 val ampL = ((rmsL * 0.65f + peakL * 0.55f) * tilt * rippleL).coerceIn(0.03f, 1f)
                 val ampR = ((rmsR * 0.65f + peakR * 0.55f) * tilt * rippleR).coerceIn(0.03f, 1f)
 
-                val hL = (midY - 3f) * ampL
-                val hR = (midY - 3f) * ampR
+                val hL = ((midY - 3f) * ampL).coerceAtLeast(0f)
+                val hR = ((midY - 3f) * ampR).coerceAtLeast(0f)
                 val colorL = if (ampL > 0.85f) AccentRed else if (frac > 0.6f) AccentCyan else AccentAmber
                 val colorR = if (ampR > 0.85f) AccentRed else if (frac > 0.6f) AccentCyan else AccentAmber
 
