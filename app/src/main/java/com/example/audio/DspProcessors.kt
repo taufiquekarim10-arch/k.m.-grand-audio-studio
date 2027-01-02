@@ -22,22 +22,38 @@ class StereoReverbProcessor(private val sampleRate: Int = 44100) {
     private val apIdxL = IntArray(2)
     private val apIdxR = IntArray(2)
 
-    private val preDelayBuf = FloatArray((sampleRate * 0.16f).toInt().coerceAtLeast(128))
+    private val preDelayBufL = FloatArray((sampleRate * 0.18f).toInt().coerceAtLeast(128))
+    private val preDelayBufR = FloatArray((sampleRate * 0.18f).toInt().coerceAtLeast(128))
     private var preDelayIdx = 0
+    private var wetHpL = 0f
+    private var wetHpR = 0f
+    private val erTap1 = (sampleRate * 0.011f).toInt().coerceAtLeast(16)
+    private val erTap2 = (sampleRate * 0.019f).toInt().coerceAtLeast(24)
+    private val erTap3 = (sampleRate * 0.029f).toInt().coerceAtLeast(36)
+    private val erTap4 = (sampleRate * 0.041f).toInt().coerceAtLeast(48)
 
     fun process(inL: Float, inR: Float, p: StereoReverbParams, out: FloatArray) {
-        val preSamp = ((p.preDelayMs / 1000f) * sampleRate).toInt().coerceIn(0, preDelayBuf.size - 1)
-        val monoIn = (inL + inR) * 0.5f
+        val preSize = preDelayBufL.size
+        val preSamp = ((p.preDelayMs / 1000f) * sampleRate).toInt().coerceIn(0, preSize - 1)
         if (!p.freeze) {
-            preDelayBuf[preDelayIdx] = monoIn
+            preDelayBufL[preDelayIdx] = inL
+            preDelayBufR[preDelayIdx] = inR
         }
         var readIdx = preDelayIdx - preSamp
-        if (readIdx < 0) readIdx += preDelayBuf.size
-        val delayed = if (p.freeze) 0f else preDelayBuf[readIdx] * (0.46f + p.mass * 0.34f)
-        preDelayIdx = (preDelayIdx + 1) % preDelayBuf.size
+        if (readIdx < 0) readIdx += preSize
+        // Rich stereo input drive + early reflection taps for immediate studio presence & power
+        val inputDrive = 0.78f + p.mass.coerceIn(0f, 1.5f) * 0.55f
+        val er1 = preDelayBufL[(readIdx - erTap1 + preSize) % preSize]
+        val er2 = preDelayBufR[(readIdx - erTap2 + preSize) % preSize]
+        val er3 = preDelayBufL[(readIdx - erTap3 + preSize) % preSize]
+        val er4 = preDelayBufR[(readIdx - erTap4 + preSize) % preSize]
+        val delayedL = if (p.freeze) 0f else (preDelayBufL[readIdx] + (er2 * 0.34f + er3 * 0.24f)) * inputDrive
+        val delayedR = if (p.freeze) 0f else (preDelayBufR[readIdx] + (er1 * 0.34f + er4 * 0.24f)) * inputDrive
+        preDelayIdx = (preDelayIdx + 1) % preSize
 
-        val fb = if (p.freeze) 0.96f else 0.58f + p.roomSize.coerceIn(0f, 1f) * 0.34f
-        val damp = p.damping.coerceIn(0f, 0.92f) * 0.50f
+        // Long lush vocal hall decay curve (roomSize 0.62 -> ~2s, 0.85 -> ~4.2s, 1.0 -> cathedral)
+        val fb = if (p.freeze) 0.975f else (0.72f + p.roomSize.coerceIn(0f, 1f) * 0.245f).coerceAtMost(0.968f)
+        val damp = p.damping.coerceIn(0f, 0.92f) * 0.32f
 
         var wetL = 0f
         var wetR = 0f
@@ -46,7 +62,7 @@ class StereoReverbProcessor(private val sampleRate: Int = 44100) {
             var lpL = yL * (1f - damp) + combLpL[i] * damp
             if (abs(lpL) < 1e-18f || !lpL.isFinite()) lpL = 0f
             combLpL[i] = lpL
-            cL[idxL] = softReverbGuard(delayed + lpL * fb)
+            cL[idxL] = softReverbGuard(delayedL + lpL * fb)
             combIdxL[i] = (idxL + 1) % cL.size
             wetL += yL
 
@@ -54,33 +70,39 @@ class StereoReverbProcessor(private val sampleRate: Int = 44100) {
             var lpR = yR * (1f - damp) + combLpR[i] * damp
             if (abs(lpR) < 1e-18f || !lpR.isFinite()) lpR = 0f
             combLpR[i] = lpR
-            cR[idxR] = softReverbGuard(delayed + lpR * fb)
+            cR[idxR] = softReverbGuard(delayedR + lpR * fb)
             combIdxR[i] = (idxR + 1) % cR.size
             wetR += yR
         }
-        // Rich normalized Schroeder hall summation (crack-free headroom via softReverbGuard)
-        wetL *= 0.28f
-        wetR *= 0.28f
+        // Full, dense stereo Schroeder summation + early reflection glue
+        wetL = wetL * 0.38f + (er1 * 0.18f + er3 * 0.14f)
+        wetR = wetR * 0.38f + (er2 * 0.18f + er4 * 0.14f)
 
         for (i in 0 until 2) {
             val aL = apsL[i]; val idxL = apIdxL[i]; val bufL = aL[idxL]
-            val outL = -0.5f * wetL + bufL
-            aL[idxL] = softReverbGuard(wetL + bufL * 0.5f)
+            val outL = -0.6f * wetL + bufL
+            aL[idxL] = softReverbGuard(wetL + bufL * 0.6f)
             apIdxL[i] = (idxL + 1) % aL.size
             wetL = outL
 
             val aR = apsR[i]; val idxR = apIdxR[i]; val bufR = aR[idxR]
-            val outR = -0.5f * wetR + bufR
-            aR[idxR] = softReverbGuard(wetR + bufR * 0.5f)
+            val outR = -0.6f * wetR + bufR
+            aR[idxR] = softReverbGuard(wetR + bufR * 0.6f)
             apIdxR[i] = (idxR + 1) % aR.size
             wetR = outR
         }
 
-        val mid = (wetL + wetR) * 0.5f
-        val side = (wetL - wetR) * 0.5f * (0.4f + p.width.coerceIn(0f, 1.5f) * 1.3f)
+        // Gentle ~130Hz wet high-pass removes muddiness so powerful reverb stays crisp & clean
+        wetHpL += 0.019f * (wetL - wetHpL)
+        wetHpR += 0.019f * (wetR - wetHpR)
+        val cleanL = wetL - wetHpL
+        val cleanR = wetR - wetHpR
+
+        val mid = (cleanL + cleanR) * 0.5f
+        val side = (cleanL - cleanR) * 0.5f * (0.55f + p.width.coerceIn(0f, 1.5f) * 1.35f)
         val mixClamped = p.mix.coerceIn(0f, 1.0f)
-        val dryG = p.dry.coerceIn(0f, 1.0f) * (1f - mixClamped * 0.25f)
-        val wetG = mixClamped * 1.15f
+        val dryG = p.dry.coerceIn(0f, 1.0f) * (1f - mixClamped * 0.42f)
+        val wetG = mixClamped * 1.95f
         out[0] = softReverbGuard(inL * dryG + (mid + side) * wetG)
         out[1] = softReverbGuard(inR * dryG + (mid - side) * wetG)
     }
@@ -96,7 +118,9 @@ class StereoReverbProcessor(private val sampleRate: Int = 44100) {
     fun reset() {
         combsL.forEach { it.fill(0f) }; combsR.forEach { it.fill(0f) }
         apsL.forEach { it.fill(0f) }; apsR.forEach { it.fill(0f) }
-        combLpL.fill(0f); combLpR.fill(0f); preDelayBuf.fill(0f)
+        combLpL.fill(0f); combLpR.fill(0f)
+        preDelayBufL.fill(0f); preDelayBufR.fill(0f)
+        preDelayIdx = 0; wetHpL = 0f; wetHpR = 0f
     }
 }
 
@@ -159,9 +183,14 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
     private var samplesSinceDetect = 0
     private var cachedPitchHz = 0f
     private var cachedPitchNote = -1
+    private var prevPitchHz1 = 0f
+    private var prevPitchHz2 = 0f
+    private var targetSyncHalf = 512f
+    private var smoothSyncHalf = 512f
     private var octaveJumpConfirm = 0
     private var lastFormantShift = 0f
     private val tuneFormantBody = BiquadFilter()
+    private val tuneFormantNasal = BiquadFilter()
     private val tuneFormantPresence = BiquadFilter()
 
     private val tuneEqLow = BiquadFilter()
@@ -328,14 +357,27 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                 }
             }
 
-            // 4. GRAND AUTO-TUNE (stereo-preserving, click-free crossfade, formant tilt & vibrato delay)
+            // 4. GRAND AUTO-TUNE (pitch-synchronous period-aligned shifter, 3-frame median tracker, real exponential retune slew, 3-band formant preservation)
             if (fx.grandTune.enabled) {
                 val gt = fx.grandTune
-                if (++samplesSinceDetect >= 384) {
+                if (++samplesSinceDetect >= 256) {
                     samplesSinceDetect = 0
-                    val detected = estimatePitchHz()
-                    if (detected > 0f) {
+                    val rawDetected = estimatePitchHz()
+                    if (rawDetected > 0f) {
+                        // 3-frame median filter removes single-frame consonant chirps while tracking real melody immediately
+                        val detected = if (prevPitchHz1 > 60f && prevPitchHz2 > 60f) {
+                            val a = rawDetected; val b = prevPitchHz1; val c = prevPitchHz2
+                            max(min(a, b), min(max(a, b), c))
+                        } else rawDetected
+                        prevPitchHz2 = prevPitchHz1
+                        prevPitchHz1 = rawDetected
                         cachedPitchHz = detected
+
+                        // Lock grain jump offset to an EXACT integer multiple of the vocal pitch period (eliminates hollow/watery comb phasing!)
+                        val periodSamp = (sampleRate.toFloat() / detected).coerceIn(50f, 520f)
+                        val nPeriods = (520f / periodSamp).roundToInt().coerceIn(2, 16)
+                        targetSyncHalf = (nPeriods * periodSamp).coerceIn(180f, 920f)
+
                         val activeIntervals = if (gt.enabledNotes.isNotEmpty()) gt.enabledNotes else gt.scale.intervals
                         val (rawRatio, note) = DspMath.nearestScaleRatio(
                             detected,
@@ -343,25 +385,35 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                             activeIntervals
                         )
                         cachedPitchNote = note
-                        // Apply retuneAmount & mix directly to ratio deviation (NO delayed-wet vs dry slapback echo!)
-                        val strength = (gt.retuneAmount * gt.mix).coerceIn(0f, 1f)
+
+                        // Humanize-aware natural dead-zone preserves gentle micro-vibrato & emotion on held notes
+                        val centsErr = abs((ln(rawRatio.coerceIn(0.65f, 1.55f)) / ln(2f)) * 1200f)
+                        val hum = gt.humanize.coerceIn(0f, 1f)
+                        val deadZoneCents = hum * 30f
+                        val humanPull = if (deadZoneCents > 1f && centsErr < deadZoneCents) {
+                            0.32f + 0.68f * (centsErr / deadZoneCents)
+                        } else 1f
+                        val strength = (gt.retuneAmount * gt.mix * humanPull).coerceIn(0f, 1f)
                         val gentlyClamped = rawRatio.coerceIn(0.78f, 1.28f)
                         targetTuneRatio = 1f + (gentlyClamped - 1f) * strength
                         tuneVoicedEnv = (tuneVoicedEnv + 0.55f).coerceAtMost(1f)
                     } else {
-                        // Smoothly glide back to natural 1.0x pitch on breaths & unvoiced consonants
+                        // Smoothly glide back to untouched natural 1.0x voice on breaths & unvoiced consonants
                         cachedPitchHz = 0f
                         cachedPitchNote = -1
+                        prevPitchHz1 = 0f
+                        prevPitchHz2 = 0f
                         targetTuneRatio = 1f
-                        tuneVoicedEnv = (tuneVoicedEnv - 0.35f).coerceAtLeast(0f)
+                        tuneVoicedEnv = (tuneVoicedEnv - 0.38f).coerceAtLeast(0f)
                     }
-                    // Update gentle formant compensation filters whenever pitch ratio shifts meaningfully
+                    // Update 3-band formant preservation filters (body warmth + nasal control + presence air)
                     val semiShift = (ln(smoothRatio.coerceIn(0.7f, 1.4f)) / ln(2f)) * 12f
-                    val desiredFormant = (-semiShift * gt.formantCorr.coerceIn(0f, 1f)).coerceIn(-5.5f, 5.5f)
-                    if (abs(desiredFormant - lastFormantShift) > 0.15f) {
+                    val desiredFormant = (-semiShift * gt.formantCorr.coerceIn(0f, 1f)).coerceIn(-5.8f, 5.8f)
+                    if (abs(desiredFormant - lastFormantShift) > 0.12f) {
                         lastFormantShift = desiredFormant
-                        tuneFormantBody.configure(FilterType.PEAK, 650f, -desiredFormant * 0.65f, 0.9f, sampleRate)
-                        tuneFormantPresence.configure(FilterType.PEAK, 2650f, desiredFormant * 0.72f, 1.0f, sampleRate)
+                        tuneFormantBody.configure(FilterType.PEAK, 520f, -desiredFormant * 0.72f, 0.85f, sampleRate)
+                        tuneFormantNasal.configure(FilterType.PEAK, 1380f, desiredFormant * 0.42f, 1.15f, sampleRate)
+                        tuneFormantPresence.configure(FilterType.PEAK, 2850f, desiredFormant * 0.68f, 0.95f, sampleRate)
                     }
                 }
                 lastPitchHz = cachedPitchHz
@@ -374,10 +426,17 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                     voicedTimeSec = (voicedTimeSec - 4f / sampleRate).coerceAtLeast(0f)
                 }
 
-                // Per-sample smooth ratio slew driven by retuneTimeMs & humanize (zero stepping/wobble!)
-                val speedNorm = (1f - (gt.retuneTimeMs / 250f).coerceIn(0f, 0.96f))
-                val slew = (0.00045f + speedNorm * speedNorm * 0.018f) * (1f - gt.humanize.coerceIn(0f, 1f) * 0.48f)
+                // True musical exponential slew rate matching retuneTimeMs (0ms = hard, 25ms = pop, 65ms+ = natural)
+                val tauSec = (gt.retuneTimeMs.coerceIn(1.5f, 250f) / 1000f)
+                val baseSlew = (1f - exp(-1f / (sampleRate * tauSec))).coerceIn(0.00018f, 0.035f)
+                val slew = baseSlew * (1f - gt.humanize.coerceIn(0f, 1f) * 0.55f)
                 smoothRatio += slew * (targetTuneRatio - smoothRatio)
+
+                // Smooth period-locked grain half-width so note transitions stay completely click-free
+                smoothSyncHalf += 0.015f * (targetSyncHalf - smoothSyncHalf)
+                val tuneHalf = smoothSyncHalf.coerceIn(180f, 920f)
+                val tuneWin = tuneHalf * 2f
+                val tuneGuard = 64f
 
                 val preDelaySec = (gt.vibratoPreDelayMs / 1000f).coerceIn(0f, 4f)
                 val rateDelaySec = (gt.vibratoRateDelayMs / 1000f).coerceIn(0.02f, 4f)
@@ -389,9 +448,6 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                     1f + DspMath.fastSinNorm(vibPhase.toFloat()) * (gt.vibratoDepth / 100f) * 0.020f * tuneVoicedEnv * vibDelayEnv
                 } else 1f
 
-                val tuneWin = 1024f
-                val tuneHalf = 512f
-                val tuneGuard = 48f
                 val activeRatio = (smoothRatio * vibMod).coerceIn(0.78f, 1.28f)
                 val rateDelta = (1f - activeRatio).coerceIn(-0.45f, 0.45f)
                 pitchPhase += rateDelta
@@ -405,15 +461,15 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
                     readBuf4k(pitchBufL, tuneGuard + p2) * w2
                 var shiftedR = readBuf4k(pitchBufR, tuneGuard + pitchPhase) * w1 +
                     readBuf4k(pitchBufR, tuneGuard + p2) * w2
-                if (abs(lastFormantShift) > 0.15f) {
-                    shiftedL = tuneFormantPresence.processLeft(tuneFormantBody.processLeft(shiftedL))
-                    shiftedR = tuneFormantPresence.processRight(tuneFormantBody.processRight(shiftedR))
+                if (abs(lastFormantShift) > 0.12f) {
+                    shiftedL = tuneFormantPresence.processLeft(tuneFormantNasal.processLeft(tuneFormantBody.processLeft(shiftedL)))
+                    shiftedR = tuneFormantPresence.processRight(tuneFormantNasal.processRight(tuneFormantBody.processRight(shiftedR)))
                 }
                 // Delay-matched unshifted stereo consonant path keeps exact phase alignment & stereo width
                 val alignedDryL = readBuf4k(pitchBufL, tuneGuard + tuneHalf)
                 val alignedDryR = readBuf4k(pitchBufR, tuneGuard + tuneHalf)
                 val outG = DspMath.dbToLin(gt.volumeDb.coerceIn(-12f, 6f))
-                val devNorm = (abs(activeRatio - 1f) / 0.015f).coerceIn(0f, 1f)
+                val devNorm = (abs(activeRatio - 1f) / 0.012f).coerceIn(0f, 1f)
                 val targetWetMix = (tuneVoicedEnv * devNorm).coerceIn(0f, 1f)
                 tuneWetMix += 0.008f * (targetWetMix - tuneWetMix)
                 l = (alignedDryL * (1f - tuneWetMix) + shiftedL * tuneWetMix) * outG
@@ -421,7 +477,7 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
             } else {
                 lastPitchNote = -1; lastPitchHz = 0f
                 smoothRatio = 1f; targetTuneRatio = 1f; tuneVoicedEnv = 0f
-                tuneWetMix = 0f; voicedTimeSec = 0f
+                tuneWetMix = 0f; voicedTimeSec = 0f; prevPitchHz1 = 0f; prevPitchHz2 = 0f
             }
 
             // 5. Vocal Harmonizer (smooth 2048-sample dual grain shifter with safe guard offset)
@@ -874,8 +930,9 @@ class TrackDspProcessor(private val sampleRate: Int = 44100) {
         smoothRatio = 1f; targetTuneRatio = 1f; tuneVoicedEnv = 0f; tuneWetMix = 0f
         voicedTimeSec = 0f; samplesSinceDetect = 0
         cachedPitchHz = 0f; cachedPitchNote = -1; octaveJumpConfirm = 0
+        prevPitchHz1 = 0f; prevPitchHz2 = 0f; targetSyncHalf = 512f; smoothSyncHalf = 512f
         lastPitchHz = 0f; lastPitchNote = -1; lastFormantShift = 0f
-        tuneFormantBody.reset(); tuneFormantPresence.reset()
+        tuneFormantBody.reset(); tuneFormantNasal.reset(); tuneFormantPresence.reset()
         insertReverb.reset(); insertDelay.reset(); extendedFx.reset()
         peqFilters.forEach { it.reset() }; eq3Filters.forEach { it.reset() }; eq4Filters.forEach { it.reset() }
         limEnv = 1f; compEnv = 0f; gateEnv = 0f

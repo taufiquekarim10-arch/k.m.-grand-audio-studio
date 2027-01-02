@@ -183,13 +183,13 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
         val ggtHoldSamples = (fx.grandGate.holdMs.coerceIn(0f, 300f) * 0.001f * sampleRate).toInt()
         val ggtFloorLin = DspMath.dbToLin(fx.grandGate.rangeDb.coerceIn(-60f, 0f))
 
-        // Grand Reverb block params
+        // Grand Reverb block params (powerful concert hall decay & crisp tail)
         val grP = fx.grandReverb
-        val grSizeScale = (0.55f + grP.size.coerceIn(0f, 1f) * 1.40f)
-        val grFb = if (grP.freeze) 0.96f else (0.48f + grP.decay.coerceIn(0f, 1f) * 0.45f).coerceAtMost(0.945f)
-        val grDamp = (0.12f + grP.damping.coerceIn(0f, 1f) * 0.68f)
+        val grSizeScale = (0.62f + grP.size.coerceIn(0f, 1f) * 1.38f)
+        val grFb = if (grP.freeze) 0.975f else (0.66f + grP.decay.coerceIn(0f, 1f) * 0.305f).coerceAtMost(0.965f)
+        val grDamp = (0.06f + grP.damping.coerceIn(0f, 1f) * 0.48f)
         val grPreSamples = (grP.preDelayMs.coerceIn(0f, 180f) * 0.001f * sampleRate).toInt().coerceIn(0, grPreDelayMax - 2)
-        val grWidth = (grP.width.coerceIn(0f, 1.8f) * 1.25f).coerceAtMost(2.2f)
+        val grWidth = (grP.width.coerceIn(0f, 1.8f) * 1.35f).coerceAtMost(2.3f)
 
         // Grand Delay block params
         val gdP = fx.grandDelay
@@ -502,28 +502,28 @@ class GrandFxProcessor(private val sampleRate: Int = 44100) {
                     val sp2 = (grShimPhase + 512f) % 1024f
                     val w1 = 0.5f - 0.5f * DspMath.fastCosNorm(grShimPhase / 1024f)
                     shimOut = (readBuf4k(grShimBuf, grShimIdx, 96f + grShimPhase) * w1 +
-                        readBuf4k(grShimBuf, grShimIdx, 96f + sp2) * (1f - w1)) * p.shimmer * 0.20f
+                        readBuf4k(grShimBuf, grShimIdx, 96f + sp2) * (1f - w1)) * p.shimmer * 0.34f
                 }
 
                 val h = sumAll * 0.25f
                 for (k in 0 until 8) {
                     val buf = grLines[k]
-                    val inj = (if (k % 2 == 0) srcL else srcR) * 0.52f + shimOut
+                    val inj = (if (k % 2 == 0) srcL else srcR) * 0.78f + shimOut
                     val fbVal = (grOutTap[k] - h) * grFb
                     buf[grIdxs[k]] = transparentGrandLimit(inj + fbVal, 1.0f)
                     grIdxs[k] = (grIdxs[k] + 1) % buf.size
                 }
 
-                var wL = (grOutTap[0] + grOutTap[2] - grOutTap[4] + grOutTap[6]) * 0.36f
-                var wR = (grOutTap[1] - grOutTap[3] + grOutTap[5] + grOutTap[7]) * 0.36f
+                var wL = (grOutTap[0] + grOutTap[2] - grOutTap[4] + grOutTap[6]) * 0.52f
+                var wR = (grOutTap[1] - grOutTap[3] + grOutTap[5] + grOutTap[7]) * 0.52f
                 wL = grLp.processLeft(wL)
                 wR = grLp.processRight(wR)
 
                 val mid = (wL + wR) * 0.5f
                 val side = (wL - wR) * 0.5f * grWidth
-                val duckG = 1f - (grDuckEnv * p.ducking.coerceIn(0f, 1f) * 2.1f).coerceIn(0f, 0.72f)
-                val wetMix = p.mix.coerceIn(0f, 1f) * duckG * 1.20f
-                val dryKeep = if (p.freeze) 0.80f else (1f - p.mix * 0.30f)
+                val duckG = 1f - (grDuckEnv * p.ducking.coerceIn(0f, 1f) * 1.3f).coerceIn(0f, 0.52f)
+                val wetMix = p.mix.coerceIn(0f, 1f) * duckG * 1.85f
+                val dryKeep = if (p.freeze) 0.75f else (1f - p.mix * 0.42f)
                 l = transparentGrandLimit(l * dryKeep + (mid + side) * wetMix, 0.96f)
                 r = transparentGrandLimit(r * dryKeep + (mid - side) * wetMix, 0.96f)
             }

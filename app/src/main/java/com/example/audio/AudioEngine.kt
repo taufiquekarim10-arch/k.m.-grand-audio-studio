@@ -1169,7 +1169,7 @@ class AudioEngine {
                 val anyRevSend = state.sendReverb.enabled && state.sendReverb.mix > 0.001f &&
                     state.tracks.any { it.sendReverb > 0.005f && !it.muted && (!anySolo || it.solo) }
                 if (anyRevSend && (playing || state.isMonitoring || anyTrackMonitor || state.isRecording)) {
-                    val revReturn = state.sendReverb.mix.coerceIn(0f, 1f) * 0.72f
+                    val revReturn = state.sendReverb.mix.coerceIn(0f, 1f) * 1.25f
                     val revP = state.sendReverb.copy(mix = 1.0f, dry = 0.0f)
                     for (i in 0 until blockSize) {
                         sendReverbProc.process(revInL[i], revInR[i], revP, tmpPair)
@@ -1521,7 +1521,7 @@ class AudioEngine {
             if (state.sendReverb.enabled && state.sendReverb.mix > 0.001f &&
                 state.tracks.any { it.sendReverb > 0.005f && !it.muted && (!anySolo || it.solo) }
             ) {
-                val revReturn = state.sendReverb.mix.coerceIn(0f, 1f) * 0.72f
+                val revReturn = state.sendReverb.mix.coerceIn(0f, 1f) * 1.25f
                 val rp = state.sendReverb.copy(mix = 1f, dry = 0f)
                 for (i in 0 until n) {
                     localRev.process(rL[i], rR[i], rp, pair)
